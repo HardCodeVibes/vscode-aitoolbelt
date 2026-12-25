@@ -1,0 +1,507 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Archive editor. Only VS Code theme variables (light, dark, high contrast). */
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.4;
+}
+
+.archive-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ---------- toolbar ---------- */
+
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 16px 8px;
+}
+
+.toolbar .search {
+  flex: 1;
+  width: auto;
+  min-width: 120px;
+}
+
+.toolbar vscode-button .codicon {
+  margin-right: 5px;
+}
+
+.toolbar > span {
+  display: inline-flex;
+}
+
+.add {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  margin-top: 4px;
+  padding: 4px;
+  color: var(--vscode-menu-foreground);
+  background: var(--vscode-menu-background);
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, transparent));
+  border-radius: 5px;
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, transparent);
+}
+
+.menu button {
+  padding: 4px 12px;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu button:hover,
+.menu button:focus-visible {
+  color: var(--vscode-menu-selectionForeground);
+  background: var(--vscode-menu-selectionBackground);
+  outline: 1px solid var(--vscode-menu-selectionBorder, transparent);
+}
+
+.mode {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid
+    var(
+      --vscode-input-border,
+      var(--vscode-widget-border, var(--vscode-contrastBorder, transparent))
+    );
+  border-radius: 3px;
+}
+
+.mode button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: none;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mode button[aria-pressed='true'] {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+  /* High contrast themes have no button background. */
+  outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+
+.mode .write[aria-pressed='true'] {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+.mode button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mode button:focus-visible,
+.path-bar button:focus-visible,
+.icon-button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+/*
+ * The lines of the toolbar depend only on the width of the window, never on the selection. Else the
+ * list moves at the first click, and the second click of a double click hits another row.
+ */
+@media (max-width: 760px) {
+  .toolbar .search {
+    flex-basis: 100%;
+  }
+}
+
+/* Only icons. The text stays there for screen readers, and each button has a tooltip. */
+@media (max-width: 620px) {
+  .toolbar :is(.delete, .extract) .text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .toolbar vscode-button:is(.delete, .extract) .codicon {
+    margin-right: 0;
+  }
+}
+
+@media (max-width: 440px) {
+  .toolbar .text {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .toolbar vscode-button .codicon {
+    margin-right: 0;
+  }
+}
+
+/* ---------- notes and path bar ---------- */
+
+.note {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  margin: 0 16px 8px;
+  padding: 5px 10px;
+  border-left: 3px solid var(--vscode-editorWarning-foreground);
+  background: var(--vscode-textBlockQuote-background, transparent);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.path-bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px;
+  align-items: center;
+  padding: 0 16px 6px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.path-part {
+  display: inline-flex;
+  gap: 2px;
+  align-items: center;
+  min-width: 0;
+}
+
+.path-bar .codicon {
+  font-size: 12px;
+}
+
+.path-bar button {
+  max-width: 240px;
+  padding: 2px 4px;
+  overflow: hidden;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  font: inherit;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.path-bar button:hover {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.path-bar button[aria-current] {
+  color: var(--vscode-foreground);
+}
+
+/* ---------- list ---------- */
+
+.table {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.head,
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24px 90px 140px 56px;
+  column-gap: 8px;
+  align-items: center;
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 16px;
+}
+
+.head {
+  flex: none;
+  color: var(--vscode-descriptionForeground);
+  border-bottom: 1px solid
+    var(
+      --vscode-editorGroup-border,
+      var(--vscode-widget-border, var(--vscode-contrastBorder, transparent))
+    );
+  font-size: 0.92em;
+}
+
+.number {
+  text-align: right;
+}
+
+.list {
+  flex: 1 1 0;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.list:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.rows {
+  position: relative;
+}
+
+.row {
+  position: absolute;
+  right: 0;
+  left: 0;
+  overflow: hidden;
+  cursor: default;
+  user-select: none;
+}
+
+.row:hover {
+  color: var(--vscode-list-hoverForeground, inherit);
+  background: var(--vscode-list-hoverBackground);
+  outline: 1px dashed var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+
+.row.selected {
+  color: var(--vscode-list-inactiveSelectionForeground, inherit);
+  background: var(--vscode-list-inactiveSelectionBackground);
+  /* Dotted like in VS Code lists: a solid line is the keyboard focus. */
+  outline: 1px dotted var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+
+.list:focus-within .row.selected {
+  color: var(--vscode-list-activeSelectionForeground);
+  background: var(--vscode-list-activeSelectionBackground);
+}
+
+.row:focus {
+  outline: none;
+}
+
+.list .row:focus-visible {
+  outline: 1px solid var(--vscode-list-focusOutline, var(--vscode-focusBorder));
+  outline-offset: -1px;
+}
+
+.name {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  min-width: 0;
+}
+
+.name .codicon {
+  flex: none;
+}
+
+.name .codicon-folder {
+  color: var(--vscode-charts-yellow, var(--vscode-icon-foreground));
+}
+
+.label,
+.parent {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  unicode-bidi: isolate;
+}
+
+.parent {
+  flex: 0 1000 auto;
+  min-width: 40px;
+}
+
+.parent,
+.meta {
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.92em;
+}
+
+.meta {
+  white-space: nowrap;
+}
+
+.selected .parent,
+.selected .meta {
+  color: inherit;
+}
+
+.badge {
+  font-size: 0.92em;
+  font-weight: 600;
+  text-align: center;
+}
+
+.badge .codicon {
+  font-size: 8px;
+}
+
+.mark-A .label,
+.mark-A .badge {
+  color: var(--vscode-gitDecoration-addedResourceForeground);
+}
+
+.mark-M .label,
+.mark-M .badge,
+.mark-contains .badge {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground);
+}
+
+.mark-D .label,
+.mark-D .badge {
+  color: var(--vscode-gitDecoration-deletedResourceForeground);
+}
+
+.mark-D .label {
+  text-decoration: line-through;
+}
+
+.actions {
+  display: flex;
+  gap: 2px;
+  justify-content: flex-end;
+  visibility: hidden;
+}
+
+.row:hover .actions,
+.row.selected .actions,
+.row:focus .actions,
+.row:focus-within .actions {
+  visibility: visible;
+}
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  color: inherit;
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.empty {
+  margin: 0;
+  padding: 48px 16px;
+  color: var(--vscode-descriptionForeground);
+  text-align: center;
+}
+
+.totals {
+  display: flex;
+  flex: none;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  box-sizing: border-box;
+  min-height: 30px;
+  padding: 4px 16px;
+  color: var(--vscode-descriptionForeground);
+  border-top: 1px solid
+    var(
+      --vscode-editorGroup-border,
+      var(--vscode-widget-border, var(--vscode-contrastBorder, transparent))
+    );
+}
+
+.changes {
+  color: var(--vscode-foreground);
+}
+
+@media (max-width: 520px) {
+  .head,
+  .row {
+    grid-template-columns: minmax(0, 1fr) 24px 70px 56px;
+  }
+
+  .modified {
+    display: none;
+  }
+}
+
+/* ---------- states ---------- */
+
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  padding: 48px 16px;
+  color: var(--vscode-descriptionForeground);
+  text-align: center;
+}
+
+.state p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.state-icon.codicon {
+  font-size: 32px;
+}
+
+.password {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+}

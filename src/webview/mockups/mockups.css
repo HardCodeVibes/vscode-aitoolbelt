@@ -1,0 +1,182 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Panel of a design mockup. Only VS Code theme variables (light, dark, high contrast). */
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.4;
+}
+
+.mockup-app {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 8px 16px 12px;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.text {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+
+h1 {
+  margin: 0;
+  font-size: 1.2em;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.description,
+.message,
+.note {
+  margin: 2px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 6em;
+  overflow-y: auto;
+}
+
+.description {
+  color: var(--vscode-descriptionForeground);
+}
+
+.message {
+  padding: 4px 10px;
+  border-left: 3px solid var(--vscode-textBlockQuote-border);
+  background: var(--vscode-textBlockQuote-background);
+}
+
+.note {
+  color: var(--vscode-editorInfo-foreground, var(--vscode-foreground));
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+
+.device-select {
+  width: 130px;
+}
+
+.size {
+  color: var(--vscode-descriptionForeground);
+  white-space: nowrap;
+}
+
+.export {
+  position: relative;
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.ring {
+  width: 16px;
+  height: 16px;
+}
+
+.menu {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 210px;
+  margin-top: 4px;
+  padding: 4px;
+  color: var(--vscode-menu-foreground);
+  background: var(--vscode-menu-background);
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, transparent));
+  border-radius: 5px;
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow);
+}
+
+.menu button {
+  padding: 4px 12px;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu button:hover,
+.menu button:focus-visible {
+  color: var(--vscode-menu-selectionForeground);
+  background: var(--vscode-menu-selectionBackground);
+  outline: 1px solid var(--vscode-menu-selectionBorder, transparent);
+}
+
+.stage {
+  display: flex;
+  flex: 1 1 0;
+  min-height: 120px;
+  overflow: auto;
+}
+
+.device {
+  flex: none;
+  /* "auto" centers the mockup, but keeps its top left corner reachable when it is bigger. */
+  margin: auto;
+  background: #ffffff;
+  outline: 1px solid var(--vscode-widget-border, var(--vscode-contrastBorder, transparent));
+}
+
+.device iframe {
+  display: block;
+  border: none;
+  transform-origin: 0 0;
+}
+
+.hidden-frame {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: -1;
+  border: none;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.feedback {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  align-items: center;
+}
+
+.comment {
+  flex: 1 1 240px;
+}

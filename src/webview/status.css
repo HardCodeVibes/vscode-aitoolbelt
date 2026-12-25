@@ -1,0 +1,49 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Colors of StatusIcon.tsx. */
+
+.status-waiting {
+  color: var(--vscode-charts-yellow);
+}
+
+.status-running {
+  color: var(--vscode-charts-blue);
+}
+
+.status-failed {
+  color: var(--vscode-testing-iconFailed);
+}
+
+.status-done {
+  color: var(--vscode-testing-iconPassed);
+}
+
+.status-queued,
+.status-skipped,
+.status-cancelled {
+  color: var(--vscode-descriptionForeground);
+}
+
+.codicon {
+  flex: none;
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.is-turning {
+  animation: turn 1.6s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .is-turning {
+    animation: none;
+  }
+}

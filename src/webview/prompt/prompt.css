@@ -1,0 +1,289 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Prompt form WebView. Only VS Code theme variables (light, dark, high contrast). */
+
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.5;
+}
+
+.prompt-app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  box-sizing: border-box;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+
+.toolbar .spacer {
+  flex: 1;
+}
+
+.target {
+  color: var(--vscode-descriptionForeground);
+}
+
+.environment {
+  min-width: 180px;
+}
+
+.note {
+  margin: 8px 16px 0;
+  padding: 6px 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  border-left: 3px solid var(--vscode-editorWarning-foreground);
+  background: var(--vscode-textBlockQuote-background);
+}
+
+.note.error {
+  display: block;
+  border-left-color: var(--vscode-editorError-foreground);
+}
+
+.note p {
+  margin: 2px 0;
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: minmax(280px, 2fr) 3fr;
+  gap: 16px;
+  flex: 1;
+  min-height: 0;
+  padding: 8px 16px 16px;
+}
+
+.fields,
+.result {
+  min-width: 0;
+  overflow: auto;
+}
+
+.fields h2 {
+  margin: 8px 0;
+  font-size: 1.1em;
+  font-weight: 600;
+}
+
+.empty {
+  color: var(--vscode-descriptionForeground);
+}
+
+.field {
+  margin-bottom: 14px;
+}
+
+.field-head {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.field-name {
+  font-weight: 600;
+}
+
+.field-type {
+  padding: 0 6px;
+  border-radius: 8px;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  font-size: 0.85em;
+}
+
+.status-icon {
+  margin-left: auto;
+  color: var(--vscode-descriptionForeground);
+}
+
+.field-error .status-icon {
+  color: var(--vscode-editorError-foreground);
+}
+
+.field-ok .status-icon {
+  color: var(--vscode-testing-iconPassed, var(--vscode-foreground));
+}
+
+.field-needsApproval .status-icon {
+  color: var(--vscode-editorWarning-foreground);
+}
+
+.field-message {
+  margin: 4px 0 0;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.field-message.error {
+  color: var(--vscode-errorForeground);
+}
+
+.path-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.path-value {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 3px 6px;
+  border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent));
+  background: var(--vscode-input-background);
+  font-family: var(--vscode-editor-font-family);
+}
+
+.path-value.empty {
+  color: var(--vscode-input-placeholderForeground);
+  font-family: var(--vscode-font-family);
+}
+
+.fixed-icon {
+  color: var(--vscode-descriptionForeground);
+}
+
+.readonly-value {
+  margin: 0;
+  min-height: 1.5em;
+  padding: 3px 6px;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--vscode-input-border, var(--vscode-widget-border, transparent));
+  color: var(--vscode-disabledForeground, var(--vscode-foreground));
+  font-family: var(--vscode-editor-font-family);
+}
+
+.script-result,
+.raw-text {
+  margin: 6px 0 0;
+  padding: 8px;
+  max-height: 160px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  background: var(--vscode-textCodeBlock-background);
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+}
+
+.raw-text {
+  max-height: none;
+}
+
+.constants {
+  margin-top: 12px;
+}
+
+.constants summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.constants dl {
+  margin: 6px 0 0;
+}
+
+.constant {
+  display: flex;
+  gap: 8px;
+  padding: 2px 0;
+}
+
+.constant dt {
+  font-family: var(--vscode-editor-font-family);
+  color: var(--vscode-descriptionForeground);
+}
+
+.constant dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tabs {
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+
+.tab {
+  padding: 4px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--vscode-foreground);
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.tab.selected {
+  opacity: 1;
+  border-bottom-color: var(--vscode-focusBorder);
+}
+
+.tab:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.tab-panel {
+  padding: 8px 0;
+}
+
+.markdown {
+  overflow-wrap: anywhere;
+}
+
+.markdown pre,
+.markdown code {
+  font-family: var(--vscode-editor-font-family);
+}
+
+.markdown pre {
+  padding: 8px;
+  overflow: auto;
+  background: var(--vscode-textCodeBlock-background);
+}
+
+.inert-link {
+  color: var(--vscode-textLink-foreground);
+}
+
+/* An empty placeholder in the preview. The "Text" tab does not show it. */
+.empty-mark {
+  padding: 0 4px;
+  border: 1px dashed var(--vscode-editorWarning-foreground);
+  border-radius: 3px;
+  color: var(--vscode-descriptionForeground);
+  font-style: normal;
+  font-size: 0.9em;
+}
+
+@media (max-width: 700px) {
+  .columns {
+    grid-template-columns: 1fr;
+  }
+}

@@ -1,0 +1,7 @@
+dist/
+node_modules/
+.wiki/
+package-lock.json
+*.vsix
+.aitools/bridge/
+.aitools/mockups/

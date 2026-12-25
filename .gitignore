@@ -1,0 +1,6 @@
+/.wiki/
+/.aitools/**/settings.user.json
+/node_modules/
+/dist/
+*.vsix
+.DS_Store

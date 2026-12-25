@@ -1,0 +1,138 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Review panel of apps from agents. Only VS Code theme variables (light, dark, high contrast). */
+
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.5;
+}
+
+.review-app {
+  max-width: 900px;
+  padding: 8px 24px 24px;
+}
+
+h1 {
+  font-size: 1.5em;
+  font-weight: 600;
+  margin: 12px 0 4px;
+}
+
+h1 .name {
+  font-weight: normal;
+  color: var(--vscode-descriptionForeground);
+}
+
+h2 {
+  font-size: 1.1em;
+  font-weight: 600;
+  margin: 20px 0 6px;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+}
+
+.description {
+  margin: 8px 0 0;
+}
+
+.muted {
+  color: var(--vscode-descriptionForeground);
+}
+
+.message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 0;
+  padding: 6px 10px;
+  border-left: 3px solid var(--vscode-textBlockQuote-border);
+  background: var(--vscode-textBlockQuote-background);
+}
+
+.files {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.files li {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.file {
+  border: none;
+  background: none;
+  padding: 2px 0;
+  color: var(--vscode-textLink-foreground);
+  font: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.file:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}
+
+.file:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.change {
+  font-size: 0.9em;
+  color: var(--vscode-descriptionForeground);
+}
+
+.change-added {
+  color: var(--vscode-gitDecoration-addedResourceForeground);
+}
+
+.change-changed {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground);
+}
+
+.change-removed {
+  color: var(--vscode-gitDecoration-deletedResourceForeground);
+}
+
+.decision {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+}
+
+.state {
+  margin: 0 0 8px;
+}
+
+.state.done {
+  font-weight: 600;
+}
+
+.comment {
+  width: 100%;
+  margin: 8px 0;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 8px 0;
+}

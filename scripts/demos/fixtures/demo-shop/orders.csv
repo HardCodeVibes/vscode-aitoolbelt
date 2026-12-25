@@ -1,0 +1,41 @@
+Order,Customer,Product,Qty,Total,Status
+1041,Daniel Rossi,Coffee mug,1,12.00,delivered
+1042,Ada Miller,Desk lamp,4,159.60,delivered
+1043,Hugo Martin,Wall clock,3,87.00,delivered
+1044,Emma Novak,Backpack,2,149.00,delivered
+1045,Ben Clark,Notebook A5,1,6.50,delivered
+1046,Ida Berg,Wool blanket,4,216.00,delivered
+1047,Finn Larsen,Water bottle,3,56.70,delivered
+1048,Clara Hoffmann,Coffee mug,2,24.00,delivered
+1049,Jonas Weber,Desk lamp,1,39.90,delivered
+1050,Grace Kim,Wall clock,4,116.00,delivered
+1051,Daniel Rossi,Backpack,3,223.50,delivered
+1052,Ada Miller,Notebook A5,2,13.00,delivered
+1053,Hugo Martin,Wool blanket,1,54.00,delivered
+1054,Emma Novak,Water bottle,4,75.60,delivered
+1055,Ben Clark,Coffee mug,3,36.00,shipped
+1056,Ida Berg,Desk lamp,2,79.80,shipped
+1057,Finn Larsen,Wall clock,1,29.00,shipped
+1058,Clara Hoffmann,Backpack,4,298.00,shipped
+1059,Jonas Weber,Notebook A5,3,19.50,shipped
+1060,Grace Kim,Wool blanket,2,108.00,shipped
+1061,Daniel Rossi,Water bottle,1,18.90,shipped
+1062,Ada Miller,Coffee mug,4,48.00,shipped
+1063,Hugo Martin,Desk lamp,3,119.70,shipped
+1064,Emma Novak,Wall clock,2,58.00,shipped
+1065,Ben Clark,Backpack,1,74.50,paid
+1066,Ida Berg,Notebook A5,4,26.00,paid
+1067,Finn Larsen,Wool blanket,3,162.00,paid
+1068,Clara Hoffmann,Water bottle,2,37.80,paid
+1069,Jonas Weber,Coffee mug,1,12.00,paid
+1070,Grace Kim,Desk lamp,4,159.60,paid
+1071,Daniel Rossi,Wall clock,3,87.00,paid
+1072,Ada Miller,Backpack,2,149.00,paid
+1073,Hugo Martin,Notebook A5,1,6.50,open
+1074,Emma Novak,Wool blanket,4,216.00,open
+1075,Ben Clark,Water bottle,3,56.70,open
+1076,Ida Berg,Coffee mug,2,24.00,open
+1077,Finn Larsen,Desk lamp,1,39.90,open
+1078,Clara Hoffmann,Wall clock,4,116.00,open
+1079,Jonas Weber,Backpack,3,223.50,open
+1080,Grace Kim,Notebook A5,2,13.00,open

@@ -1,0 +1,192 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* View of .ai-handover files. Only VS Code theme variables. */
+
+@import '../status.css';
+
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.5;
+}
+
+main {
+  max-width: 880px;
+  padding: 20px 32px 48px;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  margin: 0 0 4px;
+  font-size: 1.7em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+h2 {
+  margin: 26px 0 8px;
+  font-size: 1.1em;
+  font-weight: 600;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+li {
+  display: flex;
+  gap: 9px;
+  align-items: flex-start;
+  padding: 4px 0;
+}
+
+li > .codicon {
+  margin-top: 2px;
+}
+
+li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  color: var(--vscode-descriptionForeground);
+}
+
+.facts > span {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+
+.lead {
+  max-width: 70ch;
+  margin: 16px 0 14px;
+  font-size: 1.08em;
+  line-height: 1.6;
+}
+
+.lead ul,
+.lead ol {
+  padding-left: 22px;
+  list-style: revert;
+}
+
+.lead li {
+  display: list-item;
+  padding: 0;
+}
+
+.lead code {
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: var(--vscode-textPreformat-foreground);
+  background: var(--vscode-textPreformat-background, var(--vscode-textCodeBlock-background));
+  font-family: var(--vscode-editor-font-family);
+  font-size: 0.92em;
+}
+
+.lead pre {
+  padding: 8px 12px;
+  overflow-x: auto;
+  background: var(--vscode-textCodeBlock-background);
+}
+
+.lead pre code {
+  padding: 0;
+  background: none;
+}
+
+.lead table {
+  border-collapse: collapse;
+}
+
+.lead th,
+.lead td {
+  padding: 4px 10px;
+  border: 1px solid var(--vscode-widget-border, var(--vscode-panel-border));
+  text-align: left;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  color: var(--vscode-textLink-foreground);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.link:focus-visible,
+summary:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.path {
+  font-family: var(--vscode-editor-font-family);
+  font-size: 0.92em;
+}
+
+.note {
+  color: var(--vscode-descriptionForeground);
+}
+
+.attention {
+  margin-top: 22px;
+  padding: 8px 14px;
+  border-left: 3px solid var(--vscode-charts-yellow);
+  background: var(--vscode-textBlockQuote-background);
+}
+
+.attention h2 {
+  margin: 0 0 4px;
+}
+
+.change {
+  flex: none;
+  width: 62px;
+}
+
+.change.is-added {
+  color: var(--vscode-gitDecoration-addedResourceForeground);
+}
+
+.change.is-changed {
+  color: var(--vscode-gitDecoration-modifiedResourceForeground);
+}
+
+.change.is-removed {
+  color: var(--vscode-gitDecoration-deletedResourceForeground);
+}
+
+summary {
+  cursor: pointer;
+}
+
+summary h2 {
+  display: inline-block;
+}

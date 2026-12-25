@@ -1,0 +1,497 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Table editor. Only VS Code theme variables (light, dark, high contrast). */
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.4;
+}
+
+.table-app {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* ---------- toolbar ---------- */
+
+.toolbar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 16px 8px;
+}
+
+.toolbar .search {
+  flex: 1;
+  width: auto;
+  min-width: 120px;
+}
+
+.toolbar vscode-button .codicon {
+  margin-right: 5px;
+}
+
+.toolbar vscode-button .codicon-chevron-down {
+  margin: 0 0 0 3px;
+}
+
+.menu-button {
+  position: relative;
+}
+
+.menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  margin-top: 4px;
+  padding: 4px;
+  color: var(--vscode-menu-foreground);
+  background: var(--vscode-menu-background);
+  border: 1px solid var(--vscode-menu-border, var(--vscode-widget-border, transparent));
+  border-radius: 5px;
+  box-shadow: 0 2px 8px var(--vscode-widget-shadow, transparent);
+}
+
+.menu button {
+  padding: 4px 12px;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu button:enabled:hover,
+.menu button:focus-visible {
+  color: var(--vscode-menu-selectionForeground);
+  background: var(--vscode-menu-selectionBackground);
+  outline: 1px solid var(--vscode-menu-selectionBorder, transparent);
+}
+
+.mode {
+  display: inline-flex;
+  overflow: hidden;
+  border: 1px solid
+    var(
+      --vscode-input-border,
+      var(--vscode-widget-border, var(--vscode-contrastBorder, transparent))
+    );
+  border-radius: 3px;
+}
+
+.mode button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  height: 24px;
+  padding: 0 9px;
+  color: var(--vscode-descriptionForeground);
+  background: transparent;
+  border: none;
+  font: inherit;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.mode button[aria-pressed='true'] {
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+  /* High contrast themes have no button background. */
+  outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+
+.mode .write[aria-pressed='true'] {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+.mode button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.mode button:focus-visible,
+.totals button:focus-visible,
+.sheets button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+/* ---------- menus ---------- */
+
+.context-menu {
+  position: fixed;
+  z-index: 20;
+}
+
+.context-menu .menu {
+  position: static;
+  margin: 0;
+}
+
+.menu:focus {
+  outline: none;
+}
+
+.menu-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.menu hr {
+  width: 100%;
+  margin: 4px 0;
+  border: 0;
+  border-top: 1px solid var(--vscode-menu-separatorBackground, transparent);
+}
+
+.menu button:disabled {
+  color: var(--vscode-disabledForeground);
+  cursor: default;
+}
+
+/* ---------- notes ---------- */
+
+.note {
+  display: flex;
+  flex: none;
+  gap: 6px;
+  align-items: center;
+  margin: 0 16px 8px;
+  padding: 5px 10px;
+  border-left: 3px solid var(--vscode-editorWarning-foreground);
+  background: var(--vscode-textBlockQuote-background, transparent);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.note.info {
+  border-left-color: var(--vscode-editorInfo-foreground);
+}
+
+/* ---------- table ---------- */
+
+.table {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  min-height: 0;
+  border-top: 1px solid
+    var(
+      --vscode-editorGroup-border,
+      var(--vscode-widget-border, var(--vscode-contrastBorder, transparent))
+    );
+}
+
+.grid {
+  --line: var(
+    --vscode-editorGroup-border,
+    var(--vscode-widget-border, var(--vscode-contrastBorder, transparent))
+  );
+  --head: var(--vscode-editorWidget-background, var(--vscode-editor-background));
+
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+  outline: none;
+  cursor: default;
+  user-select: none;
+}
+
+.head,
+.row {
+  height: 24px;
+}
+
+.head {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  background: var(--head);
+}
+
+.rows {
+  position: relative;
+}
+
+.row {
+  position: absolute;
+  right: 0;
+  left: 0;
+}
+
+.corner,
+.row-number,
+.column-name,
+.cell {
+  box-sizing: border-box;
+  height: 24px;
+  padding: 0 8px;
+  overflow: hidden;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  line-height: 23px;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.corner,
+.row-number {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  color: var(--vscode-descriptionForeground);
+  background: var(--head);
+  text-align: right;
+}
+
+.column-name,
+.cell {
+  position: absolute;
+  top: 0;
+}
+
+.column-name {
+  font-weight: 600;
+}
+
+.column-text {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.width-handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 6px;
+  height: 100%;
+  cursor: col-resize;
+}
+
+.width-handle:hover {
+  background: var(--vscode-sash-hoverBorder, var(--vscode-focusBorder));
+}
+
+.cell .codicon-newline,
+.column-text .codicon-newline {
+  color: var(--vscode-descriptionForeground);
+  vertical-align: middle;
+}
+
+.selected .codicon-newline {
+  color: inherit;
+}
+
+.number {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.row:hover .cell {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.row .cell.selected {
+  color: var(--vscode-list-inactiveSelectionForeground, inherit);
+  background: var(--vscode-list-inactiveSelectionBackground);
+  /* High contrast themes have no background here. */
+  outline: 1px dotted var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+
+.grid:focus-within .row .cell.selected {
+  color: var(--vscode-list-activeSelectionForeground, inherit);
+  background: var(--vscode-list-activeSelectionBackground);
+}
+
+.row .cell.active {
+  outline: 1px solid
+    var(--vscode-contrastActiveBorder, var(--vscode-list-inactiveFocusOutline, var(--line)));
+  outline-offset: -1px;
+}
+
+.grid:focus-within .row .cell.active {
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: -2px;
+}
+
+/* A border, so that it is there in high contrast themes too. */
+.changed::before {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  border-left: 3px solid var(--vscode-gitDecoration-modifiedResourceForeground);
+  content: '';
+}
+
+mark {
+  color: inherit;
+  background: var(--vscode-editor-findMatchHighlightBackground);
+  outline: 1px solid var(--vscode-editor-findMatchHighlightBorder, transparent);
+}
+
+.cell-editor {
+  position: absolute;
+  z-index: 2;
+  box-sizing: border-box;
+  max-width: 600px;
+  min-height: 24px;
+  max-height: 240px;
+  margin: 0;
+  padding: 2px 7px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  border: none;
+  outline: 2px solid var(--vscode-focusBorder);
+  outline-offset: -2px;
+  font: inherit;
+  line-height: 20px;
+  white-space: pre-wrap;
+  resize: none;
+  field-sizing: content;
+}
+
+/* It has the keys, but nothing is edited yet. The mouse goes to the cell below it. */
+.cell-editor.idle {
+  height: 24px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.empty {
+  position: absolute;
+  top: 72px;
+  right: 0;
+  left: 0;
+  margin: 0;
+  color: var(--vscode-descriptionForeground);
+  text-align: center;
+  pointer-events: none;
+}
+
+/* ---------- sheets and footer ---------- */
+
+.sheets {
+  display: flex;
+  flex: none;
+  overflow-x: auto;
+  padding: 0 8px;
+  border-top: 1px solid
+    var(
+      --vscode-editorGroup-border,
+      var(--vscode-widget-border, var(--vscode-contrastBorder, transparent))
+    );
+}
+
+.sheets button {
+  flex: none;
+  padding: 5px 12px;
+  color: var(--vscode-descriptionForeground);
+  background: none;
+  border: none;
+  border-top: 2px solid transparent;
+  font: inherit;
+  white-space: pre;
+  cursor: pointer;
+}
+
+.sheets button:hover {
+  color: var(--vscode-foreground);
+}
+
+.sheets button[aria-selected='true'] {
+  color: var(--vscode-foreground);
+  border-top-color: var(--vscode-focusBorder);
+}
+
+.totals {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 30px;
+  padding: 4px 16px;
+  color: var(--vscode-descriptionForeground);
+  border-top: 1px solid
+    var(
+      --vscode-editorGroup-border,
+      var(--vscode-widget-border, var(--vscode-contrastBorder, transparent))
+    );
+}
+
+.totals button {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  padding: 1px 5px;
+  color: inherit;
+  background: none;
+  border: none;
+  border-radius: 3px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.totals button:hover {
+  color: var(--vscode-foreground);
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.changes {
+  margin-left: auto;
+  color: var(--vscode-gitDecoration-modifiedResourceForeground);
+}
+
+/* ---------- states ---------- */
+
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  padding: 48px 16px;
+  color: var(--vscode-descriptionForeground);
+  text-align: center;
+}
+
+.state p {
+  margin: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.state-icon.codicon {
+  font-size: 32px;
+}

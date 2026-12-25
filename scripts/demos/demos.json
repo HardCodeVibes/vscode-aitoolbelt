@@ -1,0 +1,131 @@
+{
+  "demos": [
+    {
+      "id": "create-environment",
+      "title": "Create and open an environment",
+      "alt": "Create a coding environment, select the agents, build it and open an agent",
+      "wikiPage": "Create-Coding-Environment",
+      "agent": true,
+      "covers": [
+        "command:aitoolbelt.createCodingEnvironment",
+        "command:aitoolbelt.openCodingEnvironment"
+      ]
+    },
+    {
+      "id": "vscode-bridge",
+      "title": "VS Code bridge",
+      "alt": "Ask the agent to open a file, and the preview opens in VS Code",
+      "wikiPage": "VS-Code-Bridge",
+      "agent": true,
+      "covers": ["command:aitoolbelt.setUpBridge", "tool:vscode_open_file"]
+    },
+    {
+      "id": "ai-progress",
+      "title": "AI Progress",
+      "alt": "Follow the tasks of an agent, answer its question and read the handover",
+      "wikiPage": "AI-Progress",
+      "agent": true,
+      "covers": [
+        "command:aitoolbelt.showProgress",
+        "command:aitoolbelt.removeFinishedProgress",
+        "command:aitoolbelt.collapseProgress",
+        "command:aitoolbelt.openHandover",
+        "command:aitoolbelt.openHandoverAsJson",
+        "editor:aitoolbelt.handover",
+        "view:aitoolbelt.progress",
+        "tool:vscode_open_progress",
+        "tool:vscode_update_progress",
+        "tool:vscode_close_progress",
+        "tool:vscode_get_progress"
+      ]
+    },
+    {
+      "id": "design-mockups",
+      "title": "Design mockups",
+      "alt": "Compare two login pages, choose one and send the feedback to the agent",
+      "wikiPage": "Design-Mockups",
+      "agent": true,
+      "covers": ["tool:vscode_show_design_mockups"]
+    },
+    {
+      "id": "prompt-templates",
+      "title": "Prompt templates",
+      "alt": "Fill the form of a prompt template and submit it to the agent",
+      "wikiPage": "Prompt-Templates",
+      "agent": true,
+      "covers": [
+        "command:aitoolbelt.openPromptForm",
+        "command:aitoolbelt.openPromptText",
+        "editor:aitoolbelt.promptForm"
+      ]
+    },
+    {
+      "id": "send-text",
+      "title": "Send text",
+      "alt": "Select an error in a log file and submit it to the agent",
+      "wikiPage": "Send-Text",
+      "agent": true,
+      "covers": ["command:aitoolbelt.submitText", "command:aitoolbelt.sendText"]
+    },
+    {
+      "id": "apps",
+      "title": "AI apps",
+      "alt": "Review an app of the agent, try it, approve it and run it",
+      "wikiPage": "Apps",
+      "agent": true,
+      "covers": [
+        "command:aitoolbelt.createApp",
+        "command:aitoolbelt.runApp",
+        "command:aitoolbelt.runAiApp",
+        "command:aitoolbelt.showAppReviews",
+        "tool:vscode_get_app_documentation",
+        "tool:vscode_submit_app",
+        "tool:vscode_get_app_review"
+      ]
+    },
+    {
+      "id": "coding-sessions",
+      "title": "Coding sessions",
+      "alt": "Search the sessions of all agents, mark a favorite and resume it",
+      "wikiPage": "Coding-Sessions",
+      "agent": true,
+      "covers": ["command:aitoolbelt.openCodingSessions"]
+    },
+    {
+      "id": "archives",
+      "title": "Archives",
+      "alt": "Open a ZIP file, change a file in it and save the archive",
+      "wikiPage": "Archives",
+      "agent": false,
+      "covers": ["editor:aitoolbelt.archive", "editor:aitoolbelt.archiveOption"]
+    },
+    {
+      "id": "tables",
+      "title": "Tables",
+      "alt": "Open a CSV file as a table, search a customer, change a cell and save",
+      "wikiPage": "Tables",
+      "agent": false,
+      "covers": [
+        "command:aitoolbelt.openAsTable",
+        "command:aitoolbelt.openTableAsText",
+        "editor:aitoolbelt.table",
+        "editor:aitoolbelt.tableText"
+      ]
+    }
+  ],
+  "exceptions": [
+    {
+      "item": "command:aitoolbelt.updateCodingEnvironment",
+      "reason": "Small. The wiki explains it well."
+    },
+    {
+      "item": "command:aitoolbelt.showChangelog",
+      "reason": "Small. It only shows a text."
+    },
+    {
+      "item": "command:aitoolbelt.removeBridge",
+      "reason": "Small. The wiki explains it well."
+    }
+  ],
+  "pending": []
+}

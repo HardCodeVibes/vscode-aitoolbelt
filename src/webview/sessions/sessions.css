@@ -1,0 +1,261 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/*
+ * "Coding Sessions" WebView. Only VS Code theme variables, so light, dark and
+ * high contrast themes work without extra code.
+ */
+
+:root {
+  --row-gap: 2px;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+
+.sessions-app {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 12px 20px 24px;
+}
+
+/* ---------- toolbar ---------- */
+
+.toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 0;
+  background: var(--vscode-editor-background);
+}
+
+.toolbar .search {
+  flex: 1;
+  min-width: 120px;
+}
+
+.toolbar .agent-filter {
+  width: 150px;
+}
+
+.count {
+  margin: 4px 0 8px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+/* ---------- list ---------- */
+
+.session-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--row-gap);
+}
+
+.session {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: default;
+}
+
+.session:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.session:focus-visible,
+.session:focus-within {
+  outline: none;
+  border-color: var(--vscode-focusBorder);
+}
+
+.session:focus-visible {
+  background: var(--vscode-list-focusBackground, var(--vscode-list-hoverBackground));
+}
+
+.session-main {
+  flex: 1;
+  min-width: 0;
+}
+
+.session-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.session-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.session-meta .codicon {
+  font-size: 12px;
+  margin-right: 3px;
+  vertical-align: -1px;
+}
+
+.folder {
+  max-width: 40ch;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font-family: var(--vscode-editor-font-family);
+}
+
+.agent {
+  padding: 0 6px;
+  border-radius: 8px;
+  color: var(--vscode-badge-foreground);
+  background: var(--vscode-badge-background);
+  font-size: 0.85em;
+  line-height: 1.5;
+}
+
+/* ---------- buttons ---------- */
+
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  color: var(--vscode-icon-foreground);
+  background: transparent;
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.icon-button:active {
+  background: var(--vscode-toolbar-activeBackground);
+}
+
+.icon-button:focus-visible,
+.resume-button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.favorite-button[aria-pressed='true'] {
+  color: var(--vscode-charts-yellow, var(--vscode-icon-foreground));
+}
+
+.session-actions {
+  display: flex;
+  gap: 2px;
+  align-items: center;
+}
+
+/* Secondary actions appear on hover and focus, like in VS Code lists. */
+.session-actions .icon-button {
+  visibility: hidden;
+}
+
+.session:hover .session-actions .icon-button,
+.session:focus-within .session-actions .icon-button {
+  visibility: visible;
+}
+
+.resume-button {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  margin-left: 4px;
+  padding: 2px 10px;
+  border: 1px solid var(--vscode-button-border, transparent);
+  border-radius: 2px;
+  color: var(--vscode-button-secondaryForeground);
+  background: var(--vscode-button-secondaryBackground);
+  font: inherit;
+  line-height: 18px;
+  cursor: pointer;
+}
+
+.resume-button:hover {
+  background: var(--vscode-button-secondaryHoverBackground);
+}
+
+.session:hover .resume-button,
+.session:focus-within .resume-button {
+  color: var(--vscode-button-foreground);
+  background: var(--vscode-button-background);
+}
+
+.session:hover .resume-button:hover {
+  background: var(--vscode-button-hoverBackground);
+}
+
+/* ---------- edit ---------- */
+
+.title-input {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--vscode-focusBorder);
+  border-radius: 2px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  font: inherit;
+  font-weight: 600;
+}
+
+.title-input:focus {
+  outline: none;
+}
+
+/* ---------- states ---------- */
+
+.state {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  align-items: center;
+  padding: 48px 16px;
+  color: var(--vscode-descriptionForeground);
+  text-align: center;
+}
+
+.state-icon.codicon {
+  font-size: 32px;
+}
+
+.warnings {
+  margin: 4px 0 8px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--vscode-editorWarning-foreground);
+  background: var(--vscode-inputValidation-warningBackground, transparent);
+}
+
+.warnings p {
+  margin: 2px 0;
+}

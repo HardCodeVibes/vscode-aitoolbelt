@@ -1,0 +1,721 @@
+{
+  "name": "vscode-aitoolbelt",
+  "displayName": "AI ToolBelt",
+  "description": "AI ToolBelt for Visual Studio Code: create safe Docker coding environments for AI agents like Claude Code, opencode and pi.",
+  "version": "1.0.0",
+  "publisher": "mkloubert",
+  "author": {
+    "name": "Marcel Joachim Kloubert",
+    "url": "https://github.com/mkloubert"
+  },
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "galleryBanner": {
+    "color": "#0B2A6B",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/HardCodeVibes/vscode-aitoolbelt#readme",
+  "bugs": {
+    "url": "https://github.com/HardCodeVibes/vscode-aitoolbelt/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/HardCodeVibes/vscode-aitoolbelt.git"
+  },
+  "engines": {
+    "vscode": "^1.150.0",
+    "node": ">=24"
+  },
+  "categories": [
+    "AI",
+    "Other"
+  ],
+  "keywords": [
+    "ai",
+    "claude",
+    "opencode",
+    "pi",
+    "docker"
+  ],
+  "extensionKind": [
+    "workspace"
+  ],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "%capabilities.untrustedWorkspaces.description%"
+    }
+  },
+  "main": "./dist/extension.js",
+  "activationEvents": [
+    "onStartupFinished",
+    "workspaceContains:docker-compose.yaml",
+    "onLanguage:ai-prompt",
+    "onFileSystem:aitoolbelt-archive"
+  ],
+  "contributes": {
+    "languages": [
+      {
+        "id": "ai-prompt",
+        "aliases": [
+          "AI Prompt",
+          "ai-prompt"
+        ],
+        "extensions": [
+          ".ai-prompt"
+        ],
+        "configuration": "./language-configuration.json",
+        "icon": {
+          "light": "./resources/ai-prompt.svg",
+          "dark": "./resources/ai-prompt.svg"
+        }
+      },
+      {
+        "id": "json",
+        "extensions": [
+          ".ai-handover"
+        ]
+      }
+    ],
+    "grammars": [
+      {
+        "language": "ai-prompt",
+        "scopeName": "text.aiprompt",
+        "path": "./syntaxes/ai-prompt.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.typescript": "typescript",
+          "meta.embedded.block.javascript": "javascript",
+          "meta.embedded.block.json": "json",
+          "meta.embedded.block.shellscript": "shellscript",
+          "meta.embedded.block.python": "python",
+          "meta.embedded.block.css": "css",
+          "meta.embedded.block.html": "html"
+        }
+      },
+      {
+        "scopeName": "aiprompt.placeholder.injection",
+        "path": "./syntaxes/ai-prompt-placeholder.tmLanguage.json",
+        "injectTo": [
+          "text.aiprompt"
+        ]
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "aitoolbelt.promptForm",
+        "displayName": "%customEditor.promptForm.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.ai-prompt"
+          }
+        ],
+        "priority": "option"
+      },
+      {
+        "viewType": "aitoolbelt.archive",
+        "displayName": "%customEditor.archive.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.7z"
+          },
+          {
+            "filenamePattern": "*.zip"
+          },
+          {
+            "filenamePattern": "*.rar"
+          },
+          {
+            "filenamePattern": "*.tar"
+          },
+          {
+            "filenamePattern": "*.gz"
+          },
+          {
+            "filenamePattern": "*.bz2"
+          },
+          {
+            "filenamePattern": "*.xz"
+          },
+          {
+            "filenamePattern": "*.zst"
+          },
+          {
+            "filenamePattern": "*.lzma"
+          },
+          {
+            "filenamePattern": "*.z"
+          },
+          {
+            "filenamePattern": "*.tgz"
+          },
+          {
+            "filenamePattern": "*.tbz"
+          },
+          {
+            "filenamePattern": "*.tbz2"
+          },
+          {
+            "filenamePattern": "*.txz"
+          },
+          {
+            "filenamePattern": "*.tzst"
+          },
+          {
+            "filenamePattern": "*.taz"
+          },
+          {
+            "filenamePattern": "*.cab"
+          },
+          {
+            "filenamePattern": "*.arj"
+          },
+          {
+            "filenamePattern": "*.lzh"
+          },
+          {
+            "filenamePattern": "*.lha"
+          },
+          {
+            "filenamePattern": "*.iso"
+          },
+          {
+            "filenamePattern": "*.wim"
+          },
+          {
+            "filenamePattern": "*.cpio"
+          },
+          {
+            "filenamePattern": "*.rpm"
+          },
+          {
+            "filenamePattern": "*.deb"
+          },
+          {
+            "filenamePattern": "*.xar"
+          },
+          {
+            "filenamePattern": "*.dmg"
+          },
+          {
+            "filenamePattern": "*.vhd"
+          },
+          {
+            "filenamePattern": "*.vhdx"
+          },
+          {
+            "filenamePattern": "*.vmdk"
+          },
+          {
+            "filenamePattern": "*.qcow2"
+          },
+          {
+            "filenamePattern": "*.squashfs"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "aitoolbelt.archiveOption",
+        "displayName": "%customEditor.archive.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.docx"
+          },
+          {
+            "filenamePattern": "*.xlsx"
+          },
+          {
+            "filenamePattern": "*.pptx"
+          },
+          {
+            "filenamePattern": "*.odt"
+          },
+          {
+            "filenamePattern": "*.ods"
+          },
+          {
+            "filenamePattern": "*.epub"
+          },
+          {
+            "filenamePattern": "*.jar"
+          },
+          {
+            "filenamePattern": "*.war"
+          },
+          {
+            "filenamePattern": "*.apk"
+          },
+          {
+            "filenamePattern": "*.vsix"
+          },
+          {
+            "filenamePattern": "*.nupkg"
+          },
+          {
+            "filenamePattern": "*.whl"
+          },
+          {
+            "filenamePattern": "*.exe"
+          },
+          {
+            "filenamePattern": "*.dll"
+          },
+          {
+            "filenamePattern": "*.msi"
+          },
+          {
+            "filenamePattern": "*.img"
+          },
+          {
+            "filenamePattern": "*.001"
+          },
+          {
+            "filenamePattern": "*.ai-app"
+          }
+        ],
+        "priority": "option"
+      },
+      {
+        "viewType": "aitoolbelt.table",
+        "displayName": "%customEditor.table.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.xlsx"
+          },
+          {
+            "filenamePattern": "*.xlsm"
+          },
+          {
+            "filenamePattern": "*.xls"
+          },
+          {
+            "filenamePattern": "*.xlsb"
+          },
+          {
+            "filenamePattern": "*.ods"
+          },
+          {
+            "filenamePattern": "*.parquet"
+          }
+        ],
+        "priority": "default"
+      },
+      {
+        "viewType": "aitoolbelt.tableText",
+        "displayName": "%customEditor.table.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.csv"
+          },
+          {
+            "filenamePattern": "*.tsv"
+          }
+        ],
+        "priority": "option"
+      },
+      {
+        "viewType": "aitoolbelt.handover",
+        "displayName": "%customEditor.handover.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.ai-handover"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "aitoolbelt-sidebar",
+          "title": "%viewsContainer.title%",
+          "icon": "resources/ai-progress.svg"
+        }
+      ]
+    },
+    "views": {
+      "aitoolbelt-sidebar": [
+        {
+          "id": "aitoolbelt.progress",
+          "name": "%view.progress.name%",
+          "type": "webview",
+          "icon": "resources/ai-progress.svg",
+          "contextualTitle": "%viewsContainer.title%"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "aitoolbelt.createCodingEnvironment",
+        "title": "%command.createCodingEnvironment.title%",
+        "category": "%command.category%"
+      },
+      {
+        "command": "aitoolbelt.openCodingEnvironment",
+        "title": "%command.openCodingEnvironment.title%",
+        "category": "%command.category%"
+      },
+      {
+        "command": "aitoolbelt.openCodingSessions",
+        "title": "%command.openCodingSessions.title%",
+        "category": "%command.category%",
+        "icon": "$(history)"
+      },
+      {
+        "command": "aitoolbelt.updateCodingEnvironment",
+        "title": "%command.updateCodingEnvironment.title%",
+        "category": "%command.category%",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "aitoolbelt.setUpBridge",
+        "title": "%command.setUpBridge.title%",
+        "category": "%command.category%",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "aitoolbelt.removeBridge",
+        "title": "%command.removeBridge.title%",
+        "category": "%command.category%",
+        "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "aitoolbelt.showChangelog",
+        "title": "%command.showChangelog.title%",
+        "category": "%command.category%",
+        "icon": "$(versions)"
+      },
+      {
+        "command": "aitoolbelt.openPromptForm",
+        "title": "%command.openPromptForm.title%",
+        "category": "%command.category%",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "aitoolbelt.openPromptText",
+        "title": "%command.openPromptText.title%",
+        "category": "%command.category%",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "aitoolbelt.openAsTable",
+        "title": "%command.openAsTable.title%",
+        "category": "%command.category%",
+        "icon": "$(table)"
+      },
+      {
+        "command": "aitoolbelt.openTableAsText",
+        "title": "%command.openTableAsText.title%",
+        "category": "%command.category%",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "aitoolbelt.submitText",
+        "title": "%command.submitText.title%",
+        "category": "%command.category%"
+      },
+      {
+        "command": "aitoolbelt.sendText",
+        "title": "%command.sendText.title%",
+        "category": "%command.category%"
+      },
+      {
+        "command": "aitoolbelt.runApp",
+        "title": "%command.runApp.title%",
+        "category": "%command.category%",
+        "icon": "$(play)"
+      },
+      {
+        "command": "aitoolbelt.runAiApp",
+        "title": "%command.runAiApp.title%",
+        "category": "%command.category%",
+        "icon": "$(play)"
+      },
+      {
+        "command": "aitoolbelt.createApp",
+        "title": "%command.createApp.title%",
+        "category": "%command.category%",
+        "icon": "$(add)"
+      },
+      {
+        "command": "aitoolbelt.showAppReviews",
+        "title": "%command.showAppReviews.title%",
+        "category": "%command.category%",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "aitoolbelt.showProgress",
+        "title": "%command.showProgress.title%",
+        "category": "%command.category%",
+        "icon": "$(checklist)"
+      },
+      {
+        "command": "aitoolbelt.removeFinishedProgress",
+        "title": "%command.removeFinishedProgress.title%",
+        "category": "%command.category%",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "aitoolbelt.collapseProgress",
+        "title": "%command.collapseProgress.title%",
+        "category": "%command.category%",
+        "icon": "$(collapse-all)"
+      },
+      {
+        "command": "aitoolbelt.openHandover",
+        "title": "%command.openHandover.title%",
+        "category": "%command.category%",
+        "icon": "$(preview)"
+      },
+      {
+        "command": "aitoolbelt.openHandoverAsJson",
+        "title": "%command.openHandoverAsJson.title%",
+        "category": "%command.category%",
+        "icon": "$(json)"
+      }
+    ],
+    "taskDefinitions": [
+      {
+        "type": "aitoolbelt",
+        "required": [
+          "runId"
+        ],
+        "properties": {
+          "runId": {
+            "type": "string",
+            "description": "%taskDefinition.runId.description%"
+          }
+        }
+      }
+    ],
+    "submenus": [
+      {
+        "id": "aitoolbelt.editorContext",
+        "label": "%submenu.editorContext.label%"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "aitoolbelt.openCodingEnvironment",
+          "when": "aitoolbelt.hasCodingEnvironment"
+        },
+        {
+          "command": "aitoolbelt.openCodingSessions",
+          "when": "aitoolbelt.hasCodingEnvironment"
+        },
+        {
+          "command": "aitoolbelt.updateCodingEnvironment",
+          "when": "aitoolbelt.hasCodingEnvironment"
+        },
+        {
+          "command": "aitoolbelt.setUpBridge",
+          "when": "aitoolbelt.hasCodingEnvironment"
+        },
+        {
+          "command": "aitoolbelt.removeBridge",
+          "when": "aitoolbelt.hasCodingEnvironment"
+        },
+        {
+          "command": "aitoolbelt.showAppReviews",
+          "when": "aitoolbelt.hasCodingEnvironment"
+        },
+        {
+          "command": "aitoolbelt.openPromptForm",
+          "when": "resourceExtname == .ai-prompt"
+        },
+        {
+          "command": "aitoolbelt.openPromptText",
+          "when": "resourceExtname == .ai-prompt"
+        },
+        {
+          "command": "aitoolbelt.openAsTable",
+          "when": "resourceExtname =~ /^\\.(csv|tsv)$/i"
+        },
+        {
+          "command": "aitoolbelt.openTableAsText",
+          "when": "activeCustomEditorId == aitoolbelt.tableText"
+        },
+        {
+          "command": "aitoolbelt.runAiApp",
+          "when": "false"
+        },
+        {
+          "command": "aitoolbelt.submitText",
+          "when": "false"
+        },
+        {
+          "command": "aitoolbelt.sendText",
+          "when": "false"
+        },
+        {
+          "command": "aitoolbelt.removeFinishedProgress",
+          "when": "false"
+        },
+        {
+          "command": "aitoolbelt.collapseProgress",
+          "when": "false"
+        },
+        {
+          "command": "aitoolbelt.openHandover",
+          "when": "resourceExtname == .ai-handover"
+        },
+        {
+          "command": "aitoolbelt.openHandoverAsJson",
+          "when": "resourceExtname == .ai-handover"
+        }
+      ],
+      "editor/context": [
+        {
+          "submenu": "aitoolbelt.editorContext",
+          "when": "aitoolbelt.hasCodingEnvironment",
+          "group": "navigation@-100"
+        }
+      ],
+      "aitoolbelt.editorContext": [
+        {
+          "command": "aitoolbelt.submitText",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aitoolbelt.sendText",
+          "group": "navigation@2"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "aitoolbelt.openPromptForm",
+          "when": "resourceExtname == .ai-prompt && activeCustomEditorId != aitoolbelt.promptForm",
+          "group": "navigation"
+        },
+        {
+          "command": "aitoolbelt.openPromptText",
+          "when": "activeCustomEditorId == aitoolbelt.promptForm",
+          "group": "navigation"
+        },
+        {
+          "command": "aitoolbelt.openAsTable",
+          "when": "resourceExtname =~ /^\\.(csv|tsv)$/i && activeCustomEditorId != aitoolbelt.tableText",
+          "group": "navigation"
+        },
+        {
+          "command": "aitoolbelt.openTableAsText",
+          "when": "activeCustomEditorId == aitoolbelt.tableText",
+          "group": "navigation"
+        },
+        {
+          "command": "aitoolbelt.openHandover",
+          "when": "resourceExtname == .ai-handover && activeCustomEditorId != aitoolbelt.handover",
+          "group": "navigation"
+        },
+        {
+          "command": "aitoolbelt.openHandoverAsJson",
+          "when": "activeCustomEditorId == aitoolbelt.handover",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "aitoolbelt.runAiApp",
+          "when": "resourceExtname == .ai-app || resourceFilename == view.tsx || explorerResourceIsFolder && resourcePath in aitoolbelt.appFolders",
+          "group": "navigation@90"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "aitoolbelt.removeFinishedProgress",
+          "when": "view == aitoolbelt.progress",
+          "group": "navigation@1"
+        },
+        {
+          "command": "aitoolbelt.collapseProgress",
+          "when": "view == aitoolbelt.progress",
+          "group": "navigation@2"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "%configuration.title%",
+      "properties": {
+        "aitoolbelt.showChangelogOnUpdate": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%configuration.showChangelogOnUpdate.description%"
+        },
+        "aitoolbelt.bridge.enabled": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%configuration.bridge.enabled.description%"
+        },
+        "aitoolbelt.apps.hotReload": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "%configuration.apps.hotReload.description%"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run check && node esbuild.mjs --production",
+    "build": "node esbuild.mjs",
+    "watch": "node esbuild.mjs --watch",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/webview && tsc --noEmit -p test/webview && tsc --noEmit -p scripts/demos",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run test",
+    "package": "vsce package --no-dependencies --out dist/",
+    "icons": "bash scripts/generate-icons.sh",
+    "demos": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/demos/main.ts",
+    "demos:setup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/demos/main.ts setup"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.15",
+    "@types/node": "26.6.12",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
+    "@types/vscode": "1.150.0",
+    "@vscode/vsce": "4.1.1",
+    "esbuild": "0.28.2",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "happy-dom": "21.0.4",
+    "hyparquet-writer": "0.18.12",
+    "playwright-core": "1.66.1",
+    "prettier": "3.10.3",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.76.0",
+    "vitest": "5.1.2"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@vscode-elements/react-elements": "2.4.0",
+    "@vscode/codicons": "0.0.46-24",
+    "@zumer/snapdom": "3.11.1",
+    "@zumer/snapdom-vector": "1.0.6",
+    "esbuild-wasm": "0.28.2",
+    "exceljs": "npm:@hardcodevibes/exceljs@5.0.0-rc0",
+    "fflate": "0.8.4",
+    "hucre": "1.4.0",
+    "hyparquet": "1.35.3",
+    "hyparquet-compressors": "1.1.5",
+    "json5": "2.2.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-markdown": "10.1.0",
+    "remark-gfm": "4.0.1",
+    "sevenzip-wasm": "26.6.0",
+    "sucrase": "3.35.1",
+    "zod": "4.6.7"
+  },
+  "overrides": {
+    "@vscode/vsce": {
+      "minimatch": "11.0.23"
+    }
+  }
+}

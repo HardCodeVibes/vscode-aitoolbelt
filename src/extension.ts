@@ -1,0 +1,218 @@
+// Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+// Licensed under the MIT License. See LICENSE in the project root for details.
+// SPDX-License-Identifier: MIT
+
+import * as vscode from 'vscode';
+
+import { COMMAND_ID, createCodingEnvironment } from './commands/createCodingEnvironment';
+import { OPEN_COMMAND_ID, openCodingEnvironmentCommand } from './commands/openCodingEnvironment';
+import { SESSIONS_COMMAND_ID, openCodingSessionsCommand } from './commands/openCodingSessions';
+import {
+  UPDATE_COMMAND_ID,
+  updateCodingEnvironmentCommand,
+} from './commands/updateCodingEnvironment';
+import { showChangelogAfterUpdate } from './changelog/onStart';
+import { SHOW_CHANGELOG_COMMAND_ID, showChangelogCommand } from './commands/showChangelog';
+import { bridgeOnOpen } from './bridge/agentSetup';
+import { BridgeManager } from './bridge/bridgeManager';
+import {
+  REMOVE_BRIDGE_COMMAND_ID,
+  SET_UP_BRIDGE_COMMAND_ID,
+  removeBridgeCommand,
+  setUpBridgeCommand,
+} from './commands/bridgeCommands';
+import {
+  OPEN_PROMPT_FORM_COMMAND_ID,
+  OPEN_PROMPT_TEXT_COMMAND_ID,
+  openPromptForm,
+  openPromptText,
+} from './commands/promptCommands';
+import {
+  OPEN_AS_TABLE_COMMAND_ID,
+  OPEN_TABLE_AS_TEXT_COMMAND_ID,
+  openAsTable,
+  openTableAsText,
+} from './commands/tableCommands';
+import { SEND_TEXT_COMMAND_ID, SUBMIT_TEXT_COMMAND_ID, sendTextCommand } from './commands/sendText';
+import { pruneReviewStore } from './apps/agentTools';
+import { pruneCache } from './apps/appCache';
+import { registerAppFoldersContext } from './apps/appRegistry';
+import { registerReviewUi } from './apps/reviewPanel';
+import { disposeBundler } from './apps/bundler/client';
+import { appOutput } from './apps/runFlow';
+import { type ArchiveRegistry, registerArchiveEditor } from './archives/archiveEditor';
+import { registerArchiveFileSystem } from './archives/archiveFileSystem';
+import {
+  CREATE_APP_COMMAND_ID,
+  RUN_AI_APP_COMMAND_ID,
+  RUN_APP_COMMAND_ID,
+  SHOW_APP_REVIEWS_COMMAND_ID,
+  createAppCommand,
+  runAppCommand,
+  showAppReviewsCommand,
+} from './commands/appCommands';
+import {
+  COLLAPSE_PROGRESS_COMMAND_ID,
+  REMOVE_FINISHED_PROGRESS_COMMAND_ID,
+  SHOW_PROGRESS_COMMAND_ID,
+  removeFinishedProgress,
+  showProgress,
+} from './commands/progressCommands';
+import { registerHandoverEditor } from './handovers/handoverEditor';
+import {
+  OPEN_HANDOVER_AS_JSON_COMMAND_ID,
+  OPEN_HANDOVER_COMMAND_ID,
+  openHandover,
+  openHandoverAsJson,
+} from './commands/handoverCommands';
+import { registerEnvironmentContext } from './environment/detection';
+import { setBeforeAgentStarts } from './environment/openFlow';
+import { resumePendingSetup } from './environment/setupFlow';
+import { registerProgressView } from './progress/progressView';
+import { ProgressStore } from './progress/store';
+import { registerPromptLanguageFeatures } from './prompts/languageFeatures';
+import { registerPromptEditor } from './prompts/promptEditor';
+import { registerTableEditors } from './tables/tableEditor';
+
+let archives: ArchiveRegistry | undefined;
+
+export function activate(context: vscode.ExtensionContext): void {
+  // The VS Code bridge (MCP) of this window: agents in the container can open files here.
+  const progress = new ProgressStore(context);
+  void progress.prune(Date.now()).catch(() => undefined);
+  const bridge = new BridgeManager(context, progress);
+  context.subscriptions.push(progress, bridge);
+  const progressView = registerProgressView(context, progress);
+  setBeforeAgentStarts((folder) => bridgeOnOpen(context, bridge, folder));
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand(SET_UP_BRIDGE_COMMAND_ID, () =>
+      runSafely(() => setUpBridgeCommand(context, bridge)),
+    ),
+    vscode.commands.registerCommand(REMOVE_BRIDGE_COMMAND_ID, () =>
+      runSafely(() => removeBridgeCommand(context, bridge)),
+    ),
+    vscode.commands.registerCommand(COMMAND_ID, () =>
+      runSafely(() => createCodingEnvironment(context)),
+    ),
+    vscode.commands.registerCommand(OPEN_COMMAND_ID, () =>
+      runSafely(() => openCodingEnvironmentCommand(context)),
+    ),
+    vscode.commands.registerCommand(SESSIONS_COMMAND_ID, () =>
+      runSafely(() => openCodingSessionsCommand(context)),
+    ),
+    vscode.commands.registerCommand(UPDATE_COMMAND_ID, () =>
+      runSafely(() => updateCodingEnvironmentCommand(context)),
+    ),
+    vscode.commands.registerCommand(SHOW_CHANGELOG_COMMAND_ID, () =>
+      runSafely(() => showChangelogCommand(context)),
+    ),
+    // The editor title menu gives the file as argument.
+    vscode.commands.registerCommand(OPEN_PROMPT_FORM_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openPromptForm(uri)),
+    ),
+    vscode.commands.registerCommand(OPEN_PROMPT_TEXT_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openPromptText(uri)),
+    ),
+    vscode.commands.registerCommand(OPEN_AS_TABLE_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openAsTable(uri)),
+    ),
+    vscode.commands.registerCommand(OPEN_TABLE_AS_TEXT_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openTableAsText(uri)),
+    ),
+    // The editor menu gives the document as argument.
+    vscode.commands.registerCommand(SUBMIT_TEXT_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => sendTextCommand(true, uri)),
+    ),
+    vscode.commands.registerCommand(SEND_TEXT_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => sendTextCommand(false, uri)),
+    ),
+    // The Explorer menu gives the selected file or folder as argument.
+    vscode.commands.registerCommand(RUN_APP_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => runAppCommand(context, uri)),
+    ),
+    vscode.commands.registerCommand(RUN_AI_APP_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => runAppCommand(context, uri)),
+    ),
+    vscode.commands.registerCommand(CREATE_APP_COMMAND_ID, () =>
+      runSafely(() => createAppCommand()),
+    ),
+    vscode.commands.registerCommand(SHOW_APP_REVIEWS_COMMAND_ID, () =>
+      runSafely(() => showAppReviewsCommand(context)),
+    ),
+    vscode.commands.registerCommand(SHOW_PROGRESS_COMMAND_ID, () => runSafely(showProgress)),
+    vscode.commands.registerCommand(REMOVE_FINISHED_PROGRESS_COMMAND_ID, () =>
+      runSafely(() => removeFinishedProgress(progress)),
+    ),
+    vscode.commands.registerCommand(COLLAPSE_PROGRESS_COMMAND_ID, () => {
+      progressView.collapseAll();
+    }),
+    vscode.commands.registerCommand(OPEN_HANDOVER_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openHandover(uri)),
+    ),
+    vscode.commands.registerCommand(OPEN_HANDOVER_AS_JSON_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openHandoverAsJson(uri)),
+    ),
+    // The bundler Worker of AI apps stops with the extension.
+    { dispose: disposeBundler },
+  );
+
+  // AI apps: the Explorer entry "Run app" for folders with a view.tsx.
+  registerAppFoldersContext(context);
+  // Removes cache entries (apps, deps, bundles) that were not used for 30 days. No waiting; errors are logged.
+  void pruneCache(context.globalStorageUri.fsPath, Date.now()).catch((error: unknown) => {
+    appOutput(context).error(
+      `Could not clean the app cache: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  });
+
+  // Reviews of apps from agents: removed 7 days after their last change, with their snapshots.
+  void pruneReviewStore(context).catch((error: unknown) => {
+    appOutput(context).error(
+      `Could not clean the app reviews: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  });
+
+  // Apps from agents: the notification of a new submit and the review panel.
+  registerReviewUi(context);
+
+  // .ai-prompt files: text editor features and the form view.
+  registerPromptLanguageFeatures(context);
+  registerPromptEditor(context);
+
+  // .ai-handover files: the read-only view.
+  registerHandoverEditor(context);
+
+  // Archives (.zip, .7z, .tar.gz, ...): the editor, and the files in them.
+  archives = registerArchiveEditor(context);
+  registerArchiveFileSystem(context, archives);
+
+  // Tables (.xlsx, .ods, .parquet, .csv, ...).
+  registerTableEditors(context);
+
+  // Shows the environment commands only in windows with a coding environment.
+  // The bridge runs only for workspace folders that are coding environments.
+  registerEnvironmentContext(context, (folders) => {
+    bridge.update(folders.map((f) => f.uri));
+  });
+
+  // A new window may have been opened by "Create coding environment": continue the setup there.
+  void runSafely(() => resumePendingSetup(context));
+  // After an update of the extension: show what is new (once, if the setting is on).
+  void runSafely(() => showChangelogAfterUpdate(context));
+}
+
+/** Stops 7-Zip. Unsaved changes in archives stay for the next start. */
+export async function deactivate(): Promise<void> {
+  await archives?.shutdown();
+}
+
+async function runSafely(action: () => Promise<void>): Promise<void> {
+  try {
+    await action();
+  } catch (error) {
+    void vscode.window.showErrorMessage(
+      vscode.l10n.t('AI ToolBelt: {0}', error instanceof Error ? error.message : String(error)),
+    );
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": [],
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+    "exactOptionalPropertyTypes": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true
+  },
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx",
+    "../sessions/model.ts",
+    "../sessions/protocol.ts",
+    "../apps/manifest.ts",
+    "../apps/protocol.ts",
+    "../apps/reviewProtocol.ts",
+    "../archives/formats.ts",
+    "../archives/protocol.ts",
+    "../archives/types.ts",
+    "../archives/visibleText.ts",
+    "../changelog/changelog.ts",
+    "../changelog/protocol.ts",
+    "../handovers/protocol.ts",
+    "../mockups/devices.ts",
+    "../mockups/protocol.ts",
+    "../progress/protocol.ts",
+    "../progress/types.ts",
+    "../prompts/protocol.ts",
+    "../prompts/template.ts",
+    "../tables/protocol.ts"
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "scopeName": "aiprompt.placeholder.injection",
+  "injectionSelector": "L:text.aiprompt",
+  "patterns": [
+    {
+      "include": "#escape"
+    },
+    {
+      "include": "#placeholder"
+    }
+  ],
+  "repository": {
+    "escape": {
+      "match": "\\$\\$\\{",
+      "name": "constant.character.escape.aiprompt"
+    },
+    "placeholder": {
+      "name": "meta.placeholder.aiprompt",
+      "match": "(?<!\\$)(\\$\\{)([^:}\\n]*)(?:(:)([^:}\\n]*)(?:(:)\\s*('(?:[^'\\\\\\n]|\\\\.)*')\\s*)?)?(\\})",
+      "captures": {
+        "1": {
+          "name": "punctuation.definition.placeholder.aiprompt"
+        },
+        "2": {
+          "name": "variable.other.placeholder.aiprompt"
+        },
+        "3": {
+          "name": "punctuation.definition.placeholder.aiprompt"
+        },
+        "4": {
+          "name": "storage.type.placeholder.aiprompt"
+        },
+        "5": {
+          "name": "punctuation.definition.placeholder.aiprompt"
+        },
+        "6": {
+          "name": "string.quoted.single.aiprompt"
+        },
+        "7": {
+          "name": "punctuation.definition.placeholder.aiprompt"
+        }
+      }
+    }
+  }
+}

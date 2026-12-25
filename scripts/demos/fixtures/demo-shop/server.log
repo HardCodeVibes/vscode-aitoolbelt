@@ -1,0 +1,9 @@
+09:41:02 INFO  Server started on port 3000
+09:41:15 INFO  GET /products 200
+09:41:22 INFO  POST /cart 201
+09:41:30 INFO  GET /checkout 200
+09:41:31 ERROR TypeError: product is undefined
+    at total (src/cart.ts:16)
+    at checkout (src/checkout.ts:8)
+09:41:31 INFO  GET /checkout 500
+09:41:44 INFO  GET /products 200

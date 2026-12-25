@@ -1,0 +1,10 @@
+# Use LF line endings for all text files, on every system (also Windows).
+# Prettier checks for LF, and shell scripts do not run with CRLF.
+* text=auto eol=lf
+
+# Binary files: never change them.
+*.png binary
+*.webp binary
+*.gif binary
+*.ico binary
+*.vsix binary

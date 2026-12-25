@@ -1,0 +1,5 @@
+{
+  "displayName": "Color Contrast",
+  "description": "Checks if a text is easy to read on a background.",
+  "version": "1.0.0"
+}

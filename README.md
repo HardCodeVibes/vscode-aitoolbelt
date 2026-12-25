@@ -1,0 +1,199 @@
+<p align="center">
+  <img src="images/icon-128.png" alt="AI ToolBelt icon" width="128" height="128">
+</p>
+
+# AI ToolBelt for Visual Studio Code
+
+Run AI coding agents like [Claude Code](https://code.claude.com/), [opencode](https://opencode.ai/)
+and [pi](https://pi.dev/) safely in Docker coding environments, right from VS Code.
+
+## Why AI ToolBelt
+
+### Safe coding environments
+
+![Create a coding environment, select the agents, build it and open an agent](media/demos/create-environment.gif)
+
+_The agent dialog in the GIFs is replayed and shortened. VS Code and AI ToolBelt are real._
+
+One command creates a Docker environment for your agents. The defaults are strict: all Linux
+capabilities are dropped, privilege escalation is blocked, and the container sees only the
+`workspace` folder. Your logins, settings and tools stay in a Docker volume. The extension never
+recreates or removes an existing container.
+
+### AI agents, ready to use
+
+Pick Claude Code, opencode or pi when you create the environment. Open an agent in a terminal with
+one command, and update all agents with one more.
+
+### VS Code bridge
+
+![Ask the agent to open a file, and the preview opens in VS Code](media/demos/vscode-bridge.gif)
+
+Agents in the container can open files in your VS Code window. Say _"Open README.md in VS Code"_,
+and it opens, also as a rendered Markdown preview. It works with several windows at once.
+
+### AI progress
+
+![Follow the tasks of an agent, answer its question and read the handover](media/demos/ai-progress.gif)
+
+See what your agents do, in one place. The robot in the Activity Bar opens cards for the work of all
+agents, also those in other windows: the current task, what is left, and who waits for you. One click
+brings the right window to the front.
+
+At the end, the agent can write a handover: what is done, what needs your attention, changed files,
+decisions and next steps. Ask your agent, for example: _"Report your progress in VS Code, and write a
+handover at the end."_
+
+### Design mockups
+
+![Compare two login pages, choose one and send the feedback to the agent](media/demos/design-mockups.gif)
+
+Ask your agent for a design, for example _"Show me two ideas for the login page in VS Code"_. Each
+HTML mockup opens in its own tab, as smartphone, tablet or desktop, and it can be clickable. Choose
+the designs that you like, write comments, and send the feedback to the agent with one click. Export
+designs as PNG, SVG, HTML or ZIP, or bring them to Figma.
+
+### Prompt templates
+
+![Fill the form of a prompt template and submit it to the agent](media/demos/prompt-templates.gif)
+
+An `.ai-prompt` file is a Markdown file with placeholders like `${Name:text}`. AI ToolBelt shows a
+form for the placeholders and a preview of the final prompt. **Send** pastes the prompt into the
+terminal of an agent. **Submit** also presses Enter.
+
+> Scripts in a prompt file run on your computer with your rights. An agent in the container can
+> change files in the workspace folder. Approve only files that you trust.
+
+### Send any text
+
+![Select an error in a log file and submit it to the agent](media/demos/send-text.gif)
+
+Right-click in a text editor and open **AI Tools**. **Submit text** pastes your selection (or the
+whole text) into an open agent and presses Enter. **Send text** only pastes it.
+
+These two commands are not in the Command Palette. You can set your own keyboard shortcuts for them
+in `keybindings.json` (the keys are only a suggestion):
+
+```json
+[
+  {
+    "key": "ctrl+alt+enter",
+    "command": "aitoolbelt.submitText",
+    "when": "editorTextFocus && aitoolbelt.hasCodingEnvironment"
+  },
+  {
+    "key": "ctrl+alt+s",
+    "command": "aitoolbelt.sendText",
+    "when": "editorTextFocus && aitoolbelt.hasCodingEnvironment"
+  }
+]
+```
+
+### AI apps
+
+![Review an app of the agent, try it, approve it and run it](media/demos/apps.gif)
+
+Build small React apps that run in a VS Code panel. An app is a folder with `view.tsx` (and an
+optional `editor.ts`), or one `.ai-app` file. Run **AI Tools: Create app** to start from a working
+example, and **AI Tools: Run app** to open one. Your agent can build apps for you too: it sends the
+app, you review it (with **Try It**), ask for changes or approve it, and you choose where to save it.
+Missed the message? **AI Tools: Show app reviews** lists the reviews that wait for you.
+Optional hot reload (setting `aitoolbelt.apps.hotReload`, off by default) reloads an open app when its files change.
+
+> An app runs on your computer with your rights. Run only apps that you trust. AI ToolBelt asks
+> before an app runs the first time.
+
+### Coding sessions
+
+![Search the sessions of all agents, mark a favorite and resume it](media/demos/coding-sessions.gif)
+
+See the sessions of all agents in one tab. Search, mark favorites, rename and resume a session in
+one click.
+
+### Archives
+
+![Open a ZIP file, change a file in it and save the archive](media/demos/archives.gif)
+
+Click an archive to open it in a tab. Browse its folders, search, open files and extract them, without
+another program. It works with every format that 7-Zip can open, also in remote windows.
+
+Each archive opens **Read-only**. In **Write** mode you can add, delete and edit files in 7z, zip,
+tar, wim, tar.gz, tar.bz2 and tar.xz archives. Changes go into the archive only when you save, and
+you can undo them. See [Archives](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Archives) for
+the limits.
+
+### Tables
+
+![Open a CSV file as a table, search a customer, change a cell and save](media/demos/tables.gif)
+
+Open CSV, TSV, XLSX, XLSM, XLS, XLSB, ODS and Parquet files as a clean table. Search and copy,
+without another program. Excel, ODS and Parquet files open with one click. CSV and TSV files open as
+text, and the button **Open as table** shows the table.
+
+Each table opens **Read-only**. CSV and TSV files can be changed in **Write** mode, and a save changes
+only what you changed. All other formats are always read-only. To see the files inside an XLSX or ODS
+file, use **Open With...** > **Archive Editor**. See
+[Tables](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Tables) for the limits.
+
+## Getting started
+
+Requirements:
+
+- [Docker](https://docs.docker.com/get-started/get-docker/) with Docker Compose v2
+- Visual Studio Code 1.150 or newer
+
+Steps:
+
+1. Open the Command Palette (`Ctrl+Shift+P`, on macOS `Cmd+Shift+P`).
+2. Run **AI Tools: Create coding environment** and select a folder.
+3. Select the agents to install. A new window opens and builds the image.
+4. Start the environment when AI ToolBelt asks.
+5. Pick an agent or a shell. A terminal opens in the container.
+
+It works on Windows 11, macOS, Linux and WSL, locally and in remote windows (SSH, WSL, Dev
+Containers). In a remote window, Docker must run on the remote machine.
+
+## Main commands
+
+| Command                             | What it does                                   |
+| ----------------------------------- | ---------------------------------------------- |
+| AI Tools: Create coding environment | Creates and builds a new environment           |
+| AI Tools: Open coding environment   | Starts the container and opens an agent        |
+| AI Tools: Open coding sessions      | Lists and resumes sessions of all agents       |
+| AI Tools: Update coding environment | Updates the installed agents                   |
+| AI Tools: Show AI progress          | Shows the tasks of all agents                  |
+| AI Tools: Open prompt form          | Fills the placeholders of an `.ai-prompt` file |
+| AI Tools: Create app                | Creates an AI app from a working example       |
+| AI Tools: Run app                   | Runs an AI app in a VS Code panel              |
+| AI Tools: Show app reviews          | Opens the reviews of apps that agents sent     |
+| AI Tools: Open as table             | Shows a CSV or TSV file as a table             |
+| AI Tools: Open as text              | Goes back from the table to the text           |
+
+Also: send text from the editor menu (**AI Tools**), run an app from the Explorer menu
+(**Run AI app**), set up or remove the VS Code bridge, and show the changelog.
+
+## Documentation
+
+See the [wiki](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki) for details:
+[Create Coding Environment](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Create-Coding-Environment),
+[Open Coding Environment](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Open-Coding-Environment),
+[VS Code Bridge](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/VS-Code-Bridge),
+[AI Progress](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/AI-Progress),
+[Design Mockups](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Design-Mockups),
+[Prompt Templates](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Prompt-Templates),
+[Send Text](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Send-Text),
+[Apps](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Apps),
+[Archives](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Archives),
+[Tables](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Tables),
+[Coding Sessions](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Coding-Sessions) and
+[Troubleshooting](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Troubleshooting).
+
+## License
+
+[MIT](LICENSE)
+
+The archive editor uses [7-Zip](https://www.7-zip.org/) (as WebAssembly):
+7-Zip, Copyright (C) Igor Pavlov, GNU LGPL with unRAR restriction, BSD 3-clause. The license text is
+in the file `dist/sevenzip/LICENSE` of the installed extension, and on
+[7-zip.org](https://www.7-zip.org/license.txt). The files in `dist/sevenzip/` are not bundled, so you
+can replace them.

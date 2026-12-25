@@ -1,0 +1,214 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* "AI Progress" view in the sidebar. Only VS Code theme variables. */
+
+@import '../status.css';
+
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--vscode-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.45;
+}
+
+main {
+  padding-bottom: 12px;
+}
+
+button {
+  padding: 0;
+  border: 0;
+  color: inherit;
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+.dim {
+  color: var(--vscode-descriptionForeground);
+  overflow-wrap: anywhere;
+}
+
+.empty {
+  padding: 12px 20px;
+}
+
+.empty p {
+  margin: 0 0 12px;
+}
+
+/* ---------- environment ---------- */
+
+.environment {
+  padding: 12px 14px 0;
+}
+
+.environment-title {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  max-width: 100%;
+  padding: 2px 0;
+}
+
+.environment-title .name {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.environment-title:hover .name,
+.card-title .name:hover,
+.link:hover,
+.link-like:hover {
+  text-decoration: underline;
+}
+
+/* ---------- card ---------- */
+
+.card {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border: 1px solid
+    var(--vscode-contrastBorder, var(--vscode-widget-border, var(--vscode-panel-border)));
+  border-radius: 4px;
+  background: var(--vscode-editor-background);
+}
+
+.card.is-waiting {
+  border-color: var(--vscode-charts-yellow);
+}
+
+.card-title {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+}
+
+.card-title .name {
+  flex: 1;
+  overflow: hidden;
+  min-width: 0;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+}
+
+.icon-button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+/* Still reachable with the keyboard. */
+.remove {
+  opacity: 0;
+}
+
+.card:hover .remove,
+.card:focus-within .remove {
+  opacity: 1;
+}
+
+.bar {
+  display: flex;
+  gap: 2px;
+  margin: 9px 0 7px;
+}
+
+.part {
+  flex: 1;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--vscode-editorWidget-border, var(--vscode-widget-border));
+  outline: 1px solid var(--vscode-contrastBorder, transparent);
+}
+
+.part.is-done,
+.part.is-skipped,
+.is-whole > span {
+  background: var(--vscode-testing-iconPassed);
+}
+
+.part.is-running {
+  background: var(--vscode-charts-blue);
+}
+
+.part.is-waiting {
+  background: var(--vscode-charts-yellow);
+}
+
+.part.is-failed {
+  background: var(--vscode-testing-iconFailed);
+}
+
+.is-whole > span {
+  display: block;
+  height: 100%;
+}
+
+.link {
+  color: var(--vscode-textLink-foreground);
+}
+
+.link-like,
+.task {
+  overflow-wrap: anywhere;
+}
+
+.card ul {
+  margin: 8px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px solid
+    var(--vscode-contrastBorder, var(--vscode-widget-border, var(--vscode-panel-border)));
+  list-style: none;
+}
+
+.card li {
+  display: flex;
+  gap: 7px;
+  align-items: flex-start;
+  padding: 2px 0;
+}
+
+.card li > .codicon {
+  margin-top: 1px;
+}
+
+.task {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 0 8px;
+  min-width: 0;
+}
+
+.task .dim {
+  flex-basis: 100%;
+}
+
+.card-links {
+  display: flex;
+  gap: 14px;
+  margin-top: 7px;
+}

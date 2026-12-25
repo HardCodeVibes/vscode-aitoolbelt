@@ -1,0 +1,31 @@
+{
+  "extends": "../../src/webview/tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"]
+  },
+  "include": [
+    "./**/*.ts",
+    "./**/*.tsx",
+    "../../src/webview/**/*.ts",
+    "../../src/webview/**/*.tsx",
+    "../../src/apps/protocol.ts",
+    "../../src/apps/reviewProtocol.ts",
+    "../../src/apps/bundler/plugin.ts",
+    "../../src/apps/bundler/resolve.ts",
+    "../../src/sessions/model.ts",
+    "../../src/sessions/protocol.ts",
+    "../../src/archives/formats.ts",
+    "../../src/archives/protocol.ts",
+    "../../src/archives/types.ts",
+    "../../src/archives/visibleText.ts",
+    "../../src/changelog/changelog.ts",
+    "../../src/changelog/protocol.ts",
+    "../../src/handovers/protocol.ts",
+    "../../src/mockups/devices.ts",
+    "../../src/mockups/protocol.ts",
+    "../../src/progress/protocol.ts",
+    "../../src/progress/types.ts",
+    "../../src/prompts/protocol.ts",
+    "../../src/prompts/template.ts"
+  ]
+}
