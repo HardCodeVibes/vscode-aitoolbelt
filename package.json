@@ -660,7 +660,7 @@
     "vscode:prepublish": "npm run check && node esbuild.mjs --production",
     "build": "node esbuild.mjs",
     "watch": "node esbuild.mjs --watch",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p src/webview && tsc --noEmit -p test/webview && tsc --noEmit -p scripts/demos",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p src/webview && tsc --noEmit -p test/webview && tsc --noEmit -p scripts/demos && tsc --noEmit -p scripts/website",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
@@ -669,7 +669,9 @@
     "package": "vsce package --no-dependencies --out dist/",
     "icons": "bash scripts/generate-icons.sh",
     "demos": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/demos/main.ts",
-    "demos:setup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/demos/main.ts setup"
+    "demos:setup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/demos/main.ts setup",
+    "website": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/website/main.ts",
+    "website:stills": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/website/stills.ts"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

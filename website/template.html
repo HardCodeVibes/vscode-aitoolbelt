@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI ToolBelt: AI coding agents in Docker, right from VS Code</title>
+    <meta
+      name="description"
+      content="Run Claude Code, opencode and pi in Docker, right from VS Code. With tools that let you and your agents work in the same window."
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta property="og:title" content="AI ToolBelt for Visual Studio Code" />
+    <meta
+      property="og:description"
+      content="Run Claude Code, opencode and pi in Docker, right from VS Code. With tools that let you and your agents work in the same window."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="{{page}}" />
+    <meta property="og:image" content="{{page}}preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="AI ToolBelt. Run AI coding agents in Docker, right from VS Code."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="icon.png" type="image/png" />
+    <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <a class="skip" href="#main">Skip to content</a>
+
+    <header class="top">
+      <a class="top-mark" href="{{base}}" aria-label="AI ToolBelt, start page"
+        ><img src="icon.png" alt="" width="32" height="32" /><span>AI ToolBelt</span></a
+      >
+      <nav aria-label="Main">
+        <a href="#tools">Tools</a>
+        <a class="top-wide" href="#start">Get started</a>
+        <a class="external" href="{{wiki}}">Wiki</a>
+        <a class="top-main external" href="{{repository}}">GitHub</a>
+      </nav>
+    </header>
+
+    <div class="ruler" aria-hidden="true"></div>
+
+    <main id="main">
+      <section class="hero">
+        <div class="hero-art" aria-hidden="true">
+          <svg class="spiral" viewBox="-700 -700 1400 1400">
+            <defs>
+              <path
+                id="arm"
+                pathLength="100"
+                d="M0 0A13 13 0 0 1 26 0A16.8 16.8 0 0 1 -7.6 0A21.6 21.6 0 0 1 35.6 0A27.9 27.9 0 0 1 -20.2 0A36 36 0 0 1 51.8 0A46.4 46.4 0 0 1 -41 0A59.9 59.9 0 0 1 78.8 0A77.3 77.3 0 0 1 -75.8 0A99.7 99.7 0 0 1 123.6 0A128.6 128.6 0 0 1 -133.6 0A165.9 165.9 0 0 1 198.2 0A214 214 0 0 1 -229.8 0A276.1 276.1 0 0 1 322.4 0A356.1 356.1 0 0 1 -389.8 0A459.4 459.4 0 0 1 529 0A592.6 592.6 0 0 1 -656.2 0A764.5 764.5 0 0 1 872.8 0"
+              />
+            </defs>
+            <use href="#arm" />
+            <use href="#arm" transform="rotate(72)" />
+            <use href="#arm" transform="rotate(144)" />
+            <use href="#arm" transform="rotate(216)" />
+            <use href="#arm" transform="rotate(288)" />
+            <use class="glow glow-1" href="#arm" />
+            <use class="glow glow-2" href="#arm" transform="rotate(144)" />
+            <use class="glow glow-3" href="#arm" transform="rotate(216)" />
+          </svg>
+        </div>
+        <img class="app-icon" src="icon.png" alt="" width="256" height="256" />
+        <h1>AI ToolBelt</h1>
+        <p class="tagline">
+          Run AI coding agents in <span class="accent">Docker</span>, right from VS Code.
+        </p>
+        <p class="lead">
+          For Claude Code, opencode and pi. With tools that let you and your agents work in the same
+          window.
+        </p>
+        <p class="buttons">
+          <a class="button button-main external" href="{{marketplace}}">Install in VS Code</a>
+          <a class="button external" href="{{repository}}">View on GitHub</a>
+        </p>
+        <p class="note">
+          The agent dialog in the GIFs is replayed and shortened. VS Code and AI ToolBelt are real.
+        </p>
+        <div class="stage">
+          <!-- demo:start -->
+        </div>
+      </section>
+
+      <section class="frame" id="tools" aria-labelledby="tools-title">
+        <div class="bar bar-tools">
+          <h2 id="tools-title">
+            <span class="number" aria-hidden="true">01 /</span> Work with agents
+          </h2>
+          <label class="pause"
+            ><input type="checkbox" id="pause" autocomplete="off" /> Pause demos</label
+          >
+        </div>
+        <div>
+          <!-- tools:agents -->
+        </div>
+      </section>
+
+      <section class="frame" id="more" aria-labelledby="more-title">
+        <h2 class="bar" id="more-title">
+          <span class="number" aria-hidden="true">02 /</span> More tools
+        </h2>
+        <div class="more">
+          <!-- tools:more -->
+        </div>
+      </section>
+
+      <section class="frame" id="start" aria-labelledby="start-title">
+        <h2 class="bar" id="start-title">
+          <span class="number" aria-hidden="true">03 /</span> Get started
+        </h2>
+        <div class="start">
+          <ol class="steps" role="list">
+            <li><a href="{{marketplace}}">Install AI ToolBelt</a> from the VS Code Marketplace.</li>
+            <li>
+              Open the Command Palette and run <code>AI Tools: Create coding environment</code>.
+            </li>
+            <li>Pick Claude Code, opencode or pi. VS Code builds the image.</li>
+            <li>Start the environment and open your agent.</li>
+          </ol>
+          <dl class="needs">
+            <div>
+              <dt>You need</dt>
+              <dd>Docker with Compose v2</dd>
+              <dd>VS Code {{vscode}} or newer</dd>
+            </div>
+            <div>
+              <dt>Works on</dt>
+              <dd>Windows 11, macOS, Linux and WSL</dd>
+              <dd>Local and remote windows</dd>
+            </div>
+            <div>
+              <dt>License</dt>
+              <dd>MIT. The code is on GitHub.</dd>
+            </div>
+          </dl>
+        </div>
+      </section>
+
+      <section class="frame" id="help" aria-labelledby="help-title">
+        <h2 class="bar" id="help-title">
+          <span class="number" aria-hidden="true">04 /</span> Help
+        </h2>
+        <div class="talk">
+          <p class="big">Try it, and tell us what is <span class="accent">missing</span>.</p>
+          <p class="buttons">
+            <a class="button button-main external" href="{{marketplace}}">Install in VS Code</a>
+            <a class="button external" href="{{repository}}">View on GitHub</a>
+          </p>
+          <p class="note">
+            Details are in the <a href="{{wiki}}">wiki</a>. Problems go to the
+            <a href="{{issues}}">issues</a>.
+          </p>
+        </div>
+      </section>
+    </main>
+
+    <footer class="frame bottom">
+      <a href="{{owner}}">A project of HardCodeVibes</a>
+      <a class="external" href="{{changelog}}">Changelog</a>
+    </footer>
+  </body>
+</html>

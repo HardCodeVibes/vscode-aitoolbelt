@@ -57,7 +57,8 @@ It also has a table editor: custom editors for table files. Only CSV and TSV hav
 | AI Tools: Open handover             | `aitoolbelt.openHandover`            |
 | AI Tools: Open handover as JSON     | `aitoolbelt.openHandoverAsJson`      |
 
-Update this table, `README.md`, `CHANGELOG.md` and the wiki when you add or change a feature.
+Update this table, `README.md`, `CHANGELOG.md` and the wiki when you add or change a feature. Check the
+website too (section 8, "The website").
 
 ---
 
@@ -107,7 +108,7 @@ Update this table, `README.md`, `CHANGELOG.md` and the wiki when you add or chan
 8. **UI and UX.** UI MUST be simple, clean and feel like current VS Code. Prefer native UI
    (Quick Pick, Input Box, notifications, modal dialogs, progress, tree views) over WebViews.
    Use title case for dialog titles and buttons. Never block the user without a way to cancel.
-9. **Keep the wiki current.** See section 8.
+9. **Keep the wiki and the website current.** See section 8.
 10. **Show your progress in VS Code.** When you work on a task with several phases, and the MCP tools of the
     VS Code bridge are available, you MUST show the phases with `vscode_open_progress`,
     `vscode_update_progress` and `vscode_close_progress`. Update the progress when a phase starts, ends or
@@ -136,34 +137,37 @@ Useful tools that are not always there:
 
 - `docker` CLI and the `docker compose` plugin: `docker compose config -q` checks a compose file
   without a Docker daemon.
-- ImageMagick (`convert` / `magick`): needed by `npm run icons`.
+- ImageMagick (`convert` / `magick`): needed by `npm run icons` and `npm run website:stills`.
 
 ---
 
 ## 4. Commands
 
-| Task                                         | Command               |
-| -------------------------------------------- | --------------------- |
-| Install dependencies                         | `npm ci`              |
-| Build (development, with source map)         | `npm run build`       |
-| Build on change                              | `npm run watch`       |
-| Type check                                   | `npm run typecheck`   |
-| Lint                                         | `npm run lint`        |
-| Format all files                             | `npm run format`      |
-| Unit tests                                   | `npm test`            |
-| **All checks (MUST pass before you finish)** | `npm run check`       |
-| Create the `.vsix` file in `dist/`           | `npm run package`     |
-| Create all icons from `app-icon.png`         | `npm run icons`       |
-| Install the tools for the demo GIFs          | `npm run demos:setup` |
-| Record demo GIFs (all, or `-- <id> ...`)     | `npm run demos`       |
-| Debug in VS Code                             | F5 ("Run Extension")  |
+| Task                                         | Command                  |
+| -------------------------------------------- | ------------------------ |
+| Install dependencies                         | `npm ci`                 |
+| Build (development, with source map)         | `npm run build`          |
+| Build on change                              | `npm run watch`          |
+| Type check                                   | `npm run typecheck`      |
+| Lint                                         | `npm run lint`           |
+| Format all files                             | `npm run format`         |
+| Unit tests                                   | `npm test`               |
+| **All checks (MUST pass before you finish)** | `npm run check`          |
+| Create the `.vsix` file in `dist/`           | `npm run package`        |
+| Create all icons from `app-icon.png`         | `npm run icons`          |
+| Build the website into `dist/website/`       | `npm run website`        |
+| Make the still pictures of the website       | `npm run website:stills` |
+| Install the tools for the demo GIFs          | `npm run demos:setup`    |
+| Record demo GIFs (all, or `-- <id> ...`)     | `npm run demos`          |
+| Debug in VS Code                             | F5 ("Run Extension")     |
 
 Definition of done for every change:
 
 1. `npm run check` passes (typecheck, lint, format check, tests).
 2. `npm run build` passes.
 3. New logic has tests. Bug fixes have a test that failed before the fix.
-4. `README.md`, `CHANGELOG.md` (a new version, see section 7) and the wiki are updated.
+4. `README.md`, `CHANGELOG.md` (a new version, see section 7) and the wiki are updated. The website is
+   checked, and updated if needed (see section 8, "The website").
 5. The demo GIF of the feature is new or recorded again (see section 8, "Demo GIFs").
 6. Your final summary says what you could NOT test (for example: no Docker daemon, no VS Code UI).
 
@@ -357,6 +361,12 @@ scripts/                       build helper scripts
     fixtures/                  sample files of the demos
     fake/docker.ts             fake "docker" with the replayed agent
     lib/                       tools, VS Code server, pointer, recording, GIF, checks
+  website/                     builds the website (see section 8, "The website")
+    main.ts                    fills the templates, copies all files to dist/website/
+    stills.ts                  makes website/stills/ from the demo GIFs
+    lib/                       pure: tools.json, addresses, HTML, list of files, picture of a GIF
+website/                       the website: template, 404 page, styles, fonts, pictures
+  tools.json                   texts and order of the tools, moment of each still picture
 media/demos/                   the demo GIFs (made by `npm run demos`)
 images/                        generated icons (do not edit, run `npm run icons`)
 resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
@@ -529,6 +539,8 @@ update README, CHANGELOG and wiki.
   - Fixes and hotfixes: bump the **patch** version (`1.1.0` -> `1.1.1`).
   - Bump the **major** version only when the user asks for it.
   - Several changes in one task get one bump: the highest kind wins (feature + fix = minor).
+  - A change only to the website gets no new version and no entry in `CHANGELOG.md`. It does not
+    change the extension.
 - `.github/workflows/release.yml` runs when the user pushes a tag `v<version>`: it checks, builds the
   `.vsix` file, creates a GitHub release with it, and then publishes the same file to the Marketplace
   with **Trusted Publishing** (`vsce publish --oidc`), so there is no token. The notes are the section
@@ -559,7 +571,7 @@ update README, CHANGELOG and wiki.
 
 ---
 
-## 8. The wiki (`.wiki/`)
+## 8. The wiki (`.wiki/`) and the website (`website/`)
 
 - `.wiki/` is a clone of the GitHub wiki. It is a separate git repository. The git rules from
   section 2 apply to it too (read-only).
@@ -602,6 +614,23 @@ in `scripts/demos/`. How to record: wiki page Development.
 - Keep the GIFs small: a window of 960 x 540, shown 1:1, about 10 to 30 seconds, at most 3 MB each and
   20 MB together.
 
+### The website
+
+The website of AI ToolBelt (GitHub Pages) is in `website/` of this repository. `website.yml` builds and
+deploys it after a push to `main`.
+
+- After every change to a feature, check if the website is still correct and complete: texts, feature
+  list, requirements, supported agents, links and demo GIFs. If something must change, update the
+  website in the same task.
+- Say in your final summary what you changed on the website, or that no change was needed.
+- A new demo needs an entry in `website/tools.json`. After each recording, run `npm run website:stills`
+  and look at the picture: it MUST show the feature. A test fails if an entry or a still is missing.
+- The build uses only Node.js, no npm packages. The page works without JavaScript and loads nothing from
+  other servers. Texts: no advertising language, and no claims without proof.
+- The addresses come from `package.json`. NEVER write the address of this repository into the templates.
+- The style comes from https://github.com/HardCodeVibes/hardcodevibes.github.io (`site/styles.css`). Keep
+  both pages alike.
+
 ---
 
 ## 9. Decisions and version exceptions
@@ -610,6 +639,10 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-25 | Website: in `website/`, built by a small script without npm packages and without a website generator, deployed by `website.yml`.                                                                                                        |
+| 2026-12-25 | Website: it shows the state of `main`. It can be ahead of the Marketplace until the version tag is pushed.                                                                                                                              |
+| 2026-12-25 | Website: a change only to the website gets no new version and no changelog entry.                                                                                                                                                       |
+| 2026-12-25 | After every change to a feature, agents check the website too, like the wiki, and update it if needed.                                                                                                                                  |
 | 2026-12-25 | A pushed version tag publishes to the Marketplace without another question (one workflow, `release.yml`).                                                                                                                               |
 | 2026-12-25 | Demo GIFs: the agent is replayed (fake `docker`, scripted dialog). VS Code, the extension and the bridge calls are real.                                                                                                                |
 | 2026-12-25 | Demo GIFs: recorded in the official VS Code server in a browser, with Playwright.                                                                                                                                                       |

@@ -1,0 +1,79 @@
+{
+  "tools": [
+    {
+      "id": "create-environment",
+      "name": "Coding environments",
+      "section": "start",
+      "still": 7.2
+    },
+    {
+      "id": "vscode-bridge",
+      "name": "VS Code bridge",
+      "section": "agents",
+      "text": "Agents in the container open files in your VS Code window, also as a Markdown preview.",
+      "color": "#1fb0cc",
+      "still": 6.64,
+      "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M8 12h22v40H8zM38 22h18v30H38z\"/><path fill=\"none\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M18 32h28M39 25l7 7-7 7\"/>"
+    },
+    {
+      "id": "ai-progress",
+      "name": "AI progress",
+      "section": "agents",
+      "text": "See the current task of every agent, what is left, and who waits for you. At the end, an agent can write a handover.",
+      "color": "#00d68f",
+      "still": 11.6,
+      "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M10 10h44v44H10z\"/><path fill=\"none\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"m17 23 4 4 7-8M34 23h13M17 41l4 4 7-8M34 41h13\"/>"
+    },
+    {
+      "id": "design-mockups",
+      "name": "Design mockups",
+      "section": "agents",
+      "text": "Ask for a design, compare the ideas in tabs, and send your comments with one click. This page started that way.",
+      "color": "#f0569a",
+      "still": 14.16,
+      "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M8 12h34v40H8z\"/><path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M34 26h22v30H34z\"/><path fill=\"none\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M15 22h18M15 32h12\"/>"
+    },
+    {
+      "id": "prompt-templates",
+      "name": "Prompt templates",
+      "section": "more",
+      "text": "Write a prompt once with placeholders. AI ToolBelt shows a form and sends the result to your agent.",
+      "still": 10.96
+    },
+    {
+      "id": "send-text",
+      "name": "Send any text",
+      "section": "more",
+      "text": "Select an error in a log file and send it to an open agent from the editor menu.",
+      "still": 5.84
+    },
+    {
+      "id": "apps",
+      "name": "AI apps",
+      "section": "more",
+      "text": "Small React apps that run in a VS Code panel. Your agent can build them, and you review them first.",
+      "still": 15.44
+    },
+    {
+      "id": "coding-sessions",
+      "name": "Coding sessions",
+      "section": "more",
+      "text": "All sessions of all agents in one tab. Search them, mark favorites and resume one with a click.",
+      "still": 8.24
+    },
+    {
+      "id": "archives",
+      "name": "Archives",
+      "section": "more",
+      "text": "Open, search and extract every archive that 7-Zip can read. Change zip, 7z, tar and more.",
+      "still": 6.56
+    },
+    {
+      "id": "tables",
+      "name": "Tables",
+      "section": "more",
+      "text": "Open CSV, Excel, ODS and Parquet files as a clean table. You can edit CSV and TSV files.",
+      "still": 10.08
+    }
+  ]
+}

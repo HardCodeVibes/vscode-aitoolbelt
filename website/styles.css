@@ -1,0 +1,789 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Based on site/styles.css of the repository hardcodevibes.github.io. Keep both alike. */
+
+@font-face {
+  font-family: Archivo;
+  src: url('fonts/archivo.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url('fonts/inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('fonts/geist-mono.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f2f1ee;
+  --sunken: #e9e8e4;
+  --ink: #101014;
+  --muted: #101014b3;
+  --line: #10101429;
+  --line-strong: #10101480;
+  --accent: #2d81ff;
+  --accent-ink: #1659c4;
+  --pad: clamp(1.25rem, 3vw, 2.5rem);
+  --bar: 3rem;
+  --display: Archivo, system-ui, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121316;
+    --sunken: #0b0b0d;
+    --ink: #f2f1ee;
+    --muted: #f2f1eeb3;
+    --line: #f2f1ee26;
+    --line-strong: #f2f1ee66;
+    --accent-ink: #74aaff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: var(--bar);
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    1.0625rem/1.6 Inter,
+    system-ui,
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* The section lines and crosses reach past the frame */
+main {
+  overflow-x: clip;
+}
+
+a {
+  color: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-ink);
+  outline-offset: 3px;
+}
+
+.skip {
+  position: fixed;
+  top: 0;
+  left: -999rem;
+  z-index: 3;
+  padding: 0.75rem 1rem;
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.skip:focus {
+  left: 0;
+}
+
+.hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.accent {
+  white-space: nowrap;
+  color: var(--accent-ink);
+}
+
+.frame {
+  position: relative;
+  max-width: 1280px;
+  margin-inline: auto;
+  border-inline: 1px solid var(--line);
+}
+
+/* Small mono text: navigation, section bars, labels, buttons */
+nav,
+.bar,
+.button,
+.bottom {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+/* Wide display type */
+h1,
+.tagline,
+.big,
+dt,
+.steps li::before,
+.top-mark,
+.tool-name {
+  font-family: var(--display);
+  font-stretch: 125%;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.08;
+}
+
+/* Header */
+
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-height: var(--bar);
+  border-bottom: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.top a {
+  display: flex;
+  min-height: calc(var(--bar) - 1px);
+  align-items: center;
+  text-decoration: none;
+}
+
+.top a:focus-visible {
+  outline-offset: -4px;
+}
+
+nav .top-main:focus-visible {
+  outline-color: var(--bg);
+}
+
+.top-mark {
+  gap: 0.625rem;
+  padding-inline: 1.125rem;
+}
+
+/* A small phone has no room for the name. The link has a label. */
+@media (max-width: 26rem) {
+  .top-mark span {
+    display: none;
+  }
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+nav a {
+  padding-inline: clamp(0.625rem, 2vw, 1.375rem);
+  border-left: 1px solid var(--line);
+  color: var(--muted);
+}
+
+nav a:hover {
+  color: var(--ink);
+}
+
+/* The header of a phone has no room for a fourth link */
+@media (max-width: 47.99rem) {
+  nav .top-wide {
+    display: none;
+  }
+}
+
+/* Links that leave the page. The header has no room for the arrow on small phones. */
+.external::after {
+  content: '\2197' / '';
+  display: inline-block;
+  margin-left: 0.5em;
+  text-decoration: none;
+}
+
+/* Links in running text */
+.note .external::after {
+  margin-left: 0.25em;
+}
+
+@media (max-width: 22.5rem) {
+  nav .external::after {
+    content: none;
+  }
+}
+
+nav .top-main,
+nav .top-main:hover {
+  background: var(--ink);
+  color: var(--bg);
+  font-weight: 700;
+}
+
+nav .top-main:hover {
+  background: var(--accent-ink);
+}
+
+/* Ruler on the right edge. The marker follows the scroll position. */
+
+.ruler {
+  display: none;
+}
+
+@media (min-width: 85rem) {
+  .ruler {
+    position: fixed;
+    top: var(--bar);
+    right: 0;
+    bottom: 0;
+    z-index: 1;
+    display: block;
+    width: 1.25rem;
+    background:
+      repeating-linear-gradient(var(--line-strong) 0 1px, transparent 1px 7.5rem),
+      repeating-linear-gradient(var(--line-strong) 0 1px, transparent 1px 1.5rem) right / 0.5rem
+        100% no-repeat;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .ruler::after {
+      position: absolute;
+      right: 0;
+      width: 2.5rem;
+      height: 2px;
+      background: var(--accent);
+      content: '';
+      animation: ruler linear both;
+      animation-timeline: scroll();
+    }
+  }
+}
+
+@keyframes ruler {
+  from {
+    top: 0;
+    opacity: 0;
+  }
+
+  2% {
+    opacity: 1;
+  }
+
+  to {
+    top: calc(100% - 2px);
+  }
+}
+
+/* Hero */
+
+.hero {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 3.5rem var(--pad) 0;
+  overflow: clip;
+  text-align: center;
+}
+
+.hero > :not(.hero-art) {
+  position: relative;
+}
+
+.hero-art {
+  position: absolute;
+  inset: 0;
+}
+
+.spiral {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(110vw, 75rem);
+  translate: -50% -50%;
+  fill: none;
+  stroke: var(--line);
+  stroke-width: 1.5;
+  animation: turn 5s ease-out;
+  mask-image: radial-gradient(closest-side, #0003 20%, #000 55%);
+}
+
+.glow {
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 16 84;
+}
+
+.glow-1 {
+  stroke: #2d81ff;
+  stroke-dashoffset: -59.6;
+}
+
+.glow-2 {
+  stroke: #9b72ff;
+  stroke-dashoffset: -50;
+}
+
+.glow-3 {
+  stroke: #00d68f;
+  stroke-dashoffset: -64;
+}
+
+@keyframes turn {
+  from {
+    rotate: -14deg;
+  }
+}
+
+.tile {
+  width: 3.5rem;
+  margin-bottom: 1.25rem;
+  border-radius: 24%;
+  background: var(--color);
+  box-shadow: 0 0.75rem 1.5rem -0.5rem color-mix(in srgb, var(--color) 60%, transparent);
+}
+
+.tile svg {
+  display: block;
+}
+
+h1 {
+  margin-top: 1rem;
+  font-size: min(9.4vw, 7.25rem);
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  /* Keeps the lines of the spiral away from the letters */
+  -webkit-text-stroke: 0.16em var(--bg);
+  paint-order: stroke fill;
+}
+
+.tagline {
+  max-width: 24em;
+  margin-top: 1.5rem;
+  text-wrap: balance;
+  font-size: clamp(1.375rem, 3.4vw, 2.375rem);
+}
+
+.lead {
+  max-width: 34rem;
+  margin-top: 1.25rem;
+  color: var(--muted);
+  font-size: 1.125rem;
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 2rem;
+}
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0 1.5rem;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.button:hover {
+  border-color: var(--accent-ink);
+  color: var(--accent-ink);
+}
+
+.button-main {
+  border-color: var(--ink);
+  background: var(--ink);
+  color: var(--bg);
+}
+
+.button-main:hover {
+  border-color: var(--accent-ink);
+  background: var(--accent-ink);
+  color: var(--bg);
+}
+
+/* Section bars run across the whole window, with small crosses on the frame */
+
+.bar {
+  position: relative;
+  padding: 0.75rem var(--pad);
+  border-bottom: 1px solid var(--line);
+  font-weight: 500;
+}
+
+.bar::before {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 100vw;
+  border-top: 1px solid var(--line);
+  content: '';
+  translate: -50%;
+}
+
+.bar::after {
+  position: absolute;
+  top: -5px;
+  right: -6px;
+  left: -6px;
+  height: 11px;
+  background:
+    linear-gradient(var(--line-strong), var(--line-strong)) left 5px top 0 / 1px 100% no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) left 0 top 5px / 11px 1px no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) right 5px top 0 / 1px 100% no-repeat,
+    linear-gradient(var(--line-strong), var(--line-strong)) right 0 top 5px / 11px 1px no-repeat;
+  content: '';
+}
+
+.number {
+  color: var(--muted);
+}
+
+/* Talk to us */
+
+.talk {
+  padding: clamp(4rem, 12vw, 7.5rem) var(--pad);
+  background: var(--sunken);
+  text-align: center;
+}
+
+.big {
+  text-wrap: balance;
+  max-width: 20ch;
+  margin-inline: auto;
+  font-size: clamp(1.75rem, 5vw, 3.5rem);
+}
+
+.note {
+  text-wrap: balance;
+  margin-top: 1rem;
+  color: var(--muted);
+  font-size: 0.9375rem;
+}
+
+/* A larger area to tap. The lines stay where they are. */
+.note a {
+  padding-block: 0.75rem;
+}
+
+/* Page not found */
+
+.missing {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  min-height: calc(100svh - var(--bar));
+  padding: 3rem var(--pad);
+  text-align: center;
+}
+
+.bottom {
+  padding: 0.75rem var(--pad);
+  border-top: 1px solid var(--line);
+}
+
+.bottom a {
+  display: inline-block;
+  padding-block: 0.875rem;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.bottom a:hover {
+  color: var(--ink);
+}
+
+.bottom {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 2rem;
+}
+
+.missing .big {
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  text-transform: none;
+}
+
+/* Demos */
+
+.demo img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--line-strong);
+  border-radius: 0.5rem;
+  background: #181818;
+}
+
+/* The still picture takes the place of the GIF, and links to it */
+.demo-still {
+  display: none;
+}
+
+body:has(#pause:checked) .demo-gif {
+  display: none;
+}
+
+body:has(#pause:checked) .demo-still {
+  display: block;
+}
+
+.stage {
+  width: min(100%, 60rem);
+  margin-top: 2.5rem;
+}
+
+.stage .demo img {
+  border-bottom: 0;
+  border-radius: 0.5rem 0.5rem 0 0;
+}
+
+.app-icon {
+  width: 7rem;
+  height: auto;
+}
+
+/* Tools */
+
+.bar-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 2rem;
+}
+
+.bar h2 {
+  font: inherit;
+}
+
+.pause {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  /* A larger area to tap. The bar keeps its height. */
+  margin-block: -0.75rem;
+  padding-block: 0.75rem;
+  cursor: pointer;
+}
+
+.pause input {
+  width: 1rem;
+  height: 1rem;
+  margin: 0;
+  accent-color: var(--accent-ink);
+}
+
+.tool-name {
+  font-size: 1.75rem;
+}
+
+.tool-name a {
+  text-decoration: none;
+}
+
+.tool-name a:hover {
+  color: var(--accent-ink);
+  text-decoration: underline;
+}
+
+.tool-text {
+  margin-top: 0.75rem;
+  text-wrap: pretty;
+  color: var(--muted);
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: var(--pad);
+  align-items: center;
+  padding: clamp(2rem, 5vw, 4rem) var(--pad);
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.more {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  /* Shows through the gaps as the lines between the tools */
+  background: var(--line);
+}
+
+.more article {
+  min-width: 0;
+  padding: var(--pad);
+  background: var(--bg);
+}
+
+.more .demo {
+  margin-bottom: 1.5rem;
+}
+
+.more .tool-name {
+  font-size: 1.25rem;
+}
+
+/* Get started */
+
+.start {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+}
+
+.steps {
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  padding: 1.5rem var(--pad) 1.5rem calc(var(--pad) + 3.5rem);
+  counter-increment: step;
+}
+
+.steps li + li {
+  border-top: 1px solid var(--line);
+}
+
+.steps li::before {
+  position: absolute;
+  top: 1.35rem;
+  left: var(--pad);
+  color: var(--accent-ink);
+  font-size: 1.75rem;
+  content: counter(step);
+}
+
+code {
+  padding: 0.15em 0.4em;
+  border: 1px solid var(--line);
+  background: var(--sunken);
+  font-family: var(--mono);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.needs {
+  display: grid;
+  align-content: center;
+  gap: 1.75rem;
+  padding: var(--pad);
+  border-left: 1px solid var(--line);
+}
+
+dt {
+  font-size: 1.125rem;
+}
+
+dd {
+  margin-top: 0.35rem;
+  color: var(--muted);
+}
+
+@media (min-width: 45.01rem) {
+  .row:nth-child(even) {
+    grid-template-columns: 3fr 2fr;
+  }
+
+  .row:nth-child(even) > :first-child {
+    order: 2;
+  }
+}
+
+@media (max-width: 60rem) {
+  .more {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 45rem) {
+  .hero {
+    padding-top: 2.5rem;
+  }
+
+  .row,
+  .more,
+  .start {
+    grid-template-columns: 1fr;
+  }
+
+  .tool-name {
+    font-size: 1.5rem;
+  }
+
+  .needs {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+
+@media (max-width: 22.5rem) {
+  nav {
+    letter-spacing: 0.04em;
+  }
+}
+
+/* Very large text: the header wraps and must not cover the page */
+@media (max-width: 16rem) {
+  .top {
+    position: static;
+  }
+}
+
+/* The browser gives the outline of the letters the text color, and they run together */
+@media (forced-colors: active) {
+  h1 {
+    -webkit-text-stroke: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .spiral {
+    animation: none;
+  }
+
+  .demo-gif,
+  .pause {
+    display: none;
+  }
+
+  .demo-still {
+    display: block;
+  }
+}
