@@ -564,16 +564,19 @@ describe('Markdown', () => {
   });
 
   it('asks for at most 200 addresses, and shows the others as links', () => {
-    const addresses = Array.from({ length: 1000 }, (_, i) => `a.png?${i}`);
+    const addresses = Array.from({ length: 210 }, (_, i) => `a.png?${i}`);
     show(pictures(addresses));
     expect(asked()).toEqual(addresses.slice(0, 200));
-    addresses.slice(0, 200).forEach((src, i) => {
-      receive({ type: 'image', src, file: 1, ...(i === 0 ? { data: DATA } : {}) });
+    // One "act" for all answers: to draw the board 200 times takes too long on slow computers.
+    act(() => {
+      addresses.slice(0, 200).forEach((src, i) => {
+        receive({ type: 'image', src, file: 1, ...(i === 0 ? { data: DATA } : {}) });
+      });
     });
     expect(document.querySelectorAll('img')).toHaveLength(200);
     receive(pictures(addresses));
     expect(asked()).toHaveLength(200);
-    expect(screen.getAllByRole('button', { name: 'pic' })).toHaveLength(800);
+    expect(screen.getAllByRole('button', { name: 'pic' })).toHaveLength(10);
   });
 
   it('asks again for a missing image after a new board, once per message', () => {
