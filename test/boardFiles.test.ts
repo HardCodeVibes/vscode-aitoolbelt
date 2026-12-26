@@ -90,7 +90,7 @@ describe('findBoards', () => {
       '/workspace/.aitools/x/bridge/e.ai-board',
     ]);
     const [first] = await findBoards(environment);
-    expect(first?.uri.fsPath).toBe(path.join(aitools, 'a.ai-board'));
+    expect(first?.uri.fsPath).toBe(uri(aitools, 'a.ai-board').fsPath);
   });
 
   it.skipIf(noLinks)('skips names that could fake lines in an answer', async () => {
@@ -165,7 +165,7 @@ describe('resolveBoard', () => {
     expect(await refused(next, false)).toContain('does not exist');
     const created = await resolveBoard(environment, next, true);
     expect(created.ok && created.value.fsPath).toBe(
-      path.join(aitools, 'new', 'deep', 'b.ai-board'),
+      uri(aitools, 'new', 'deep', 'b.ai-board').fsPath,
     );
     // The check creates nothing.
     await expect(fs.stat(path.join(aitools, 'new'))).rejects.toThrow();
@@ -285,7 +285,7 @@ describe('resolveLink', () => {
     const file = await put(path.join(root, 'env', 'workspace', 'src', 'my file.ts'));
     for (const href of ['../../src/my%20file.ts', '../../src/my%20file.ts#L1']) {
       const link = await resolveLink(board, href);
-      expect(link.ok && link.value.fsPath).toBe(file);
+      expect(link.ok && link.value.fsPath).toBe(uri(file).fsPath);
     }
   });
 
