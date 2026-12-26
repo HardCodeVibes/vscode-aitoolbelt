@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { answerDocker, type FakeState } from '../scripts/demos/lib/dockerAnswers.ts';
-import { encodeGif, planFrames } from '../scripts/demos/lib/encode.ts';
+import { encodeGif, planFrames, POSTER_MS, withPoster } from '../scripts/demos/lib/encode.ts';
 import { fillIn, runDialog, type AgentStep } from '../scripts/demos/lib/agentDialog.ts';
 import { withCleanup } from '../scripts/demos/lib/cleanup.ts';
 import { failureText } from '../scripts/demos/lib/problems.ts';
@@ -70,6 +70,26 @@ describe('planFrames', () => {
 
   it('refuses a recording without pictures', () => {
     expect(() => planFrames([], [], 1000)).toThrow('no pictures');
+  });
+});
+
+describe('withPoster', () => {
+  const frames = [
+    { file: 'a', ms: 400 },
+    { file: 'b', ms: 560 },
+  ];
+
+  it.each([
+    [0, 'a'],
+    [0.39, 'a'],
+    [0.4, 'b'],
+    [0.95, 'b'],
+  ])('starts with the picture at %d s, and keeps the story', (seconds, file) => {
+    expect(withPoster(frames, seconds)).toEqual([{ file, ms: POSTER_MS }, ...frames]);
+  });
+
+  it('refuses a time after the end', () => {
+    expect(() => withPoster(frames, 0.96)).toThrow('The recording has only 0.96 s');
   });
 });
 

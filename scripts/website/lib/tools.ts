@@ -6,9 +6,17 @@
 
 import type { Catalog } from '../../demos/lib/catalog.ts';
 
-const SECTIONS = ['start', 'agents', 'more'] as const;
+const SECTIONS = ['start', 'agents', 'more', 'files'] as const;
 
 export type Section = (typeof SECTIONS)[number];
+
+export type Crop = readonly [x: number, y: number, width: number];
+
+/** Size of the GIFs and the still pictures. */
+export const WIDTH = 960;
+export const HEIGHT = 540;
+
+export const cropHeight = ([, , width]: Crop): number => (width * 2) / 3;
 
 export interface Tool {
   /** Id of the demo in demos.json. */
@@ -21,8 +29,8 @@ export interface Tool {
   color?: string;
   /** Inner SVG (64 x 64) of the tile. Only for the section "agents". */
   icon?: string;
-  /** Seconds in the GIF for the still picture. */
-  still: number;
+  /** Part of the still picture for small sizes: x, y and width. It is 3:2. */
+  crop: Crop;
 }
 
 export interface PageTool extends Tool {
@@ -48,15 +56,32 @@ function text(value: unknown, where: string, pattern = /\S/): string {
   return value;
 }
 
+function parseCrop(value: unknown, where: string): Crop {
+  const [x, y, width, ...rest] = Array.isArray(value) ? (value as unknown[]) : [];
+  if (
+    !isWhole(x) ||
+    !isWhole(y) ||
+    !isWhole(width) ||
+    rest.length > 0 ||
+    width === 0 ||
+    width % 3 !== 0 ||
+    x + width > WIDTH ||
+    y + (width * 2) / 3 > HEIGHT
+  ) {
+    throw problem(`${where} must be [x, y, width] inside the picture, width a multiple of 3.`);
+  }
+  return [x, y, width];
+}
+
+function isWhole(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0;
+}
+
 function parseTool(value: unknown, at: string): Tool {
   const entry = fields(value, at);
   const section = SECTIONS.find((name) => name === entry['section']);
   if (section === undefined) {
     throw problem(`${at}.section must be one of: ${SECTIONS.join(', ')}.`);
-  }
-  const still = entry['still'];
-  if (typeof still !== 'number' || !(still >= 0)) {
-    throw problem(`${at}.still must be a number of seconds.`);
   }
   return {
     id: text(entry['id'], `${at}.id`, /^[a-z0-9]+(-[a-z0-9]+)*$/),
@@ -69,7 +94,7 @@ function parseTool(value: unknown, at: string): Tool {
           icon: text(entry['icon'], `${at}.icon`),
         }
       : {}),
-    still,
+    crop: parseCrop(entry['crop'], `${at}.crop`),
   };
 }
 

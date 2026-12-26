@@ -37,9 +37,10 @@
       >
       <nav aria-label="Main">
         <a href="#tools">Tools</a>
-        <a class="top-wide" href="#start">Get started</a>
-        <a class="external" href="{{wiki}}">Wiki</a>
-        <a class="top-main external" href="{{repository}}">GitHub</a>
+        <a href="#start">Get started</a>
+        <a class="top-wide external" href="{{wiki}}">Wiki</a>
+        <a class="top-wide external" href="{{repository}}">GitHub</a>
+        <a class="top-main external" href="{{marketplace}}">Install</a>
       </nav>
     </header>
 
@@ -72,62 +73,111 @@
           Run AI coding agents in <span class="accent">Docker</span>, right from VS Code.
         </p>
         <p class="lead">
-          For Claude Code, opencode and pi. With tools that let you and your agents work in the same
-          window.
+          Claude Code, opencode and pi run in a container that sees only your
+          <code>workspace</code> folder. You and your agents still work in the same VS Code window.
         </p>
         <p class="buttons">
-          <a class="button button-main external" href="{{marketplace}}">Install in VS Code</a>
+          <a class="button button-main external" href="{{marketplace}}">Install from Marketplace</a>
           <a class="button external" href="{{repository}}">View on GitHub</a>
         </p>
         <p class="note">
-          The agent dialog in the GIFs is replayed and shortened. VS Code and AI ToolBelt are real.
+          Needs Docker with Compose v2 and VS Code {{vscode}} or newer. MIT license.
         </p>
         <div class="stage">
+          <div class="stage-head">
+            <div>
+              <p>
+                One command: pick a folder, pick your agents, build, start.
+                <a class="external" href="{{wiki}}/Create-Coding-Environment">All steps</a>
+              </p>
+              <p class="note">
+                The agent dialog in the GIFs is replayed and shortened. VS Code and AI ToolBelt are
+                real.
+              </p>
+            </div>
+            <label class="pause"><input type="checkbox" id="pause" /> Pause demos</label>
+          </div>
           <!-- demo:start -->
         </div>
       </section>
 
-      <section class="frame" id="tools" aria-labelledby="tools-title">
-        <div class="bar bar-tools">
-          <h2 id="tools-title">
-            <span class="number" aria-hidden="true">01 /</span> Work with agents
-          </h2>
-          <label class="pause"
-            ><input type="checkbox" id="pause" autocomplete="off" /> Pause demos</label
-          >
-        </div>
-        <div>
-          <!-- tools:agents -->
-        </div>
+      <section class="frame" id="container" aria-labelledby="container-title">
+        <h2 class="bar" id="container-title">
+          <span class="number" aria-hidden="true">01 /</span> What the container can reach
+        </h2>
+        <dl class="reach">
+          <div>
+            <dt>Files</dt>
+            <dd>Only the <code>workspace</code> folder of the environment is mounted.</dd>
+          </div>
+          <div>
+            <dt>Rights</dt>
+            <dd>All Linux capabilities are dropped. Privilege escalation is blocked.</dd>
+          </div>
+          <div>
+            <dt>Network</dt>
+            <dd>On, because the agents need it.</dd>
+            <dd>
+              <a class="external" href="{{wiki}}/Create-Coding-Environment#security"
+                >Details in the wiki<span class="hidden">: security</span></a
+              >
+            </dd>
+          </div>
+          <div>
+            <dt>Logins</dt>
+            <dd>Your logins, settings and tools stay in a Docker volume.</dd>
+          </div>
+        </dl>
       </section>
 
-      <section class="frame" id="more" aria-labelledby="more-title">
-        <h2 class="bar" id="more-title">
-          <span class="number" aria-hidden="true">02 /</span> More tools
-        </h2>
-        <div class="more">
-          <!-- tools:more -->
-        </div>
-      </section>
+      <div id="tools">
+        <section class="frame" aria-labelledby="tools-title">
+          <h2 class="bar" id="tools-title">
+            <span class="number" aria-hidden="true">02 /</span> Work with agents
+          </h2>
+          <!-- tools:agents -->
+        </section>
+
+        <section class="frame" aria-labelledby="more-title">
+          <h2 class="bar" id="more-title">
+            <span class="number" aria-hidden="true">03 /</span> More tools
+          </h2>
+          <div class="more">
+            <!-- tools:more -->
+          </div>
+          <p class="more-files">Also in the extension: archives and tables.</p>
+          <div class="more">
+            <!-- tools:files -->
+          </div>
+        </section>
+      </div>
 
       <section class="frame" id="start" aria-labelledby="start-title">
         <h2 class="bar" id="start-title">
-          <span class="number" aria-hidden="true">03 /</span> Get started
+          <span class="number" aria-hidden="true">04 /</span> Get started
         </h2>
         <div class="start">
           <ol class="steps" role="list">
-            <li><a href="{{marketplace}}">Install AI ToolBelt</a> from the VS Code Marketplace.</li>
+            <li>
+              <a class="external" href="{{marketplace}}">Install AI ToolBelt</a> from the VS Code
+              Marketplace.
+            </li>
             <li>
               Open the Command Palette and run <code>AI Tools: Create coding environment</code>.
+              Select a folder, then your agents.
             </li>
-            <li>Pick Claude Code, opencode or pi. VS Code builds the image.</li>
-            <li>Start the environment and open your agent.</li>
+            <li>A new window opens and builds the image. Trust the folder if VS Code asks.</li>
+            <li>
+              Select <strong>Yes</strong> to start the environment, and <strong>Yes</strong> again
+              to open it. Then pick an agent. It opens in a terminal.
+            </li>
           </ol>
           <dl class="needs">
             <div>
               <dt>You need</dt>
               <dd>Docker with Compose v2</dd>
               <dd>VS Code {{vscode}} or newer</dd>
+              <dd>A login or an API key, if your agent needs one</dd>
             </div>
             <div>
               <dt>Works on</dt>
@@ -144,24 +194,38 @@
 
       <section class="frame" id="help" aria-labelledby="help-title">
         <h2 class="bar" id="help-title">
-          <span class="number" aria-hidden="true">04 /</span> Help
+          <span class="number" aria-hidden="true">05 /</span> Help
         </h2>
+        <ul class="help" role="list">
+          <li>
+            <a class="external" href="{{wiki}}/Create-Coding-Environment"
+              >Create your first environment</a
+            >
+            <p>Each step and each question.</p>
+          </li>
+          <li>
+            <a class="external" href="{{wiki}}/Troubleshooting">Troubleshooting</a>
+            <p>Common problems and what to do.</p>
+          </li>
+          <li>
+            <a class="external" href="{{wiki}}">Wiki</a>
+            <p>All tools, settings and limits.</p>
+          </li>
+        </ul>
         <div class="talk">
           <p class="big">Try it, and tell us what is <span class="accent">missing</span>.</p>
           <p class="buttons">
-            <a class="button button-main external" href="{{marketplace}}">Install in VS Code</a>
-            <a class="button external" href="{{repository}}">View on GitHub</a>
-          </p>
-          <p class="note">
-            Details are in the <a href="{{wiki}}">wiki</a>. Problems go to the
-            <a href="{{issues}}">issues</a>.
+            <a class="button button-main external" href="{{marketplace}}"
+              >Install from Marketplace</a
+            >
+            <a class="button external" href="{{issues}}">Report a problem</a>
           </p>
         </div>
       </section>
     </main>
 
     <footer class="frame bottom">
-      <a href="{{owner}}">A project of HardCodeVibes</a>
+      <a class="external" href="{{owner}}">A project of HardCodeVibes</a>
       <a class="external" href="{{changelog}}">Changelog</a>
     </footer>
   </body>

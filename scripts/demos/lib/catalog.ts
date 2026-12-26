@@ -14,6 +14,8 @@ export interface Demo {
   wikiPage: string;
   /** The GIF shows the replayed agent. */
   agent: boolean;
+  /** Second of the recording that shows the feature best. The GIF starts with this picture. */
+  poster: number;
   /** Items of the extension, for example "command:aitoolbelt.runApp". */
   covers: string[];
 }
@@ -66,12 +68,17 @@ export function parseCatalog(json: string): Catalog {
       if (typeof demo['agent'] !== 'boolean') {
         throw new Error(`${at}.agent must be true or false.`);
       }
+      const poster = demo['poster'];
+      if (typeof poster !== 'number' || !(poster >= 0)) {
+        throw new Error(`${at}.poster must be a number of seconds.`);
+      }
       return {
         id: text(demo['id'], `${at}.id`, /^[a-z0-9]+(-[a-z0-9]+)*$/),
         title: text(demo['title'], `${at}.title`),
         alt: text(demo['alt'], `${at}.alt`),
         wikiPage: text(demo['wikiPage'], `${at}.wikiPage`, /^[A-Za-z0-9-]+$/),
         agent: demo['agent'],
+        poster,
         covers: list(demo['covers'], `${at}.covers`).map((item) => text(item, `${at}.covers`)),
       };
     }),

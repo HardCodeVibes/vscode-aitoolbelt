@@ -1,5 +1,6 @@
 # Builds the .vsix file for a version tag (vX.Y.Z), creates a GitHub release with it, and publishes
 # the same file to the Visual Studio Marketplace.
+# The tag sets the version of the extension. The version in package.json does not matter here.
 # The release notes are the section of this version in CHANGELOG.md (default branch).
 #
 # - Push a tag:   git tag v1.2.3 <commit> && git push origin v1.2.3
@@ -53,13 +54,18 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      - name: Check that the tag matches the version in package.json
+      # Users see the changelog in the extension. Tags like v1.2.3-beta need no section.
+      - name: Check that CHANGELOG.md has a section for the version of the tag
         run: |
-          VERSION="v$(node -p "require('./package.json').version")"
-          if [ "$TAG" != "$VERSION" ]; then
-            echo "Tag $TAG does not match package.json version $VERSION" >&2
+          case "$TAG" in *-*) exit 0 ;; esac
+          if ! grep -qF "## [${TAG#v}] - " CHANGELOG.md; then
+            echo "CHANGELOG.md has no section \"## [${TAG#v}] - YYYY-MM-DD\"" >&2
             exit 1
           fi
+      # Only in this run: nothing is committed. The .vsix file gets this version, so the GitHub release
+      # and the Marketplace have it too.
+      - name: Set the version from the tag
+        run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
       - run: npm run build
       # Runs "vscode:prepublish" first: all checks and the production build.
       - run: npm run package

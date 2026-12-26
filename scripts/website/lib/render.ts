@@ -4,7 +4,7 @@
 
 /** Makes the HTML of the website. Pure. */
 
-import type { PageTool } from './tools.ts';
+import { cropHeight, HEIGHT, type PageTool, WIDTH } from './tools.ts';
 
 const ENTITIES: Record<string, string> = {
   '&': '&amp;',
@@ -18,27 +18,55 @@ export function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => ENTITIES[char] ?? char);
 }
 
-/** The GIF, and the still picture that the styles show instead when motion is off. */
-export function renderDemo(tool: PageTool): string {
-  const alt = escapeHtml(tool.alt);
-  const picture = `width="960" height="540" loading="lazy" alt="${alt}"`;
+const size = (width: number, height: number): string => `width="${width}" height="${height}"`;
+
+const cropSize = ({ crop }: PageTool): string => size(crop[2], cropHeight(crop));
+
+function renderLink(tool: PageTool, pictures: readonly string[]): string {
   return [
-    '<div class="demo">',
-    '  <picture class="demo-gif">',
-    // Without this, the GIF loads with reduced motion too, although the styles hide it.
-    `    <source media="(prefers-reduced-motion: reduce)" srcset="stills/${tool.id}.png">`,
-    `    <img src="demos/${tool.id}.gif" ${picture}>`,
-    '  </picture>',
-    `  <a class="demo-still" href="demos/${tool.id}.gif"><img src="stills/${tool.id}.png" ${picture}><span class="hidden">, play the demo</span></a>`,
-    '</div>',
+    `<a class="demo" href="demos/${tool.id}.gif">`,
+    ...pictures.map((line) => `  ${line}`),
+    '  <span class="demo-open">Open the recording</span>',
+    '</a>',
   ].join('\n');
+}
+
+/**
+ * The GIF, and the still picture that the styles show instead when the demos are paused.
+ * Up to the width `small`, the text in the GIF is too small to read. A part of the still is there
+ * instead.
+ */
+export function renderDemo(tool: PageTool, small: '45rem' | '60rem'): string {
+  const picture = `${size(WIDTH, HEIGHT)} loading="lazy" alt="${escapeHtml(tool.alt)}"`;
+  const crop = `<source media="(max-width: ${small})" srcset="stills/${tool.id}-crop.png" ${cropSize(tool)}>`;
+  return renderLink(tool, [
+    '<picture class="demo-gif">',
+    `  ${crop}`,
+    // Without this, the GIF loads with reduced motion too, although the styles hide it.
+    `  <source media="(prefers-reduced-motion: reduce)" srcset="stills/${tool.id}.png">`,
+    `  <img src="demos/${tool.id}.gif" ${picture}>`,
+    '</picture>',
+    '<picture class="demo-still">',
+    `  ${crop}`,
+    `  <img src="stills/${tool.id}.png" ${picture}>`,
+    '</picture>',
+  ]);
+}
+
+/** Never moves: many small GIFs at once are hard to read. */
+export function renderStill(tool: PageTool): string {
+  return renderLink(tool, [
+    `<img src="stills/${tool.id}-crop.png" ${cropSize(tool)} loading="lazy" alt="${escapeHtml(tool.alt)}">`,
+  ]);
 }
 
 function renderText(tool: PageTool, wiki: string): string {
   const link = escapeHtml(`${wiki}/${tool.wikiPage}`);
+  const name = escapeHtml(tool.name);
   return [
-    `<h3 class="tool-name"><a href="${link}">${escapeHtml(tool.name)}</a></h3>`,
+    `<h3 class="tool-name">${name}</h3>`,
     `<p class="tool-text">${escapeHtml(tool.text)}</p>`,
+    `<p class="tool-more"><a class="external" href="${link}">Details in the wiki<span class="hidden">: ${name}</span></a></p>`,
   ].join('\n');
 }
 
@@ -51,7 +79,7 @@ export function renderAgentTools(tools: readonly PageTool[], wiki: string): stri
         `<div class="tile" style="--color: ${tool.color ?? ''}" aria-hidden="true"><svg viewBox="0 0 64 64">${tool.icon ?? ''}</svg></div>`,
         renderText(tool, wiki),
         '</div>',
-        renderDemo(tool),
+        renderDemo(tool, '60rem'),
         '</article>',
       ].join('\n'),
     )
@@ -60,7 +88,9 @@ export function renderAgentTools(tools: readonly PageTool[], wiki: string): stri
 
 export function renderMoreTools(tools: readonly PageTool[], wiki: string): string {
   return tools
-    .map((tool) => ['<article>', renderDemo(tool), renderText(tool, wiki), '</article>'].join('\n'))
+    .map((tool) =>
+      ['<article>', renderStill(tool), renderText(tool, wiki), '</article>'].join('\n'),
+    )
     .join('\n');
 }
 

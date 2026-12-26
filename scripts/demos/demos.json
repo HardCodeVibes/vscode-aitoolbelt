@@ -6,6 +6,7 @@
       "alt": "Create a coding environment, select the agents, build it and open an agent",
       "wikiPage": "Create-Coding-Environment",
       "agent": true,
+      "poster": 7.2,
       "covers": [
         "command:aitoolbelt.createCodingEnvironment",
         "command:aitoolbelt.openCodingEnvironment"
@@ -17,6 +18,7 @@
       "alt": "Ask the agent to open a file, and the preview opens in VS Code",
       "wikiPage": "VS-Code-Bridge",
       "agent": true,
+      "poster": 6.64,
       "covers": ["command:aitoolbelt.setUpBridge", "tool:vscode_open_file"]
     },
     {
@@ -25,6 +27,7 @@
       "alt": "Follow the tasks of an agent, answer its question and read the handover",
       "wikiPage": "AI-Progress",
       "agent": true,
+      "poster": 11.6,
       "covers": [
         "command:aitoolbelt.showProgress",
         "command:aitoolbelt.removeFinishedProgress",
@@ -45,6 +48,7 @@
       "alt": "Compare two login pages, choose one and send the feedback to the agent",
       "wikiPage": "Design-Mockups",
       "agent": true,
+      "poster": 14.16,
       "covers": ["tool:vscode_show_design_mockups"]
     },
     {
@@ -53,6 +57,7 @@
       "alt": "Fill the form of a prompt template and submit it to the agent",
       "wikiPage": "Prompt-Templates",
       "agent": true,
+      "poster": 10.96,
       "covers": [
         "command:aitoolbelt.openPromptForm",
         "command:aitoolbelt.openPromptText",
@@ -65,6 +70,7 @@
       "alt": "Select an error in a log file and submit it to the agent",
       "wikiPage": "Send-Text",
       "agent": true,
+      "poster": 5.84,
       "covers": ["command:aitoolbelt.submitText", "command:aitoolbelt.sendText"]
     },
     {
@@ -73,6 +79,7 @@
       "alt": "Review an app of the agent, try it, approve it and run it",
       "wikiPage": "Apps",
       "agent": true,
+      "poster": 15.44,
       "covers": [
         "command:aitoolbelt.createApp",
         "command:aitoolbelt.runApp",
@@ -89,6 +96,7 @@
       "alt": "Search the sessions of all agents, mark a favorite and resume it",
       "wikiPage": "Coding-Sessions",
       "agent": true,
+      "poster": 8.24,
       "covers": ["command:aitoolbelt.openCodingSessions"]
     },
     {
@@ -97,6 +105,7 @@
       "alt": "Open a ZIP file, change a file in it and save the archive",
       "wikiPage": "Archives",
       "agent": false,
+      "poster": 6.56,
       "covers": ["editor:aitoolbelt.archive", "editor:aitoolbelt.archiveOption"]
     },
     {
@@ -105,6 +114,7 @@
       "alt": "Open a CSV file as a table, search a customer, change a cell and save",
       "wikiPage": "Tables",
       "agent": false,
+      "poster": 10.08,
       "covers": [
         "command:aitoolbelt.openAsTable",
         "command:aitoolbelt.openTableAsText",

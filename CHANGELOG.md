@@ -4,6 +4,17 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.0.1] - 2026-12-26
+
+### Added
+
+- **Website:** AI ToolBelt now has its own [website](https://hardcodevibes.github.io/vscode-aitoolbelt/).
+  It shows all tools, what the container can reach, and the first steps.
+
+### Changed
+
+- The demo recordings in the README start with a picture that shows the result.
+
 ## [1.0.0] - 2026-12-25
 
 The first release of AI ToolBelt.

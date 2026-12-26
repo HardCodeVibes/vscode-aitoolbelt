@@ -127,8 +127,10 @@ a {
 
 /* Small mono text: navigation, section bars, labels, buttons */
 nav,
-.bar,
+.number,
 .button,
+.pause,
+.demo-open,
 .bottom {
   font-family: var(--mono);
   font-size: 0.75rem;
@@ -138,8 +140,10 @@ nav,
 
 /* Wide display type */
 h1,
+.bar,
 .tagline,
 .big,
+.help a,
 dt,
 .steps li::before,
 .top-mark,
@@ -186,7 +190,7 @@ nav .top-main:focus-visible {
 }
 
 /* A small phone has no room for the name. The link has a label. */
-@media (max-width: 26rem) {
+@media (max-width: 30rem) {
   .top-mark span {
     display: none;
   }
@@ -207,7 +211,7 @@ nav a:hover {
   color: var(--ink);
 }
 
-/* The header of a phone has no room for a fourth link */
+/* The header of a phone has room for three links */
 @media (max-width: 47.99rem) {
   nav .top-wide {
     display: none;
@@ -223,13 +227,53 @@ nav a:hover {
 }
 
 /* Links in running text */
-.note .external::after {
+p .external:not(.button)::after,
+dd .external::after,
+li .external::after {
   margin-left: 0.25em;
 }
 
 @media (max-width: 22.5rem) {
   nav .external::after {
     content: none;
+  }
+}
+
+/* Marks the section on screen in the header. Very tall windows show most of the page at once and
+   get no marker. */
+@supports (timeline-scope: --tools) {
+  @media (max-height: 70rem) {
+    body {
+      timeline-scope: --tools, --start;
+    }
+
+    #tools {
+      view-timeline: --tools;
+      view-timeline-inset: 40% 59.95%;
+    }
+
+    #start {
+      view-timeline: --start;
+      view-timeline-inset: 40% 59.95%;
+    }
+
+    nav a[href='#tools'],
+    nav a[href='#start'] {
+      animation: current linear;
+      animation-timeline: --tools;
+    }
+
+    nav a[href='#start'] {
+      animation-timeline: --start;
+    }
+  }
+}
+
+@keyframes current {
+  from,
+  to {
+    color: var(--ink);
+    box-shadow: inset 0 -3px var(--accent);
   }
 }
 
@@ -432,9 +476,10 @@ h1 {
 
 .bar {
   position: relative;
-  padding: 0.75rem var(--pad);
+  padding: 1.5rem var(--pad);
   border-bottom: 1px solid var(--line);
-  font-weight: 500;
+  text-wrap: balance;
+  font-size: clamp(1.5rem, 3vw, 2.25rem);
 }
 
 .bar::before {
@@ -461,7 +506,45 @@ h1 {
   content: '';
 }
 
+/* No room for the crosses next to the frame */
+@media (max-width: 82rem) {
+  .bar::after {
+    content: none;
+  }
+}
+
 .number {
+  margin-right: 0.5rem;
+  vertical-align: middle;
+  color: var(--muted);
+  font-stretch: 100%;
+  font-weight: 500;
+}
+
+/* Help */
+
+.help {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 0;
+  list-style: none;
+}
+
+.help li {
+  padding: var(--pad);
+}
+
+.help li + li {
+  border-left: 1px solid var(--line);
+}
+
+.help a {
+  display: inline-block;
+  padding-block: 0.5rem;
+  font-size: 1.125rem;
+}
+
+.help p {
   color: var(--muted);
 }
 
@@ -532,7 +615,28 @@ h1 {
   text-transform: none;
 }
 
+/* What the container can reach */
+
+.reach {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1px;
+  /* Shows through the gaps as the lines between the parts */
+  background: var(--line);
+}
+
+.reach > div {
+  padding: var(--pad);
+  background: var(--bg);
+}
+
 /* Demos */
+
+.demo {
+  display: block;
+  color: var(--muted);
+  text-decoration: none;
+}
 
 .demo img {
   display: block;
@@ -543,11 +647,23 @@ h1 {
   background: #181818;
 }
 
-/* The still picture takes the place of the GIF, and links to it */
-.demo-still {
-  display: none;
+.demo:hover {
+  color: var(--accent-ink);
 }
 
+.demo:hover img {
+  border-color: var(--accent-ink);
+}
+
+.demo-open {
+  display: block;
+  padding-block: 0.875rem 0.5rem;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+
+/* The still picture takes the place of the GIF */
+.demo-still,
 body:has(#pause:checked) .demo-gif {
   display: none;
 }
@@ -558,39 +674,58 @@ body:has(#pause:checked) .demo-still {
 
 .stage {
   width: min(100%, 60rem);
-  margin-top: 2.5rem;
+  margin-top: 2.25rem;
 }
 
+.stage-head {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem 2rem;
+  margin-bottom: 1rem;
+  text-align: left;
+}
+
+.stage-head p {
+  max-width: 44rem;
+  text-wrap: pretty;
+}
+
+.stage-head .note {
+  margin-top: 0.25rem;
+}
+
+/* The picture stands on the line of the next section */
 .stage .demo img {
   border-bottom: 0;
   border-radius: 0.5rem 0.5rem 0 0;
 }
 
+/* The GIF has its full size here. Only a picture that does not move needs the hint. */
+@media (min-width: 45.01rem) and (prefers-reduced-motion: no-preference) {
+  body:not(:has(#pause:checked)) .stage .demo-open {
+    display: none;
+  }
+}
+
+.stage .demo-open {
+  padding-block: 0.875rem;
+  background: var(--bg);
+}
+
 .app-icon {
-  width: 7rem;
+  width: 5.5rem;
   height: auto;
 }
 
 /* Tools */
 
-.bar-tools {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0 2rem;
-}
-
-.bar h2 {
-  font: inherit;
-}
-
 .pause {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 0.625rem;
-  /* A larger area to tap. The bar keeps its height. */
-  margin-block: -0.75rem;
-  padding-block: 0.75rem;
+  min-height: 2.75rem;
   cursor: pointer;
 }
 
@@ -602,22 +737,39 @@ body:has(#pause:checked) .demo-still {
 }
 
 .tool-name {
-  font-size: 1.75rem;
-}
-
-.tool-name a {
-  text-decoration: none;
-}
-
-.tool-name a:hover {
-  color: var(--accent-ink);
-  text-decoration: underline;
+  font-size: 1.5rem;
 }
 
 .tool-text {
   margin-top: 0.75rem;
   text-wrap: pretty;
   color: var(--muted);
+}
+
+.tool-more {
+  margin-top: 0.25rem;
+}
+
+/* A larger area to tap */
+.tool-more a,
+.reach dd a {
+  display: inline-block;
+  padding-block: 0.625rem;
+}
+
+.stage-head a,
+.steps a {
+  padding-block: 0.375rem;
+  white-space: nowrap;
+}
+
+.tool-more a:hover,
+.stage-head a:hover,
+.reach a:hover,
+.steps a:hover,
+.help a:hover,
+.note a:hover {
+  color: var(--accent-ink);
 }
 
 .row {
@@ -634,7 +786,7 @@ body:has(#pause:checked) .demo-still {
 
 .more {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 1px;
   /* Shows through the gaps as the lines between the tools */
   background: var(--line);
@@ -647,11 +799,14 @@ body:has(#pause:checked) .demo-still {
 }
 
 .more .demo {
-  margin-bottom: 1.5rem;
+  margin-bottom: 1rem;
 }
 
-.more .tool-name {
-  font-size: 1.25rem;
+.more-files {
+  padding: 1.25rem var(--pad);
+  border-block: 1px solid var(--line);
+  background: var(--sunken);
+  color: var(--muted);
 }
 
 /* Get started */
@@ -671,6 +826,7 @@ body:has(#pause:checked) .demo-still {
   position: relative;
   padding: 1.5rem var(--pad) 1.5rem calc(var(--pad) + 3.5rem);
   counter-increment: step;
+  text-wrap: pretty;
 }
 
 .steps li + li {
@@ -693,6 +849,8 @@ code {
   font-family: var(--mono);
   font-size: 0.875em;
   overflow-wrap: anywhere;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
 
 .needs {
@@ -709,43 +867,106 @@ dt {
 
 dd {
   margin-top: 0.35rem;
+  text-wrap: pretty;
   color: var(--muted);
 }
 
 @media (min-width: 45.01rem) {
-  .row:nth-child(even) {
+  .row:nth-of-type(even) {
     grid-template-columns: 3fr 2fr;
   }
 
-  .row:nth-child(even) > :first-child {
+  .row:nth-of-type(even) > :first-child {
     order: 2;
   }
 }
 
 @media (max-width: 60rem) {
-  .more {
+  .reach {
     grid-template-columns: repeat(2, 1fr);
   }
 }
 
 @media (max-width: 45rem) {
   .hero {
-    padding-top: 2.5rem;
+    padding-top: 2rem;
+  }
+
+  /* Keeps the lines away from the small text */
+  .spiral {
+    mask-image: radial-gradient(closest-side, #0000 30%, #000 75%);
   }
 
   .row,
+  .reach,
   .more,
+  .help,
   .start {
     grid-template-columns: 1fr;
   }
 
-  .tool-name {
-    font-size: 1.5rem;
+  .help li + li {
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .stage-head {
+    text-align: center;
+  }
+
+  .number {
+    display: none;
+  }
+
+  /* Nothing moves here */
+  .pause {
+    display: none;
   }
 
   .needs {
     border-top: 1px solid var(--line);
     border-left: 0;
+  }
+}
+
+/* Short windows: the text comes first. The header has the icon too. */
+@media (max-height: 50rem) {
+  .hero {
+    padding-top: 2rem;
+  }
+
+  .app-icon {
+    display: none;
+  }
+
+  /* Without the icon, this arc would cross the title */
+  .glow-3 {
+    display: none;
+  }
+}
+
+/* A phone on its side */
+@media (max-height: 30rem) {
+  .hero {
+    padding-top: 0.75rem;
+  }
+
+  h1 {
+    font-size: min(9.4vw, 3rem);
+  }
+
+  .tagline {
+    margin-top: 0.75rem;
+    font-size: 1.375rem;
+  }
+
+  .lead {
+    margin-top: 0.75rem;
+    font-size: 1rem;
+  }
+
+  .buttons {
+    margin-top: 1rem;
   }
 }
 
@@ -778,12 +999,8 @@ dd {
     animation: none;
   }
 
-  .demo-gif,
+  /* The source elements of the demos show the stills */
   .pause {
     display: none;
-  }
-
-  .demo-still {
-    display: block;
   }
 }

@@ -15,21 +15,34 @@ import {
   renderAgentTools,
   renderDemo,
   renderMoreTools,
+  renderStill,
 } from '../scripts/website/lib/render.ts';
 import { planSite } from '../scripts/website/lib/site.ts';
-import { stillFrame } from '../scripts/website/lib/stillFrame.ts';
-import { type PageTool, pageTools, parseTools, type Tool } from '../scripts/website/lib/tools.ts';
+import {
+  cropHeight,
+  type PageTool,
+  pageTools,
+  parseTools,
+  type Tool,
+} from '../scripts/website/lib/tools.ts';
 
 const ROOT = path.join(__dirname, '..');
 const read = (...parts: string[]): string => readFileSync(path.join(ROOT, ...parts), 'utf8');
 
-const TOOL: Tool = { id: 'one', name: 'One', section: 'more', text: 'Does one thing.', still: 1 };
+const TOOL: Tool = {
+  id: 'one',
+  name: 'One',
+  section: 'more',
+  text: 'Does one thing.',
+  crop: [0, 30, 300],
+};
 const DEMO = {
   id: 'one',
   title: 'One',
   alt: 'Shows one.',
   wikiPage: 'One-Page',
   agent: false,
+  poster: 1,
   covers: [],
 };
 const PAGE_TOOL: PageTool = { ...TOOL, alt: DEMO.alt, wikiPage: DEMO.wikiPage };
@@ -71,7 +84,7 @@ describe('pageTools', () => {
 });
 
 describe('parseTools', () => {
-  const START = { id: 'start', name: 'Start', section: 'start', still: 0 };
+  const START = { id: 'start', name: 'Start', section: 'start', crop: [0, 0, 300] };
   const AGENT = {
     id: 'agent',
     name: 'Agent',
@@ -79,7 +92,7 @@ describe('parseTools', () => {
     text: 'Helps.',
     color: '#1fb0cc',
     icon: '<path d="M0 0"/>',
-    still: 1.5,
+    crop: [660, 340, 300],
   };
   const parse = (...tools: object[]): Tool[] => parseTools(JSON.stringify({ tools }));
 
@@ -93,7 +106,11 @@ describe('parseTools', () => {
     ['an agent tool without a color', [START, { ...AGENT, color: undefined }]],
     ['an agent tool without an icon', [START, { ...AGENT, icon: undefined }]],
     ['a color by name', [START, { ...AGENT, color: 'red' }]],
-    ['a negative time', [START, { ...TOOL, still: -1 }]],
+    ['no crop', [START, { ...TOOL, crop: undefined }]],
+    ['a crop outside on the right', [START, { ...TOOL, crop: [661, 0, 300] }]],
+    ['a crop outside at the bottom', [START, { ...TOOL, crop: [0, 341, 300] }]],
+    ['a crop without a whole height', [START, { ...TOOL, crop: [0, 0, 301] }]],
+    ['a crop with a negative number', [START, { ...TOOL, crop: [-1, 0, 300] }]],
     ['the same id twice', [START, TOOL, TOOL]],
     ['an id with a path', [START, { ...TOOL, id: '../one' }]],
     ['no start tool', [TOOL]],
@@ -153,26 +170,38 @@ describe('rendering of the website', () => {
     expect(page).toContain('<p>&lt;$&amp;&gt;</p>');
   });
 
-  it('links each heading to the wiki page', () => {
+  it('links each tool to its wiki page', () => {
     const agent = { ...PAGE_TOOL, color: '#1fb0cc', icon: '<path d="M0 0"/>' };
-    const link = '<a href="https://x/wiki/One-Page">One</a>';
+    const link =
+      '<a class="external" href="https://x/wiki/One-Page">Details in the wiki<span class="hidden">: One</span></a>';
     expect(renderMoreTools([PAGE_TOOL], 'https://x/wiki')).toContain(link);
     expect(renderAgentTools([agent], 'https://x/wiki')).toContain(link);
     expect(renderAgentTools([agent], 'https://x/wiki')).toContain('--color: #1fb0cc');
   });
 
   it('loads GIF and still late', () => {
-    const html = renderDemo(PAGE_TOOL);
+    const html = renderDemo(PAGE_TOOL, '60rem');
     expect(html.match(/loading="lazy"/g)).toHaveLength(2);
     expect(html).toContain('src="demos/one.gif"');
     expect(html).toContain('src="stills/one.png"');
   });
 
-  it('does not load the GIF when the system asks for less motion', () => {
-    // display: none alone does not stop the download.
-    expect(renderDemo(PAGE_TOOL)).toMatch(
-      /<source media="\(prefers-reduced-motion: reduce\)" srcset="stills\/one\.png">\s*<img src="demos\/one\.gif"/,
+  it('does not load the GIF on small screens and with less motion', () => {
+    // display: none alone does not stop the download. The first source that fits wins.
+    expect(renderDemo(PAGE_TOOL, '60rem')).toMatch(
+      /<source media="\(max-width: 60rem\)" srcset="stills\/one-crop\.png" width="300" height="200">\s*<source media="\(prefers-reduced-motion: reduce\)" srcset="stills\/one\.png">\s*<img src="demos\/one\.gif"/,
     );
+  });
+
+  it('links each picture to the recording', () => {
+    for (const html of [renderDemo(PAGE_TOOL, '45rem'), renderStill(PAGE_TOOL)]) {
+      expect(html).toContain('<a class="demo" href="demos/one.gif">');
+      expect(html).toContain('Open the recording');
+    }
+  });
+
+  it('shows only a still in the grid', () => {
+    expect(renderMoreTools([PAGE_TOOL], 'https://x/wiki')).not.toContain('src="demos/');
   });
 
   it('refuses a placeholder without a value', () => {
@@ -190,21 +219,6 @@ describe('rendering of the website', () => {
   });
 });
 
-describe('stillFrame', () => {
-  it.each([
-    [0, 0],
-    [0.5, 1],
-    [1.49, 1],
-    [1.5, 2],
-  ])('at %d s it is picture %d', (seconds, frame) => {
-    expect(stillFrame([50, 100, 50], seconds)).toBe(frame);
-  });
-
-  it('refuses a time after the end', () => {
-    expect(() => stillFrame([50, 100, 50], 2)).toThrow('The GIF has only 2 s.');
-  });
-});
-
 describe('files of the website', () => {
   const template = read('website', 'template.html');
   const missing = read('website', '404.html');
@@ -214,7 +228,9 @@ describe('files of the website', () => {
     const text = template.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ');
     for (const part of [
       'Run AI coding agents in Docker, right from VS Code.',
-      'For Claude Code, opencode and pi. With tools that let you and your agents work in the same window.',
+      'Claude Code, opencode and pi run in a container that sees only your workspace folder. You and your agents still work in the same VS Code window.',
+      'Needs Docker with Compose v2 and VS Code {{vscode}} or newer. MIT license.',
+      'All Linux capabilities are dropped. Privilege escalation is blocked.',
       'The agent dialog in the GIFs is replayed and shortened. VS Code and AI ToolBelt are real.',
       'AI Tools: Create coding environment',
       'VS Code {{vscode}} or newer',
@@ -260,11 +276,17 @@ describe('website of this repository', () => {
 
   it('has a still for each tool on the page, and no others', () => {
     const files = readdirSync(path.join(ROOT, 'website', 'stills'));
-    const shown = pageTools(tools, demos).tools.map((tool) => `${tool.id}.png`);
-    expect(files.sort()).toEqual(shown.sort());
+    const shown = pageTools(tools, demos).tools;
+    const wanted = new Map(
+      shown.flatMap(({ id, crop }) => [
+        [`${id}.png`, [960, 540]],
+        [`${id}-crop.png`, [crop[2], cropHeight(crop)]],
+      ]),
+    );
+    expect(files.sort()).toEqual([...wanted.keys()].sort());
     for (const file of files) {
       const png = readFileSync(path.join(ROOT, 'website', 'stills', file));
-      expect([png.readUInt32BE(16), png.readUInt32BE(20)], file).toEqual([960, 540]);
+      expect([png.readUInt32BE(16), png.readUInt32BE(20)], file).toEqual(wanted.get(file));
     }
   });
 

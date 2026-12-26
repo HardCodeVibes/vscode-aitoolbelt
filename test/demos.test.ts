@@ -25,6 +25,7 @@ const DEMO = {
   alt: 'Shows one.',
   wikiPage: 'One',
   agent: false,
+  poster: 1,
   covers: ['command:aitoolbelt.one'],
 };
 const catalogText = (changes: object = {}): string =>

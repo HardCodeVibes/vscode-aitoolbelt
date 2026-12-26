@@ -39,12 +39,15 @@ export function planSite(
       read(SITE, 'template.html'),
       { ...addresses },
       {
-        'demo:start': inSection('start').map(renderDemo).join('\n'),
+        'demo:start': inSection('start')
+          .map((tool) => renderDemo(tool, '45rem'))
+          .join('\n'),
         'tools:agents': renderAgentTools(inSection('agents'), wiki),
         'tools:more': renderMoreTools(inSection('more'), wiki),
+        'tools:files': renderMoreTools(inSection('files'), wiki),
       },
     ),
-    '404.html': fillTemplate(read(SITE, '404.html'), { repository, base }, {}),
+    '404.html': fillTemplate(read(SITE, '404.html'), { repository, base, wiki }, {}),
   };
   const files = [
     { from: path.join(SITE, 'styles.css'), to: 'styles.css' },
@@ -53,7 +56,10 @@ export function planSite(
     { from: path.join('images', 'icon-256.png'), to: 'icon.png' },
     ...tools.flatMap(({ id }) => [
       { from: path.join('media', 'demos', `${id}.gif`), to: path.join('demos', `${id}.gif`) },
-      { from: path.join(SITE, 'stills', `${id}.png`), to: path.join('stills', `${id}.png`) },
+      ...[`${id}.png`, `${id}-crop.png`].map((name) => ({
+        from: path.join(SITE, 'stills', name),
+        to: path.join('stills', name),
+      })),
     ]),
   ];
   const missing = files.map(({ from }) => from).filter((from) => !exists(from));

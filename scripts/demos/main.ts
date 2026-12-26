@@ -25,7 +25,8 @@ async function main(args: string[]): Promise<void> {
     return;
   }
   const { demos } = parseCatalog(readFileSync(path.join(FOLDER, 'demos.json'), 'utf8'));
-  const known = demos.map((demo) => demo.id);
+  const posters = new Map(demos.map((demo) => [demo.id, demo.poster]));
+  const known = [...posters.keys()];
   const wrong = args.filter((id) => !known.includes(id));
   if (wrong.length > 0) {
     throw new Error(`Unknown demo: ${wrong.join(', ')}. Known: ${known.join(', ')}`);
@@ -37,7 +38,7 @@ async function main(args: string[]): Promise<void> {
   for (const id of args.length > 0 ? args : known) {
     log(`Recording ${id}`);
     const { scene } = (await import(path.join(FOLDER, 'scenes', `${id}.ts`))) as { scene: Scene };
-    const { file, bytes } = await recordGif(id, scene, tools);
+    const { file, bytes } = await recordGif(id, scene, posters.get(id) ?? 0, tools);
     log(`  ${path.relative(process.cwd(), file)}: ${Math.round(bytes / 1024)} KB`);
   }
 }

@@ -59,6 +59,21 @@ export function planFrames(
   }));
 }
 
+/** How long the GIF shows the poster before the story starts. */
+export const POSTER_MS = 19 * STEP_MS;
+
+/** Starts with the picture that is visible after `seconds`, so nobody sees an empty window first. */
+export function withPoster(frames: readonly GifFrame[], seconds: number): GifFrame[] {
+  let end = 0;
+  for (const { file, ms } of frames) {
+    end += ms;
+    if (Math.round(seconds * 1000) < end) {
+      return [{ file, ms: POSTER_MS }, ...frames];
+    }
+  }
+  throw new Error(`The recording has only ${end / 1000} s, but the poster is at ${seconds} s.`);
+}
+
 export type Scale = 1 | 0.75 | 0.6667 | 0.5;
 /** Writes the GIF. An error keeps the old file. */
 export async function encodeGif(

@@ -12,7 +12,7 @@ import type { BrowserType } from 'playwright-core';
 
 import { withCleanup } from './cleanup.ts';
 import { writeFakeDocker } from './environment.ts';
-import { encodeGif, planFrames, type GifFrame } from './encode.ts';
+import { encodeGif, planFrames, withPoster, type GifFrame } from './encode.ts';
 import { failureText, readProblems } from './problems.ts';
 import { Stage, type Scene } from './stage.ts';
 import { CACHE, load, type DemoTools } from './tools.ts';
@@ -104,9 +104,10 @@ export async function record(id: string, scene: Scene, tools: DemoTools): Promis
 export async function recordGif(
   id: string,
   scene: Scene,
+  poster: number,
   tools: DemoTools,
 ): Promise<{ file: string; bytes: number }> {
-  const frames = await record(id, scene, tools);
+  const frames = withPoster(await record(id, scene, tools), poster);
   await writeFile(path.join(CACHE, 'work', id, 'frames.json'), JSON.stringify(frames));
   const folder = path.join(REPOSITORY, 'media', 'demos');
   await mkdir(folder, { recursive: true });

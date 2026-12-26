@@ -531,6 +531,10 @@ update README, CHANGELOG and wiki.
   the wiki or any other documentation, you MUST treat it as released, even if it is not
   published yet. NEVER add changes to the section of an existing version. NEVER write
   "unreleased" or a similar section.
+- **Add the entry on your own, without being asked.** Every new version gets its section in
+  `CHANGELOG.md` in the same task. Then treat this version as released at once: the next change gets the
+  next version. Before you choose a version, also look at the tags (`git tag`). A tag counts as released
+  too. If a tag has no section in `CHANGELOG.md`, add the section.
 - **Every change gets a new version.** Bump the version in `package.json` (run `npm install`
   to update `package-lock.json`) and add a new section on top of `CHANGELOG.md` with today's
   date:
@@ -540,10 +544,12 @@ update README, CHANGELOG and wiki.
   - Bump the **major** version only when the user asks for it.
   - Several changes in one task get one bump: the highest kind wins (feature + fix = minor).
   - A change only to the website gets no new version and no entry in `CHANGELOG.md`. It does not
-    change the extension.
-- `.github/workflows/release.yml` runs when the user pushes a tag `v<version>`: it checks, builds the
-  `.vsix` file, creates a GitHub release with it, and then publishes the same file to the Marketplace
-  with **Trusted Publishing** (`vsce publish --oidc`), so there is no token. The notes are the section
+    change the extension. Exception: the user releases it with a version tag. Then the version needs a
+    section, because the release workflow stops without it.
+- `.github/workflows/release.yml` runs when the user pushes a tag `v<version>`: it sets the version of
+  the extension from the tag (the version in `package.json` does not have to match, but `CHANGELOG.md`
+  MUST have a section for it), checks, builds the `.vsix` file, creates a GitHub release with it, and
+  then publishes the same file to the Marketplace with **Trusted Publishing** (`vsce publish --oidc`), so there is no token. The notes are the section
   of the version in `CHANGELOG.md` of the default branch.
 - A run by hand (with a tag) and tags like `v1.2.3-beta` only create the GitHub release. They never
   publish.
@@ -555,8 +561,7 @@ update README, CHANGELOG and wiki.
 - **`CHANGELOG.md` is shown to users** in the extension (after an update and with
   "AI Tools: Show changelog"). Write each entry for users: what they can do now, what changed
   for them, in Simple English. Notes only for developers go into the wiki.
-- `test/changelog.test.ts` checks `CHANGELOG.md`: newest version = `package.json`, versions
-  newest first, no "### " heading twice in one version.
+- `test/changelog.test.ts` checks `CHANGELOG.md`: versions newest first, no "### " heading twice in one version.
 - `.vscodeignore` is an allowlist: only `dist/extension.js`, `dist/collector.js`,
   `dist/bridge.js`, `dist/appBundler.js`, `dist/esbuild.wasm`, `dist/archiveWorker.js`,
   `dist/sevenzip/`, `dist/tableWorker.js`, `dist/webview/`, `dist/codicons/`, `package.json`,
@@ -639,6 +644,9 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-26 | Release: the tag sets the version of the extension, for the GitHub release and the Marketplace. `package.json` does not have to match.                                                                                                  |
+| 2026-12-26 | Website: all findings of the design critique are fixed. "More tools" and phones show still pictures that link to the GIFs. The header has "Install" as its button.                                                                      |
+| 2026-12-26 | Demo GIFs: each GIF starts with its best picture for 1.5 seconds (`poster` in `demos.json`).                                                                                                                                            |
 | 2026-12-25 | Website: in `website/`, built by a small script without npm packages and without a website generator, deployed by `website.yml`.                                                                                                        |
 | 2026-12-25 | Website: it shows the state of `main`. It can be ahead of the Marketplace until the version tag is pushed.                                                                                                                              |
 | 2026-12-25 | Website: a change only to the website gets no new version and no changelog entry.                                                                                                                                                       |

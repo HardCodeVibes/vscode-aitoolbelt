@@ -12,8 +12,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { parseCatalog } from '../demos/lib/catalog.ts';
-import { stillFrame } from './lib/stillFrame.ts';
-import { pageTools, parseTools } from './lib/tools.ts';
+import { cropHeight, pageTools, parseTools } from './lib/tools.ts';
 
 const STILLS = path.join('website', 'stills');
 
@@ -38,20 +37,25 @@ function main(): void {
     parseCatalog(readFileSync(path.join('scripts', 'demos', 'demos.json'), 'utf8')),
   );
   mkdirSync(STILLS, { recursive: true });
+  const wanted = tools.flatMap(({ id }) => [`${id}.png`, `${id}-crop.png`]);
   for (const name of readdirSync(STILLS)) {
-    if (!tools.some((tool) => `${tool.id}.png` === name)) {
+    if (!wanted.includes(name)) {
       rmSync(path.join(STILLS, name));
     }
   }
-  for (const { id, still } of tools) {
+  for (const { id, crop } of tools) {
     const gif = path.join('media', 'demos', `${id}.gif`);
-    const delays = execFileSync(program, [gif, '-format', '%T\\n', 'info:'], { encoding: 'utf8' });
-    const frame = stillFrame(delays.trim().split(/\s+/).map(Number), still);
-    // The pictures of a GIF hold only what changed, so all pictures before are needed too.
-    const only = frame > 0 ? ['-delete', '0--2'] : [];
-    const png = path.join(STILLS, `${id}.png`);
-    execFileSync(program, [`${gif}[0-${frame}]`, '-coalesce', ...only, '-strip', png]);
-    process.stdout.write(`${png}\n`);
+    const [x, y, width] = crop;
+    const area = `${width}x${cropHeight(crop)}+${x}+${y}`;
+    for (const [name, change] of [
+      [`${id}.png`, []],
+      [`${id}-crop.png`, ['-crop', area, '+repage']],
+    ] as const) {
+      const png = path.join(STILLS, name);
+      // The GIF starts with the picture that shows the feature best ("poster" in demos.json).
+      execFileSync(program, [`${gif}[0]`, ...change, '-strip', png]);
+      process.stdout.write(`${png}\n`);
+    }
   }
 }
 
