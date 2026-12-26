@@ -1,0 +1,177 @@
+{
+  "version": 1,
+  "title": "Web shop",
+  "description": "Everything for the **spring release**.",
+  "agentAccess": true,
+  "nextId": 13,
+  "cards": [
+    {
+      "id": 1,
+      "type": "epic",
+      "title": "Guest checkout",
+      "status": "in-progress",
+      "priority": "high",
+      "description": "Buy without an account.",
+      "createdAt": "2026-12-21T09:11:00Z",
+      "createdBy": {
+        "kind": "user",
+        "name": "Sam"
+      }
+    },
+    {
+      "id": 2,
+      "type": "epic",
+      "title": "Product search",
+      "status": "todo",
+      "priority": "medium",
+      "description": "Find products fast.",
+      "createdAt": "2026-12-22T09:12:00Z",
+      "createdBy": {
+        "kind": "user",
+        "name": "Sam"
+      }
+    },
+    {
+      "id": 3,
+      "type": "story",
+      "title": "Pay with PayPal",
+      "status": "todo",
+      "priority": "medium",
+      "parent": 1,
+      "storyPoints": 5,
+      "createdAt": "2026-12-23T09:13:00Z",
+      "createdBy": {
+        "kind": "user",
+        "name": "Sam"
+      }
+    },
+    {
+      "id": 4,
+      "type": "bug",
+      "title": "Wrong total with vouchers",
+      "status": "todo",
+      "priority": "urgent",
+      "parent": 1,
+      "createdAt": "2026-12-20T09:14:00Z",
+      "createdBy": {
+        "kind": "user",
+        "name": "Sam"
+      }
+    },
+    {
+      "id": 5,
+      "type": "story",
+      "title": "Address step",
+      "status": "in-progress",
+      "priority": "medium",
+      "parent": 1,
+      "storyPoints": 3,
+      "checklist": [
+        {
+          "text": "Form",
+          "done": true
+        },
+        {
+          "text": "Check the zip code",
+          "done": false
+        }
+      ],
+      "createdAt": "2026-12-21T09:15:00Z",
+      "createdBy": {
+        "kind": "user",
+        "name": "Sam"
+      }
+    },
+    {
+      "id": 6,
+      "type": "task",
+      "title": "Order mail",
+      "status": "in-review",
+      "priority": "medium",
+      "parent": 1,
+      "createdAt": "2026-12-22T09:16:00Z",
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude Code"
+      }
+    },
+    {
+      "id": 7,
+      "type": "task",
+      "title": "Cart icon",
+      "status": "done",
+      "priority": "medium",
+      "parent": 1,
+      "createdAt": "2026-12-23T09:17:00Z",
+      "createdBy": {
+        "kind": "user",
+        "name": "Sam"
+      }
+    },
+    {
+      "id": 8,
+      "type": "story",
+      "title": "Search by name",
+      "status": "in-progress",
+      "priority": "medium",
+      "parent": 2,
+      "storyPoints": 3,
+      "createdAt": "2026-12-20T09:18:00Z",
+      "createdBy": {
+        "kind": "user",
+        "name": "Sam"
+      }
+    },
+    {
+      "id": 9,
+      "type": "task",
+      "title": "Sort by price",
+      "status": "todo",
+      "priority": "medium",
+      "parent": 2,
+      "createdAt": "2026-12-21T09:19:00Z",
+      "createdBy": {
+        "kind": "user",
+        "name": "Sam"
+      }
+    },
+    {
+      "id": 10,
+      "type": "bug",
+      "title": "Empty search crashes",
+      "status": "in-review",
+      "priority": "high",
+      "parent": 2,
+      "createdAt": "2026-12-22T09:20:00Z",
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude Code"
+      }
+    },
+    {
+      "id": 11,
+      "type": "task",
+      "title": "Product index",
+      "status": "done",
+      "priority": "medium",
+      "parent": 2,
+      "createdAt": "2026-12-23T09:21:00Z",
+      "createdBy": {
+        "kind": "agent",
+        "name": "Claude Code"
+      }
+    },
+    {
+      "id": 12,
+      "type": "task",
+      "title": "Update the README",
+      "status": "todo",
+      "priority": "low",
+      "createdAt": "2026-12-20T09:22:00Z",
+      "createdBy": {
+        "kind": "user",
+        "name": "Sam"
+      }
+    }
+  ]
+}

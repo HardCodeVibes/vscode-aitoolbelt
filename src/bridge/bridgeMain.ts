@@ -39,6 +39,7 @@ import {
   type Registration,
   type ToolsResponse,
 } from './protocol';
+import { UPDATE_BOARD_TOOL } from '../boards/tools';
 import { BRIDGE_TOOLS, toolsHash } from './tools';
 
 const VERSION = '1';
@@ -159,7 +160,12 @@ async function currentTools(): Promise<{ tools: BridgeToolDefinition[]; hash: st
 async function callTool(call: CallRequest): Promise<CallResponse> {
   // The window would only answer "HTTP 413", and the agent would not know what to do.
   if (Buffer.byteLength(JSON.stringify(call)) > MAX_BODY_BYTES) {
-    return { isError: true, text: 'The request is too large. Send shorter texts.' };
+    // A board call has up to 50 operations: each text can be short enough on its own.
+    const text =
+      call.name === UPDATE_BOARD_TOOL.name
+        ? 'The request is too large: a call has at most 64 KB. Send fewer operations in one call.'
+        : 'The request is too large. Send shorter texts.';
+    return { isError: true, text };
   }
   const windows = liveWindows();
   let lastError: unknown;
@@ -178,9 +184,14 @@ async function callTool(call: CallRequest): Promise<CallResponse> {
   if (lastError === undefined || lastError instanceof WindowGoneError) {
     return { isError: true, text: NO_WINDOW };
   }
+  const reason = lastError instanceof Error ? lastError.message : 'unknown error';
+  // The update may still run, and a second "add" or "comment" would make duplicates.
+  const text = `Could not reach VS Code: ${reason}`;
+  const note =
+    'The change may be saved. Read the board with vscode_get_board before you send it again.';
   return {
     isError: true,
-    text: `Could not reach VS Code: ${lastError instanceof Error ? lastError.message : 'unknown error'}`,
+    text: call.name === UPDATE_BOARD_TOOL.name ? `${text.replace(/\.$/, '')}. ${note}` : text,
   };
 }
 

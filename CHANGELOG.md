@@ -4,6 +4,25 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-26
+
+### Added
+
+- **Kanban boards:** `.ai-board` files open as a board with epics, stories, bugs and tasks. Create one
+  with **AI Tools: Create board** and open one with **AI Tools: Open board**.
+- Drag cards to another column, another epic or another place. Write comments, use checklists and link
+  files and images.
+- Every change is saved at once. `Ctrl+Z` in the board undoes it, also a change of an agent, until you
+  reload or close the window.
+- Send a card to your agent with **Send to Agent**. See the board as text with
+  **AI Tools: Open board as JSON**.
+- **Agents work with your boards:** they read, add, change and comment on cards with few tokens. Turn
+  this off per board with **Available to agents**. The switch hides the board from their tools, but an
+  agent can still read and change the file. Agents need the VS Code bridge and find only boards in
+  `workspace/.aitools`.
+- The license texts of all npm packages in the extension are now in the file
+  `dist/THIRD-PARTY-NOTICES.txt` of the installed extension.
+
 ## [1.0.1] - 2026-12-26
 
 ### Added

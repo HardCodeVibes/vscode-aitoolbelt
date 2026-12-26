@@ -2,7 +2,7 @@
   "name": "vscode-aitoolbelt",
   "displayName": "AI ToolBelt",
   "description": "AI ToolBelt for Visual Studio Code: create safe Docker coding environments for AI agents like Claude Code, opencode and pi.",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "publisher": "mkloubert",
   "author": {
     "name": "Marcel Joachim Kloubert",
@@ -35,7 +35,8 @@
     "claude",
     "opencode",
     "pi",
-    "docker"
+    "docker",
+    "kanban"
   ],
   "extensionKind": [
     "workspace"
@@ -74,7 +75,8 @@
       {
         "id": "json",
         "extensions": [
-          ".ai-handover"
+          ".ai-handover",
+          ".ai-board"
         ]
       }
     ],
@@ -323,6 +325,16 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "aitoolbelt.board",
+        "displayName": "%customEditor.board.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.ai-board"
+          }
+        ],
+        "priority": "default"
       }
     ],
     "viewsContainers": {
@@ -473,6 +485,23 @@
         "title": "%command.openHandoverAsJson.title%",
         "category": "%command.category%",
         "icon": "$(json)"
+      },
+      {
+        "command": "aitoolbelt.createBoard",
+        "title": "%command.createBoard.title%",
+        "category": "%command.category%"
+      },
+      {
+        "command": "aitoolbelt.openBoard",
+        "title": "%command.openBoard.title%",
+        "category": "%command.category%",
+        "icon": "$(project)"
+      },
+      {
+        "command": "aitoolbelt.openBoardAsJson",
+        "title": "%command.openBoardAsJson.title%",
+        "category": "%command.category%",
+        "icon": "$(json)"
       }
     ],
     "taskDefinitions": [
@@ -564,6 +593,10 @@
         {
           "command": "aitoolbelt.openHandoverAsJson",
           "when": "resourceExtname == .ai-handover"
+        },
+        {
+          "command": "aitoolbelt.openBoardAsJson",
+          "when": "resourceExtname == .ai-board"
         }
       ],
       "editor/context": [
@@ -613,6 +646,16 @@
           "command": "aitoolbelt.openHandoverAsJson",
           "when": "activeCustomEditorId == aitoolbelt.handover",
           "group": "navigation"
+        },
+        {
+          "command": "aitoolbelt.openBoard",
+          "when": "resourceExtname == .ai-board && activeCustomEditorId != aitoolbelt.board",
+          "group": "navigation"
+        },
+        {
+          "command": "aitoolbelt.openBoardAsJson",
+          "when": "activeCustomEditorId == aitoolbelt.board",
+          "group": "navigation"
         }
       ],
       "explorer/context": [
@@ -657,9 +700,9 @@
     }
   },
   "scripts": {
-    "vscode:prepublish": "npm run check && node esbuild.mjs --production",
-    "build": "node esbuild.mjs",
-    "watch": "node esbuild.mjs --watch",
+    "vscode:prepublish": "npm run check && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON esbuild.mjs --production",
+    "build": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON esbuild.mjs",
+    "watch": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON esbuild.mjs --watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/webview && tsc --noEmit -p test/webview && tsc --noEmit -p scripts/demos && tsc --noEmit -p scripts/website",
     "lint": "eslint .",
     "format": "prettier --write .",
@@ -695,6 +738,9 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@atlaskit/pragmatic-drag-and-drop": "4.0.2",
+    "@atlaskit/pragmatic-drag-and-drop-hitbox": "3.0.1",
+    "@atlaskit/pragmatic-drag-and-drop-live-region": "2.1.0",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@vscode-elements/react-elements": "2.4.0",
     "@vscode/codicons": "0.0.46-24",

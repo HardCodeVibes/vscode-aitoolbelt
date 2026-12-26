@@ -13,8 +13,18 @@ import {
 } from './commands/updateCodingEnvironment';
 import { showChangelogAfterUpdate } from './changelog/onStart';
 import { SHOW_CHANGELOG_COMMAND_ID, showChangelogCommand } from './commands/showChangelog';
+import { registerBoardEditor } from './boards/boardEditor';
+import { BoardService } from './boards/boardService';
 import { bridgeOnOpen } from './bridge/agentSetup';
 import { BridgeManager } from './bridge/bridgeManager';
+import {
+  CREATE_BOARD_COMMAND_ID,
+  OPEN_BOARD_AS_JSON_COMMAND_ID,
+  OPEN_BOARD_COMMAND_ID,
+  createBoard,
+  openBoard,
+  openBoardAsJson,
+} from './commands/boardCommands';
 import {
   REMOVE_BRIDGE_COMMAND_ID,
   SET_UP_BRIDGE_COMMAND_ID,
@@ -80,8 +90,10 @@ export function activate(context: vscode.ExtensionContext): void {
   // The VS Code bridge (MCP) of this window: agents in the container can open files here.
   const progress = new ProgressStore(context);
   void progress.prune(Date.now()).catch(() => undefined);
-  const bridge = new BridgeManager(context, progress);
-  context.subscriptions.push(progress, bridge);
+  // The only writer of .ai-board files.
+  const boards = new BoardService();
+  const bridge = new BridgeManager(context, progress, boards);
+  context.subscriptions.push(progress, bridge, boards);
   const progressView = registerProgressView(context, progress);
   setBeforeAgentStarts((folder) => bridgeOnOpen(context, bridge, folder));
 
@@ -153,6 +165,16 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(OPEN_HANDOVER_AS_JSON_COMMAND_ID, (uri?: unknown) =>
       runSafely(() => openHandoverAsJson(uri)),
     ),
+    vscode.commands.registerCommand(CREATE_BOARD_COMMAND_ID, () =>
+      runSafely(() => createBoard(boards)),
+    ),
+    // The editor title menu gives the file as argument.
+    vscode.commands.registerCommand(OPEN_BOARD_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openBoard(boards, uri)),
+    ),
+    vscode.commands.registerCommand(OPEN_BOARD_AS_JSON_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openBoardAsJson(uri)),
+    ),
     // The bundler Worker of AI apps stops with the extension.
     { dispose: disposeBundler },
   );
@@ -182,6 +204,9 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // .ai-handover files: the read-only view.
   registerHandoverEditor(context);
+
+  // .ai-board files: the Kanban board.
+  registerBoardEditor(context, boards);
 
   // Archives (.zip, .7z, .tar.gz, ...): the editor, and the files in them.
   archives = registerArchiveEditor(context);

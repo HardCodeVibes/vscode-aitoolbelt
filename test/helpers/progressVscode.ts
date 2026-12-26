@@ -19,6 +19,10 @@ export class FakeEmitter {
     this.listeners.add(listener);
     return { dispose: () => this.listeners.delete(listener) };
   };
+  /** The number of listeners. */
+  get count(): number {
+    return this.listeners.size;
+  }
   fire(value?: unknown): void {
     [...this.listeners].forEach((listener) => {
       listener(value);

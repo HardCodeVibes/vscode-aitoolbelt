@@ -44,6 +44,19 @@ At the end, the agent can write a handover: what is done, what needs your attent
 decisions and next steps. Ask your agent, for example: _"Report your progress in VS Code, and write a
 handover at the end."_
 
+### Kanban boards
+
+![Drag a card on a Kanban board, let the agent add two cards and open one of them](media/demos/boards.gif)
+
+An `.ai-board` file opens as a board: epics, stories, bugs and tasks in four columns. Drag cards,
+write comments and link files. Every change is saved at once, and `Ctrl+Z` undoes it until you reload
+or close the window. Your agents can read and change the board too, and they need only a few tokens for
+it. Say for example _"Plan the checkout as cards on the board"_. The switch **Available to agents**
+hides a board from their tools.
+
+> The switch is no protection: an agent can still read and change the file in the container. See
+> [Boards](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Boards).
+
 ### Design mockups
 
 ![Compare two login pages, choose one and send the feedback to the agent](media/demos/design-mockups.gif)
@@ -162,6 +175,9 @@ Containers). In a remote window, Docker must run on the remote machine.
 | AI Tools: Open coding sessions      | Lists and resumes sessions of all agents       |
 | AI Tools: Update coding environment | Updates the installed agents                   |
 | AI Tools: Show AI progress          | Shows the tasks of all agents                  |
+| AI Tools: Create board              | Creates a new Kanban board                     |
+| AI Tools: Open board                | Opens a board of a coding environment          |
+| AI Tools: Open board as JSON        | Shows a board as text                          |
 | AI Tools: Open prompt form          | Fills the placeholders of an `.ai-prompt` file |
 | AI Tools: Create app                | Creates an AI app from a working example       |
 | AI Tools: Run app                   | Runs an AI app in a VS Code panel              |
@@ -179,6 +195,7 @@ See the [wiki](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki) for deta
 [Open Coding Environment](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Open-Coding-Environment),
 [VS Code Bridge](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/VS-Code-Bridge),
 [AI Progress](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/AI-Progress),
+[Boards](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Boards),
 [Design Mockups](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Design-Mockups),
 [Prompt Templates](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Prompt-Templates),
 [Send Text](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Send-Text),
@@ -197,3 +214,6 @@ The archive editor uses [7-Zip](https://www.7-zip.org/) (as WebAssembly):
 in the file `dist/sevenzip/LICENSE` of the installed extension, and on
 [7-zip.org](https://www.7-zip.org/license.txt). The files in `dist/sevenzip/` are not bundled, so you
 can replace them.
+
+The license texts of all other packages in the extension are in the file
+`dist/THIRD-PARTY-NOTICES.txt` of the installed extension.

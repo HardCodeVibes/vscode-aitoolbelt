@@ -5,6 +5,7 @@
 import type { AppRuntimeString } from '../apps/protocol';
 import type { ReviewString } from '../apps/reviewProtocol';
 import type { ArchiveString } from '../archives/protocol';
+import type { BoardString } from '../boards/protocol';
 import type { ChangelogString } from '../changelog/protocol';
 import type { HandoverString } from '../handovers/protocol';
 import type { MockupString } from '../mockups/protocol';
@@ -42,7 +43,8 @@ export function t(
     | ArchiveString
     | TableString
     | ProgressString
-    | HandoverString,
+    | HandoverString
+    | BoardString,
   ...args: (string | number)[]
 ): string {
   const value = load()[text] ?? text;

@@ -10,6 +10,12 @@
 import * as path from 'node:path';
 
 import {
+  GET_BOARD_CARDS_TOOL,
+  GET_BOARD_TOOL,
+  LIST_BOARDS_TOOL,
+  UPDATE_BOARD_TOOL,
+} from '../boards/tools';
+import {
   DEFAULT_ORIENTATION,
   DEVICE_SIZES,
   type MockupDevice,
@@ -284,6 +290,10 @@ export const BRIDGE_TOOLS: readonly BridgeToolDefinition[] = [
   UPDATE_PROGRESS_TOOL,
   CLOSE_PROGRESS_TOOL,
   GET_PROGRESS_TOOL,
+  LIST_BOARDS_TOOL,
+  GET_BOARD_TOOL,
+  GET_BOARD_CARDS_TOOL,
+  UPDATE_BOARD_TOOL,
 ];
 
 /** A short, stable hash of the tool list (FNV-1a, hex). Changes when any tool changes. */

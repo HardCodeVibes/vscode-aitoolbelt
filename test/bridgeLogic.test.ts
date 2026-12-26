@@ -163,6 +163,10 @@ describe('app tools', () => {
       'vscode_update_progress',
       'vscode_close_progress',
       'vscode_get_progress',
+      'vscode_list_boards',
+      'vscode_get_board',
+      'vscode_get_board_cards',
+      'vscode_update_board',
     ]);
     for (const tool of [GET_APP_DOCUMENTATION_TOOL, SUBMIT_APP_TOOL, GET_APP_REVIEW_TOOL]) {
       expect(tool.name).toMatch(/^vscode_[a-z0-9_]+$/);

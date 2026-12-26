@@ -293,7 +293,11 @@ describe('commands', () => {
       selector: [{ filenamePattern: '*.ai-handover' }],
       priority: 'default',
     });
-    expect(contributes.languages).toContainEqual({ id: 'json', extensions: ['.ai-handover'] });
+    // Boards are JSON too, so the list can hold more endings.
+    expect(contributes.languages).toContainEqual({
+      id: 'json',
+      extensions: expect.arrayContaining(['.ai-handover']) as string[],
+    });
     for (const [id, icon, when] of [
       [
         'aitoolbelt.openHandover',

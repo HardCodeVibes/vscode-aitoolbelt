@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import * as http from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -11,7 +11,33 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ToolListChangedNotificationSchema } from '@modelcontextprotocol/sdk/types.js';
 import { buildSync } from 'esbuild';
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type * as vscode from 'vscode';
+
+vi.mock('vscode', async () => {
+  const fake = (
+    await vi.importActual<typeof import('./helpers/boardVscode')>('./helpers/boardVscode')
+  ).fakeVscode() as { window: object; workspace: object };
+  const disposable = { dispose: (): void => undefined };
+  // What the BridgeManager needs. The bridge is off, so it starts no server and no Docker.
+  Object.assign(fake.window, {
+    state: { focused: false },
+    onDidChangeWindowState: () => disposable,
+  });
+  Object.defineProperties(fake.workspace, {
+    onDidChangeConfiguration: { value: () => disposable },
+    getConfiguration: { value: () => ({ get: () => false }) },
+  });
+  return fake;
+});
+
+// It imports a Markdown file, which only the build of esbuild can read.
+vi.mock('../src/apps/agentTools', () => ({}));
+
+import { BoardService } from '../src/boards/boardService';
+import { MAX_UPDATES_PER_HOUR } from '../src/boards/callLimits';
+import { LIMIT_TEXT } from '../src/boards/toolTexts';
+import { BridgeManager } from '../src/bridge/bridgeManager';
 
 import { createBridgeHandler, listen, type BridgeApi } from '../src/bridge/httpApi';
 import {
@@ -21,6 +47,8 @@ import {
   type Registration,
 } from '../src/bridge/protocol';
 import { BRIDGE_TOOLS, toolsHash } from '../src/bridge/tools';
+import type { ProgressStore } from '../src/progress/store';
+import { host, resetHost, uriOf } from './helpers/boardVscode';
 
 let dir: string;
 let script: string;
@@ -59,7 +87,10 @@ afterEach(async () => {
 
 afterAll(() => undefined);
 
-async function startWindow(tools: readonly BridgeToolDefinition[] = BRIDGE_TOOLS) {
+async function startWindow(
+  tools: readonly BridgeToolDefinition[] = BRIDGE_TOOLS,
+  override: Partial<BridgeApi> = {},
+) {
   const api: BridgeApi = {
     resolveToken: (token) => (token === 'secret' ? 'env-1' : undefined),
     tools,
@@ -71,6 +102,7 @@ async function startWindow(tools: readonly BridgeToolDefinition[] = BRIDGE_TOOLS
         text: `Opened ${String(args['path'])} in VS Code.`,
       });
     },
+    ...override,
   };
   server = await listen(createBridgeHandler(api), ['127.0.0.1']);
   return server.port;
@@ -184,6 +216,142 @@ describe('bridge script with a window', () => {
     register(port, { toolsHash: 'new-tools' });
     await changed;
   }, 20_000);
+});
+
+describe('board tools behind the bridge', () => {
+  const board = '/workspace/.aitools/boards/shop.ai-board';
+  let manager: BridgeManager;
+  let boards: BoardService;
+  let folder: string;
+
+  beforeEach(() => {
+    resetHost();
+    folder = join(dir, 'env');
+    mkdirSync(join(folder, 'workspace', '.aitools'), { recursive: true });
+    writeFileSync(join(folder, 'docker-compose.yaml'), '');
+    host.progress.folders = [{ uri: uriOf(folder), name: 'env' }];
+    boards = new BoardService();
+    manager = new BridgeManager(
+      {} as vscode.ExtensionContext,
+      undefined as unknown as ProgressStore,
+      boards,
+    );
+    manager.update([uriOf(folder) as unknown as vscode.Uri]);
+  });
+
+  afterEach(() => {
+    manager.dispose();
+    boards.dispose();
+  });
+
+  async function agent(): Promise<(name: string, args: object) => Promise<string>> {
+    const environment = uriOf(folder).toString();
+    register(
+      await startWindow(BRIDGE_TOOLS, {
+        // callTool is private: the window server is the only other caller.
+        callTool: (_environment, name, args, client) =>
+          manager['callTool'](environment, name, args, client),
+      }),
+    );
+    const mcp = await connect();
+    return async (name: string, args: object) => {
+      const result = await mcp.callTool({ name, arguments: args as Record<string, unknown> });
+      return (result.content as { text: string }[])[0]?.text ?? '';
+    };
+  }
+
+  it('keeps the counts of an environment that goes away and comes back', async () => {
+    const uri = uriOf(folder) as unknown as vscode.Uri;
+    const update = async (): Promise<string> =>
+      (await manager['callTool'](uri.toString(), 'vscode_update_board', {}, undefined)).text;
+    for (let call = 0; call < MAX_UPDATES_PER_HOUR; call++) {
+      expect(await update()).not.toBe(LIMIT_TEXT);
+    }
+    expect(await update()).toBe(LIMIT_TEXT);
+    // The container can rename "workspace/.aitools" and back.
+    manager.update([]);
+    manager.update([uri]);
+    expect(await update()).toBe(LIMIT_TEXT);
+  });
+
+  it('creates, lists and reads a board', async () => {
+    const tool = await agent();
+    const created = await tool('vscode_update_board', {
+      path: board,
+      create: true,
+      operations: [
+        { op: 'board', title: 'Shop' },
+        { op: 'add', type: 'task', title: 'Write tests' },
+      ],
+    });
+    expect(created).toContain('Saved. Added: #1');
+    expect(existsSync(join(folder, 'workspace', '.aitools', 'boards', 'shop.ai-board'))).toBe(true);
+    expect(await tool('vscode_list_boards', {})).toContain(`${board} "Shop" 1 card`);
+    expect(await tool('vscode_get_board', { path: board })).toContain('"Write tests"');
+    expect(await tool('vscode_get_board_cards', { path: board, ids: [1] })).toContain(
+      'by Agent (agent)',
+    );
+  }, 20_000);
+
+  it('says to send fewer operations when a call is too large', async () => {
+    const tool = await agent();
+    const description = 'x'.repeat(2000);
+    const operations = Array.from({ length: 50 }, () => ({
+      op: 'add',
+      type: 'task',
+      title: 'Long',
+      description,
+    }));
+    const answer = await tool('vscode_update_board', { path: board, operations });
+    expect(answer).toBe(
+      'The request is too large: a call has at most 64 KB. Send fewer operations in one call.',
+    );
+  }, 20_000);
+
+  it('says that an update without an answer may be saved', async () => {
+    register(
+      await startWindow(BRIDGE_TOOLS, {
+        // The connection breaks after the call arrived, like after the timeout.
+        callTool: () => {
+          void server?.close();
+          server = undefined;
+          return new Promise<CallResponse>(() => undefined);
+        },
+      }),
+    );
+    const mcp = await connect();
+    const result = await mcp.callTool({ name: 'vscode_update_board', arguments: {} });
+    const text = JSON.stringify(result.content);
+    expect(result.isError).toBe(true);
+    expect(text).toContain('The change may be saved.');
+    expect(text).toContain('Read the board');
+  }, 20_000);
+
+  it('writes one period before the note about the change', async () => {
+    register(
+      await startWindow(BRIDGE_TOOLS, {
+        // An answer that the server cannot send: it answers with HTTP 500.
+        callTool: () => Promise.resolve({ isError: false, text: 1n as unknown as string }),
+      }),
+    );
+    const mcp = await connect();
+    const result = await mcp.callTool({ name: 'vscode_update_board', arguments: {} });
+    expect(JSON.stringify(result.content)).toContain('HTTP 500. The change may be saved.');
+  }, 20_000);
+
+  it('keeps the counts of equal answers, also when the environment goes away', async () => {
+    const environment = uriOf(folder).toString();
+    const list = () => manager['callTool'](environment, 'vscode_list_boards', {}, undefined);
+    await list();
+    await list();
+    await list();
+    expect((await list()).text).toContain('Do not call this tool again');
+    manager.update([uriOf(folder) as unknown as vscode.Uri]);
+    expect((await list()).text).toContain('Do not call this tool again');
+    manager.update([]);
+    manager.update([uriOf(folder) as unknown as vscode.Uri]);
+    expect((await list()).text).toContain('Do not call this tool again');
+  });
 });
 
 describe('bridge script with a closed window', () => {

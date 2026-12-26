@@ -19,6 +19,6 @@
     "noEmit": true,
     "allowImportingTsExtensions": true
   },
-  "include": ["src/**/*.ts", "test/**/*.ts", "*.config.mts"],
+  "include": ["src/**/*.ts", "test/**/*.ts", "scripts/build/**/*.ts", "*.config.mts"],
   "exclude": ["src/webview/**", "test/webview/**"]
 }

@@ -9,6 +9,15 @@ import * as os from 'node:os';
 import * as vscode from 'vscode';
 
 import { getAppDocumentationTool, getAppReviewTool, submitAppTool } from '../apps/agentTools';
+import type { BoardService } from '../boards/boardService';
+import { boardTool } from '../boards/boardTools';
+import { BoardCallLimits } from '../boards/callLimits';
+import {
+  GET_BOARD_CARDS_TOOL,
+  GET_BOARD_TOOL,
+  LIST_BOARDS_TOOL,
+  UPDATE_BOARD_TOOL,
+} from '../boards/tools';
 import { ensureHandoversFolder } from '../handovers/handoverFiles';
 import { ensureMockupsFolder, showMockupsTool } from '../mockups/showMockups';
 import { progressTool } from '../progress/progressTools';
@@ -76,11 +85,16 @@ export class BridgeManager implements vscode.Disposable {
   private queue: Promise<void> = Promise.resolve();
   private disposed = false;
   private noteShown = false;
+  /**
+   * Keeps the counts of an environment that goes away: a container can rename ".aitools" and back.
+   */
+  private readonly boardLimits = new BoardCallLimits();
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly progress: ProgressStore,
+    private readonly boards: BoardService,
   ) {
     this.disposables.push(
       vscode.window.onDidChangeWindowState((state) => {
@@ -301,6 +315,14 @@ export class BridgeManager implements vscode.Disposable {
         return progressTool(this.progress, folder, 'close', args, client);
       case GET_PROGRESS_TOOL.name:
         return progressTool(this.progress, folder, 'get', args, client);
+      case LIST_BOARDS_TOOL.name:
+        return boardTool(this.boards, this.boardLimits, folder, 'list', args, client);
+      case GET_BOARD_TOOL.name:
+        return boardTool(this.boards, this.boardLimits, folder, 'get', args, client);
+      case GET_BOARD_CARDS_TOOL.name:
+        return boardTool(this.boards, this.boardLimits, folder, 'cards', args, client);
+      case UPDATE_BOARD_TOOL.name:
+        return boardTool(this.boards, this.boardLimits, folder, 'update', args, client);
     }
     return { isError: true, text: `Unknown tool "${name}".` };
   }

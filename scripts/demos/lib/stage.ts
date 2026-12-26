@@ -127,6 +127,10 @@ export class Stage {
     await this.page.evaluate(({ x, y }) => {
       const pointer = document.getElementById('demo-pointer');
       if (pointer) {
+        // A finished move still holds its last place.
+        pointer.getAnimations().forEach((animation) => {
+          animation.cancel();
+        });
         pointer.style.transform = `translate(${x}px, ${y}px)`;
       }
     }, this.position);
@@ -181,6 +185,31 @@ export class Stage {
       button: options.button ?? 'left',
       clickCount: options.count ?? 1,
     });
+    await wait(250);
+  }
+
+  /** Drags with the pointer: the mouse moves in small steps, so the page sees the drag. */
+  async drag(source: Locator, target: Locator): Promise<void> {
+    const [from, to] = await Promise.all([source.boundingBox(), target.boundingBox()]);
+    if (!from || !to) {
+      throw new Error('The source or the target of the drag is not visible.');
+    }
+    const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+    const end = { x: to.x + to.width / 2, y: to.y + to.height / 2 };
+    await this.moveTo(start.x, start.y);
+    await wait(200);
+    await this.page.mouse.down();
+    const steps = 18;
+    for (let step = 1; step <= steps; step++) {
+      const x = start.x + ((end.x - start.x) * step) / steps;
+      const y = start.y + ((end.y - start.y) * step) / steps;
+      this.position = { x, y };
+      await this.page.mouse.move(x, y, { steps: 2 });
+      await this.showPointer();
+      await wait(40);
+    }
+    await wait(350);
+    await this.page.mouse.up();
     await wait(250);
   }
 

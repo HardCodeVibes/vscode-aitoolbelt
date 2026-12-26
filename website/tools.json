@@ -25,6 +25,15 @@
       "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M10 10h44v44H10z\"/><path fill=\"none\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"m17 23 4 4 7-8M34 23h13M17 41l4 4 7-8M34 41h13\"/>"
     },
     {
+      "id": "boards",
+      "name": "Kanban boards",
+      "section": "agents",
+      "text": "Plan work on a board that you and your agents share. They add cards, move them and comment on them.",
+      "color": "#ffb224",
+      "crop": [68, 196, 438],
+      "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M10 10h12v44H10zM26 10h12v30H26zM42 10h12v20H42z\"/>"
+    },
+    {
       "id": "design-mockups",
       "name": "Design mockups",
       "section": "agents",

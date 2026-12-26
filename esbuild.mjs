@@ -13,10 +13,13 @@
 // - tableWorker.js   the Worker that reads table files (Node.js)
 // - webview/*        the React WebViews (browser)
 // - codicons/*       the codicon font for the WebViews
-import { cpSync, mkdirSync } from 'node:fs';
+// - THIRD-PARTY-NOTICES.txt  the licenses of all npm packages in these files (not with --watch)
+import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
 
 import * as esbuild from 'esbuild';
+
+import { bundledPackages, thirdPartyNotices } from './scripts/build/notices.ts';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
@@ -116,6 +119,8 @@ const builds = [
       'progress-style': 'src/webview/progress/progress.css',
       handover: 'src/webview/handover/main.tsx',
       'handover-style': 'src/webview/handover/handover.css',
+      board: 'src/webview/board/main.tsx',
+      'board-style': 'src/webview/board/board.css',
     },
     format: 'iife',
     platform: 'browser',
@@ -155,11 +160,36 @@ for (const file of ['codicon.css', 'codicon.ttf']) {
   cpSync(`node_modules/@vscode/codicons/dist/${file}`, `dist/codicons/${file}`);
 }
 
+// License texts that the npm packages do not have in their folders.
+const extraTexts = {
+  missing: {
+    'isarray@1.0.0': 'licenses/isarray-1.0.0.txt',
+    'saxes@5.0.1': 'licenses/saxes-5.0.1.txt',
+  },
+  additional: {
+    // Apache-2.0 asks for a copy of the whole license. These packages have only a short notice.
+    '@atlaskit/pragmatic-drag-and-drop': 'licenses/Apache-2.0.txt',
+    '@atlaskit/pragmatic-drag-and-drop-hitbox': 'licenses/Apache-2.0.txt',
+    '@atlaskit/pragmatic-drag-and-drop-live-region': 'licenses/Apache-2.0.txt',
+    // esbuild.wasm contains the Go runtime and golang.org/x/sys.
+    'esbuild-wasm': 'licenses/Go.txt',
+  },
+};
+// These files are copied, so esbuild does not know them. 7-Zip has its own license file.
+const copiedPackages = ['node_modules/esbuild-wasm', 'node_modules/@vscode/codicons'];
+
 if (watch) {
   for (const options of builds) {
     const context = await esbuild.context(options);
     await context.watch();
   }
 } else {
-  await Promise.all(builds.map((options) => esbuild.build(options)));
+  const results = await Promise.all(
+    builds.map((options) => esbuild.build({ ...options, metafile: true })),
+  );
+  const packages = bundledPackages(results.map((result) => result.metafile));
+  writeFileSync(
+    'dist/THIRD-PARTY-NOTICES.txt',
+    thirdPartyNotices('.', [...new Set([...packages, ...copiedPackages])], extraTexts),
+  );
 }

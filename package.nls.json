@@ -1,7 +1,7 @@
 {
   "command.category": "AI Tools",
   "command.createCodingEnvironment.title": "Create coding environment",
-  "capabilities.untrustedWorkspaces.description": "Building and starting a coding environment, and changing archives, need a trusted folder.",
+  "capabilities.untrustedWorkspaces.description": "Building and starting a coding environment, and changing archives and boards, need a trusted folder.",
   "taskDefinition.runId.description": "Internal ID of an AI ToolBelt task run.",
   "command.openCodingEnvironment.title": "Open coding environment",
   "command.openCodingSessions.title": "Open coding sessions",
@@ -34,5 +34,9 @@
   "command.collapseProgress.title": "Collapse All",
   "customEditor.handover.displayName": "Handover",
   "command.openHandover.title": "Open handover",
-  "command.openHandoverAsJson.title": "Open handover as JSON"
+  "command.openHandoverAsJson.title": "Open handover as JSON",
+  "customEditor.board.displayName": "Board",
+  "command.createBoard.title": "Create board",
+  "command.openBoard.title": "Open board",
+  "command.openBoardAsJson.title": "Open board as JSON"
 }

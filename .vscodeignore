@@ -9,6 +9,7 @@
 !dist/tableWorker.js
 !dist/webview/*.js
 !dist/webview/*.css
+!dist/THIRD-PARTY-NOTICES.txt
 !dist/codicons/**
 !package.json
 !package.nls.json

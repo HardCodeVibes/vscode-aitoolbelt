@@ -31,6 +31,7 @@ Claude Code (`claude`), opencode (`opencode`) and pi (`pi`).
 
 It also has an archive editor: a custom editor for archives. It has no command.
 It also has a table editor: custom editors for table files. Only CSV and TSV have commands.
+It also has Kanban boards: a custom editor for `.ai-board` files, three commands and four MCP tools.
 
 ### Features
 
@@ -56,6 +57,9 @@ It also has a table editor: custom editors for table files. Only CSV and TSV hav
 | AI Tools: Show AI progress          | `aitoolbelt.showProgress`            |
 | AI Tools: Open handover             | `aitoolbelt.openHandover`            |
 | AI Tools: Open handover as JSON     | `aitoolbelt.openHandoverAsJson`      |
+| AI Tools: Create board              | `aitoolbelt.createBoard`             |
+| AI Tools: Open board                | `aitoolbelt.openBoard`               |
+| AI Tools: Open board as JSON        | `aitoolbelt.openBoardAsJson`         |
 
 Update this table, `README.md`, `CHANGELOG.md` and the wiki when you add or change a feature. Check the
 website too (section 8, "The website").
@@ -281,6 +285,24 @@ src/
     progressTools.ts           the tools: trust, order of the calls, limits, handover
     windowFocus.ts             brings the window or the terminal of an agent to the front
     progressView.ts            WebView view, number on the icon, status bar item
+  boards/                      Kanban boards (.ai-board, tools vscode_*_board*)
+    types.ts                   pure: types, limits and labels (imports nothing)
+    format.ts, jsonLoss.ts     pure: read, check and write the JSON, smallest text change
+    tree.ts, revision.ts       pure: parents, rows, moves; short hashes of cards and board
+    operations.ts, operationArgs.ts
+                               pure: all changes and their rules, checks of one operation
+    links.ts, linkKind.ts      pure: links in Markdown, names of copied files
+    tools.ts, toolArgs.ts, toolTexts.ts, callLimits.ts
+                               the four tools: definitions, arguments, answers, loop limits
+    protocol.ts, cardDraft.ts  pure: messages and texts of the view, unsaved text of the dialog
+    problemTexts.ts, userText.ts, saveOutcome.ts
+                               texts for the user, result of a save
+    boardFiles.ts              finds boards, real path checks, copies files
+    boardImages.ts             reads the images of a tab: one after the other, with limits
+    boardService.ts            the only code that writes a board
+    boardTools.ts              runs the tools for the bridge
+    boardEditor.ts             custom editor
+    author.ts                  name of the user for cards (Git, else login)
   handovers/                   handover files (.ai-handover)
     types.ts, format.ts        pure: file format, checks, file names
     protocol.ts                pure: messages and texts of the view, text for the agent
@@ -348,13 +370,16 @@ src/
     table/                     "Table Editor" UI (grid, toolbar, sheets, cell editor)
     progress/                  "AI Progress" UI (cards)
     handover/                  "Handover" UI
+    board/                     "Board" UI (rows, cards, dialog, drag and drop)
     StatusIcon.tsx             status icon, used by both
   utils/                       small helpers (docker, exec, tasks, folders, WebView HTML)
 syntaxes/                      TextMate grammars of .ai-prompt files
 language-configuration.json    brackets and auto-closing of .ai-prompt files
+licenses/                      license texts that npm packages do not have in their folders
 test/                          Vitest unit tests (*.test.ts) for pure modules
   webview/                     React tests (*.test.tsx, happy-dom)
 scripts/                       build helper scripts
+  build/notices.ts             makes the text of dist/THIRD-PARTY-NOTICES.txt
   demos/                       records the demo GIFs (see section 8, "Demo GIFs")
     demos.json                 list of the demos and what they cover, exceptions, pending recordings
     scenes/                    one file per demo: what happens in the GIF
@@ -384,7 +409,8 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   `dist/appBundler.js` (Worker of the app bundler, esbuild-wasm inside), `dist/archiveWorker.js`
   (Worker of 7-Zip), `dist/tableWorker.js` (Worker of the table readers), `dist/webview/*` (browser)
   and copies the codicon font to `dist/codicons/`,
-  `esbuild.wasm` to `dist/` and `sevenzip-wasm` (JS, WASM, license) to `dist/sevenzip/`. Runtime npm
+  `esbuild.wasm` to `dist/` and `sevenzip-wasm` (JS, WASM, license) to `dist/sevenzip/`. It writes the
+  licenses of all bundled npm packages to `dist/THIRD-PARTY-NOTICES.txt`. Runtime npm
   dependencies are bundled; keep them few. Exception: `sevenzip-wasm` is not bundled, so users can
   replace it (LGPL).
 - **WebViews:** React + `@vscode-elements/react-elements` + codicons. Strict CSP with a nonce,
@@ -404,8 +430,8 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   code that touches user folders. This makes remote windows work. Exception: the code of AI apps
   (bundler Worker, package install, app files, snapshot, cache and save code) may use `node:fs`,
   because the extension runs where the files are (see section 9). The same is true for the archive code in
-  `src/archives/`, but not for its pure modules: 7-Zip needs real paths. Path checks of the bridge and the
-  mockups may use `realpath` and `stat` of `node:fs`, because `vscode.workspace.fs` cannot resolve links.
+  `src/archives/`, but not for its pure modules: 7-Zip needs real paths. Path checks of the bridge, the
+  mockups and the boards may use `realpath` and `stat` of `node:fs`, because `vscode.workspace.fs` cannot resolve links.
 - **Never use `unzipper` or the `stream` API of ExcelJS.** ExcelJS 4.4.0 brings an `unzipper` with a
   security hole (GHSA-2756-j7rr-9464: a prepared ZIP file can write outside of the target folder).
   Read Excel files with `workbook.xlsx.load` and ZIP files with `fflate`. ESLint checks the imports.
@@ -564,7 +590,8 @@ update README, CHANGELOG and wiki.
 - `test/changelog.test.ts` checks `CHANGELOG.md`: versions newest first, no "### " heading twice in one version.
 - `.vscodeignore` is an allowlist: only `dist/extension.js`, `dist/collector.js`,
   `dist/bridge.js`, `dist/appBundler.js`, `dist/esbuild.wasm`, `dist/archiveWorker.js`,
-  `dist/sevenzip/`, `dist/tableWorker.js`, `dist/webview/`, `dist/codicons/`, `package.json`,
+  `dist/sevenzip/`, `dist/tableWorker.js`, `dist/webview/*.js`, `dist/webview/*.css`,
+  `dist/THIRD-PARTY-NOTICES.txt`, `dist/codicons/`, `package.json`,
   `package.nls.json`,
   `README.md`, `CHANGELOG.md`, `LICENSE` and the needed icons go into the `.vsix` file.
 - Images in `README.md` MUST be PNG (no SVG). Exception: the demo GIFs in `media/demos/`. Icons in `images/` are generated from
@@ -644,6 +671,12 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-26 | Licenses: the build writes the license texts of all bundled npm packages to `dist/THIRD-PARTY-NOTICES.txt`. It stops when a text is missing.                                                                                            |
+| 2026-12-26 | Boards: only boards below `workspace/.aitools` are there for agents. No boards in the home folder.                                                                                                                                      |
+| 2026-12-26 | Boards: one row per epic, card details in a dialog. Every change is saved at once, with undo.                                                                                                                                           |
+| 2026-12-26 | Boards: agents delete only cards that an agent made and that have no comment of the user.                                                                                                                                               |
+| 2026-12-26 | Boards: the technical detail line of a broken file stays English (exception from the l10n rule). It names what to repair.                                                                                                               |
+| 2026-12-26 | Boards: `node:fs` is allowed in `src/boards/` only in path checks (`realpath`, `stat`). Reading and writing files uses `vscode.workspace.fs`.                                                                                           |
 | 2026-12-26 | Release: the tag sets the version of the extension, for the GitHub release and the Marketplace. `package.json` does not have to match.                                                                                                  |
 | 2026-12-26 | Website: all findings of the design critique are fixed. "More tools" and phones show still pictures that link to the GIFs. The header has "Install" as its button.                                                                      |
 | 2026-12-26 | Demo GIFs: each GIF starts with its best picture for 1.5 seconds (`poster` in `demos.json`).                                                                                                                                            |

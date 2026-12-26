@@ -16,7 +16,8 @@ function escapeHtml(text: string): string {
 
 /**
  * HTML of a WebView that loads `dist/webview/<name>.js` and `<name>-style.css`, with a strict CSP.
- * `texts` are the English texts of the view; the page gets them translated.
+ * `texts` are the English texts of the view; the page gets them translated. With "dataImages" the
+ * page can show images of "data:" addresses.
  */
 export function webviewHtml(
   extensionUri: vscode.Uri,
@@ -24,6 +25,7 @@ export function webviewHtml(
   name: string,
   title: string,
   texts: readonly string[],
+  options?: { dataImages?: boolean },
 ): string {
   const asset = (...parts: string[]): string =>
     escapeHtml(
@@ -36,6 +38,7 @@ export function webviewHtml(
     `font-src ${webview.cspSource}`,
     `style-src ${webview.cspSource} 'nonce-${nonce}'`,
     `script-src 'nonce-${nonce}'`,
+    ...(options?.dataImages === true ? ['img-src data:'] : []),
   ].join('; ');
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(vscode.env.language)}">

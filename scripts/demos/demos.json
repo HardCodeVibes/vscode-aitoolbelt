@@ -121,6 +121,24 @@
         "editor:aitoolbelt.table",
         "editor:aitoolbelt.tableText"
       ]
+    },
+    {
+      "id": "boards",
+      "title": "Boards",
+      "alt": "Drag a card on a Kanban board, let the agent add two cards and open one of them",
+      "wikiPage": "Boards",
+      "agent": true,
+      "poster": 17.5,
+      "covers": [
+        "command:aitoolbelt.createBoard",
+        "command:aitoolbelt.openBoard",
+        "command:aitoolbelt.openBoardAsJson",
+        "editor:aitoolbelt.board",
+        "tool:vscode_list_boards",
+        "tool:vscode_get_board",
+        "tool:vscode_get_board_cards",
+        "tool:vscode_update_board"
+      ]
     }
   ],
   "exceptions": [
