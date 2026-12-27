@@ -10,9 +10,9 @@
       "id": "vscode-bridge",
       "name": "VS Code bridge",
       "section": "agents",
-      "text": "Agents in the container open files in your VS Code window, also as a Markdown preview.",
+      "text": "Agents in the container open files and new texts in your VS Code window. They offer text for your clipboard, and you copy it with one click.",
       "color": "#1fb0cc",
-      "crop": [306, 74, 540],
+      "crop": [240, 60, 720],
       "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M8 12h22v40H8zM38 22h18v30H38z\"/><path fill=\"none\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M18 32h28M39 25l7 7-7 7\"/>"
     },
     {

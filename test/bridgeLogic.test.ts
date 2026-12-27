@@ -155,6 +155,9 @@ describe('app tools', () => {
   it('tool definitions have vscode_ names, examples and full parameter texts', () => {
     expect(BRIDGE_TOOLS.map((t) => t.name)).toEqual([
       'vscode_open_file',
+      'vscode_submit_to_clipboard',
+      'vscode_get_supported_languages',
+      'vscode_open_editor',
       'vscode_get_app_documentation',
       'vscode_submit_app',
       'vscode_get_app_review',

@@ -27,10 +27,13 @@ one command, and update all agents with one more.
 
 ### VS Code bridge
 
-![Ask the agent to open a file, and the preview opens in VS Code](media/demos/vscode-bridge.gif)
+![Ask the agent to open a file and to write SQL, then copy the SQL with one click](media/demos/vscode-bridge.gif)
 
 Agents in the container can open files in your VS Code window. Say _"Open README.md in VS Code"_,
 and it opens, also as a rendered Markdown preview. It works with several windows at once.
+
+Agents can also open a text in a new editor without a file, with the colors of its language. And they can
+offer a text for your clipboard: a small popup asks you, and only your click on **Copy** copies it.
 
 ### AI progress
 

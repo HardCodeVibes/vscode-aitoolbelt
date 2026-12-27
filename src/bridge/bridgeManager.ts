@@ -41,6 +41,8 @@ import {
   type CallResponse,
   type Registration,
 } from './protocol';
+import { getLanguagesTool, openEditorTool, submitToClipboardTool } from './textToolCalls';
+import { GET_LANGUAGES_TOOL, OPEN_EDITOR_TOOL, SUBMIT_TO_CLIPBOARD_TOOL } from './textTools';
 import {
   BRIDGE_TOOLS,
   GET_APP_DOCUMENTATION_TOOL,
@@ -299,6 +301,12 @@ export class BridgeManager implements vscode.Disposable {
     switch (name) {
       case OPEN_FILE_TOOL.name:
         return openFileTool(folder, args);
+      case SUBMIT_TO_CLIPBOARD_TOOL.name:
+        return submitToClipboardTool(folder, args, client);
+      case GET_LANGUAGES_TOOL.name:
+        return getLanguagesTool(folder, args);
+      case OPEN_EDITOR_TOOL.name:
+        return openEditorTool(folder, args);
       case GET_APP_DOCUMENTATION_TOOL.name:
         return getAppDocumentationTool();
       case SUBMIT_APP_TOOL.name:

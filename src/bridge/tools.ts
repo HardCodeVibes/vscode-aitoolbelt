@@ -30,6 +30,7 @@ import {
 } from '../progress/tools';
 import { type Parsed, hasHiddenCharacters, unknownKeys } from './checks';
 import type { BridgeToolDefinition } from './protocol';
+import { GET_LANGUAGES_TOOL, OPEN_EDITOR_TOOL, SUBMIT_TO_CLIPBOARD_TOOL } from './textTools';
 
 export const OPEN_FILE_TOOL: BridgeToolDefinition = {
   name: 'vscode_open_file',
@@ -282,6 +283,9 @@ export const SHOW_DESIGN_MOCKUPS_TOOL: BridgeToolDefinition = {
 /** All tools of this version. The window sends this list; `mcp.js` uses it as a fallback. */
 export const BRIDGE_TOOLS: readonly BridgeToolDefinition[] = [
   OPEN_FILE_TOOL,
+  SUBMIT_TO_CLIPBOARD_TOOL,
+  GET_LANGUAGES_TOOL,
+  OPEN_EDITOR_TOOL,
   GET_APP_DOCUMENTATION_TOOL,
   SUBMIT_APP_TOOL,
   GET_APP_REVIEW_TOOL,

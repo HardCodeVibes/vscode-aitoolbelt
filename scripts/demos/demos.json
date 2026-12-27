@@ -15,11 +15,17 @@
     {
       "id": "vscode-bridge",
       "title": "VS Code bridge",
-      "alt": "Ask the agent to open a file, and the preview opens in VS Code",
+      "alt": "Ask the agent to open a file and to write SQL, then copy the SQL with one click",
       "wikiPage": "VS-Code-Bridge",
       "agent": true,
-      "poster": 6.64,
-      "covers": ["command:aitoolbelt.setUpBridge", "tool:vscode_open_file"]
+      "poster": 15,
+      "covers": [
+        "command:aitoolbelt.setUpBridge",
+        "tool:vscode_open_file",
+        "tool:vscode_submit_to_clipboard",
+        "tool:vscode_get_supported_languages",
+        "tool:vscode_open_editor"
+      ]
     },
     {
       "id": "ai-progress",

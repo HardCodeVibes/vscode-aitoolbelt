@@ -215,6 +215,9 @@ src/
     bridgeManager.ts           server per window, registrations, heartbeat
     checks.ts                  pure: checks for the arguments of tools (texts, addresses)
     openFile.ts                tool vscode_open_file (VS Code API)
+    textTools.ts               pure: tools for text without a file: definitions, checks, texts
+    textToolCalls.ts           clipboard popup, languages, editor without a file (VS Code API)
+    callWindow.ts              pure: limit of calls in a time
     agentSetup.ts              ask once, set up and remove the agent entries
   prompts/                     prompt templates (.ai-prompt) feature
     template.ts                pure: parse, validate and render placeholders
@@ -701,6 +704,8 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-27 | Bridge, clipboard: the tool answers at once. The agent does not learn if the user copied the text.                                                                                                                                      |
+| 2026-12-27 | Bridge, clipboard: one popup per text (**Copy**, **Show Text**), at most 3 at once. No list of waiting texts.                                                                                                                           |
 | 2026-12-26 | API client: layout B. The endpoints are in a search bar, the request is next to the response, the history is below.                                                                                                                     |
 | 2026-12-26 | API client: three releases. First the client (1.2.0), then workflows, then the tools for agents.                                                                                                                                        |
 | 2026-12-26 | Workflows: scripts of workflows run isolated, without access to files and programs. Scripts of placeholders in the client run like in prompt templates.                                                                                 |

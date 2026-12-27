@@ -274,6 +274,14 @@ describe('board tools behind the bridge', () => {
     expect(await update()).toBe(LIMIT_TEXT);
   });
 
+  it.each(['vscode_submit_to_clipboard', 'vscode_get_supported_languages', 'vscode_open_editor'])(
+    'knows the tool %s',
+    async (name) => {
+      const answer = await manager['callTool'](uriOf(folder).toString(), name, { x: 1 }, undefined);
+      expect(answer).toEqual({ isError: true, text: 'Unknown argument: x.' });
+    },
+  );
+
   it('creates, lists and reads a board', async () => {
     const tool = await agent();
     const created = await tool('vscode_update_board', {

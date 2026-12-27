@@ -218,9 +218,13 @@ function exchange(hop: Hop, { signal, idleMs, maxBytes }: Limits): Promise<Answe
       isDone = true;
       clearInterval(timer);
       signal.removeEventListener('abort', cancel);
-      request?.destroy();
-      // After a full answer, the request does not own its socket any more.
-      socket?.destroy();
+      // Without a socket yet, the "socket" event below ends the request. Newer versions of Node.js would
+      // else keep the new connection open for later requests.
+      if (socket) {
+        request?.destroy();
+        // After a full answer, the request does not own its socket any more.
+        socket.destroy();
+      }
       settle();
     };
     const fail = (id: SendErrorId, message: string, cause?: unknown) => {
@@ -304,13 +308,18 @@ function exchange(hop: Hop, { signal, idleMs, maxBytes }: Limits): Promise<Answe
       });
       request = sent;
       sent.on('socket', (value) => {
+        if (isDone) {
+          sent.destroy();
+          value.destroy();
+          return;
+        }
         socket = value;
         value.once('connect', touch);
         // Before the first byte. The proxy code of VS Code takes the host out of an own Host header, so the
         // request would go to a host that nobody agreed to. A proxy ignores such a header anyway.
         if (/^http:/i.test(sent.path) && hostOf(sent.path) !== url.origin) {
           fail('network', 'An own Host header cannot go through a proxy');
-        } else if (hop.body.length > 0 && !isDone) {
+        } else if (hop.body.length > 0) {
           sendBody(sent, hop.body, touch);
         }
       });

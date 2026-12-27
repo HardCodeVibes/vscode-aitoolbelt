@@ -4,6 +4,22 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-27
+
+### Added
+
+- **Text for your clipboard:** agents can offer you a finished text, for example a command or a commit
+  message. A small popup shows the start of the text. Click **Copy** to copy it, or **Show Text** to read all of
+  it first. Nothing is copied without your click.
+- **Editor without a file:** agents can open a text in a new editor, with the colors of its language. Nothing is
+  saved until you save it.
+- Both need the VS Code bridge. See
+  [VS Code Bridge](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/VS-Code-Bridge).
+
+### Fixed
+
+- API client: a request that you cancel at once leaves no open connection behind.
+
 ## [1.2.0] - 2026-12-27
 
 ### Added
