@@ -14,7 +14,7 @@ import {
   type Work,
 } from './findValue';
 import { isSecretText } from './hidden';
-import { charsetOf, codingsOf, kindOf, mediaType } from './responseView';
+import { charsetOf, codingsOf, decodeBytes, kindOf, mediaType } from './responseView';
 import type { ApiResponse, HiddenValue } from './types';
 
 /** A placeholder inside of a longer text. */
@@ -253,9 +253,7 @@ function tableOf(charset: string): Map<string, string> {
       codes.push(String.fromCharCode(first, second));
     }
   }
-  const chars = new TextDecoder(charset)
-    .decode(Buffer.from(codes.join('\n'), 'latin1'))
-    .split('\n');
+  const chars = decodeBytes(charset, Buffer.from(codes.join('\n'), 'latin1')).split('\n');
   const table = new Map<string, string>();
   codes.forEach((code, index) => {
     const char = chars[index] ?? '';

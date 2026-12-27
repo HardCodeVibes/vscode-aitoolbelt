@@ -37,6 +37,18 @@ describe('responseText', () => {
     }
   });
 
+  // Node.js 24 before 24.14 reads the bytes 0x80 to 0x9f of this charset as control characters.
+  it('reads the special characters of windows-1252, also under the name Latin-1', () => {
+    const body = Uint8Array.of(0xe4, 0x80, 0x93, 0x81);
+    for (const type of [
+      'text/plain; charset=windows-1252',
+      'text/plain; charset=iso-8859-1',
+      'text/plain',
+    ]) {
+      expect(responseText(typed(type), body).raw).toBe('ä€“\x81');
+    }
+  });
+
   it('reads UTF-8 without a charset, else Latin-1, and an unknown charset like none', () => {
     const latin = Uint8Array.from([0x4b, 0xe4, 0x73, 0x65]);
     expect(view('text/plain', 'Käse').raw).toBe('Käse');

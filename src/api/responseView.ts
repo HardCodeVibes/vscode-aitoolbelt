@@ -101,15 +101,37 @@ function decode(contentType: string, body: Uint8Array, isCut: boolean): string |
   // With "stream", the decoder leaves out a character that is not complete at the end.
   const options = { stream: isCut };
   if (charset !== undefined) {
-    return new TextDecoder(charset).decode(shown, options);
+    return decodeBytes(charset, shown, options);
   }
   try {
     return new TextDecoder('utf-8', { fatal: true }).decode(shown, options);
   } catch {
     // Only a type that says "text" is read as Latin-1. All others are data.
     const isText = /^text\/|[/+](?:json|xml)$/.test(mediaType(contentType));
-    return isText ? new TextDecoder('iso-8859-1').decode(shown, options) : undefined;
+    return isText ? decodeBytes('iso-8859-1', shown, options) : undefined;
   }
+}
+
+/** The characters of the bytes 0x80 to 0x9f in windows-1252. A space: the byte has no character. */
+const WINDOWS_1252 = '€ ‚ƒ„…†‡ˆ‰Š‹Œ Ž  ‘’“”•–—˜™š›œ žŸ';
+
+/**
+ * TextDecoder, but right for windows-1252 (also named Latin-1). Node.js 24 before 24.14 and other old
+ * versions read its special characters as control characters. Then a secret with "€" was not found.
+ */
+export function decodeBytes(
+  charset: string,
+  bytes: Uint8Array,
+  options?: { stream: boolean },
+): string {
+  const decoder = new TextDecoder(charset);
+  const text = decoder.decode(bytes, options);
+  return decoder.encoding === 'windows-1252'
+    ? text.replace(/[\x80-\x9f]/g, (char) => {
+        const right = WINDOWS_1252.charAt(char.charCodeAt(0) - 0x80);
+        return right === ' ' ? char : right;
+      })
+    : text;
 }
 
 /** A name that TextDecoder knows. The marks at the start of a text win, like in a browser. */
