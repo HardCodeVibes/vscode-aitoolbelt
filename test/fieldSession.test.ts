@@ -227,7 +227,10 @@ it('choosePath stores the path', async () => {
   ui.openDialog.mockResolvedValue([uriOf(notes)]);
   await session.choosePath('F');
   expect(changed.mock.calls).toEqual([['path']]);
-  expect(Object.values(state.get('aitoolbelt.promptValues') as object)).toEqual([{ F: notes }]);
+  // Like VS Code, `fsPath` has a small drive letter on Windows.
+  expect(Object.values(state.get('aitoolbelt.promptValues') as object)).toEqual([
+    { F: uriOf(notes).fsPath },
+  ]);
   expect((await session.resolve()).values).toMatchObject({ F: 'My notes' });
 
   await session.choosePath('Fixed');

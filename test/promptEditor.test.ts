@@ -253,7 +253,8 @@ it('chooses a file with the dialog', async () => {
   );
   expect(events).toEqual(['state: F empty', 'state: F ok']);
   expect(form.states.at(-1)?.preview).toBe('My notes');
-  expect(valuesOf()).toEqual({ F: notes });
+  // Like VS Code, `fsPath` has a small drive letter on Windows.
+  expect(valuesOf()).toEqual({ F: uriOf(notes).fsPath });
 });
 
 it('refuses a file of another machine', async () => {

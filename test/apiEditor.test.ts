@@ -871,8 +871,8 @@ describe('history', () => {
     await until(() => {
       expect(readFileSync(target.fsPath, 'utf8')).toBe('{"id":1}');
     });
-    expect(api.saveDialog.mock.calls[0]?.[0].defaultUri?.path).toBe(
-      path.join(folder, 'carts.json'),
+    expect(api.saveDialog.mock.calls[0]?.[0].defaultUri?.fsPath).toBe(
+      uriOf(folder, 'carts.json').fsPath,
     );
     tab.send({ type: 'openResponse', id: first?.id ?? '' });
     await until(() => {

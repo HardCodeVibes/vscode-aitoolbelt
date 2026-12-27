@@ -4,6 +4,9 @@
 
 import { defineConfig } from 'vitest/config';
 
+// The Windows machines of GitHub need up to five times longer than a normal computer.
+const testTimeout = 30_000;
+
 export default defineConfig({
   test: {
     projects: [
@@ -13,6 +16,7 @@ export default defineConfig({
           include: ['test/**/*.test.ts'],
           exclude: ['test/webview/**'],
           environment: 'node',
+          testTimeout,
         },
       },
       {
@@ -20,6 +24,7 @@ export default defineConfig({
           name: 'webview',
           include: ['test/webview/**/*.test.{ts,tsx}'],
           environment: 'happy-dom',
+          testTimeout,
         },
       },
     ],
