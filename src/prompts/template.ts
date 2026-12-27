@@ -8,8 +8,10 @@
 import { englishMessage, type PromptMessageId } from './messages';
 import { EMPTY_MARK_END, EMPTY_MARK_START } from './protocol';
 
-export type PlaceholderType = 'text' | 'multiline' | 'file' | 'path' | 'script' | 'env' | 'const';
+export type PlaceholderType =
+  'text' | 'multiline' | 'file' | 'path' | 'script' | 'env' | 'const' | 'secret' | 'dotenv';
 
+/** The types of .ai-prompt files. */
 export const PLACEHOLDER_TYPES: readonly PlaceholderType[] = [
   'text',
   'multiline',
@@ -18,6 +20,13 @@ export const PLACEHOLDER_TYPES: readonly PlaceholderType[] = [
   'script',
   'env',
   'const',
+];
+
+/** The types of API requests. */
+export const API_PLACEHOLDER_TYPES: readonly PlaceholderType[] = [
+  ...PLACEHOLDER_TYPES,
+  'secret',
+  'dotenv',
 ];
 
 export const CONSTANT_NAMES = ['WORKSPACE_NAME', 'WORKSPACE_PATH'] as const;
@@ -73,7 +82,15 @@ type PlaceholderResult =
   | { ok: true; placeholder: Placeholder; end: number }
   | { ok: false; error: TemplateError; end: number };
 
-const NO_ARGUMENT_TYPES: readonly PlaceholderType[] = ['text', 'multiline', 'const'];
+const NO_ARGUMENT_TYPES: readonly PlaceholderType[] = [
+  'text',
+  'multiline',
+  'const',
+  'secret',
+  'dotenv',
+];
+/** The names that a .env file can have. */
+const VARIABLE_NAME = /^[\w.-]+$/;
 
 function isLineBreak(char: string | undefined): boolean {
   return char === '\n' || char === '\r';
@@ -84,7 +101,7 @@ function isConstantName(name: string): boolean {
 }
 
 function isPlaceholderType(value: string): value is PlaceholderType {
-  return (PLACEHOLDER_TYPES as readonly string[]).includes(value);
+  return (API_PLACEHOLDER_TYPES as readonly string[]).includes(value);
 }
 
 /** Returns the range of the text without spaces at both ends. */
@@ -105,7 +122,11 @@ function fail(id: PromptMessageId, args: string[], start: number, end: number): 
 }
 
 /** Reads one placeholder. "start" is the offset of "${". */
-function readPlaceholder(text: string, start: number): PlaceholderResult {
+function readPlaceholder(
+  text: string,
+  start: number,
+  types: readonly PlaceholderType[],
+): PlaceholderResult {
   let i = start + 2;
   const stopAt = (from: number, stops: string): number => {
     let j = from;
@@ -182,7 +203,10 @@ function readPlaceholder(text: string, start: number): PlaceholderResult {
     }
 
     if (typeText === '' || !isPlaceholderType(typeText)) {
-      return fail('unknownType', [typeText, PLACEHOLDER_TYPES.join(', ')], start, i + 1);
+      return fail('unknownType', [typeText, types.join(', ')], start, i + 1);
+    }
+    if (!types.includes(typeText)) {
+      return fail('onlyInApi', [typeText], start, i + 1);
     }
     type = typeText;
   }
@@ -204,6 +228,9 @@ function readPlaceholder(text: string, start: number): PlaceholderResult {
   if (argument !== undefined && NO_ARGUMENT_TYPES.includes(finalType)) {
     return fail('noArgument', [finalType], start, range.end);
   }
+  if (finalType === 'dotenv' && !VARIABLE_NAME.test(name)) {
+    return fail('badVariableName', [name], start, range.end);
+  }
 
   const placeholder: Placeholder = { name, type: finalType, range, nameRange, explicitType };
   if (argument !== undefined) {
@@ -218,7 +245,10 @@ function readPlaceholder(text: string, start: number): PlaceholderResult {
   return { ok: true, placeholder, end: range.end };
 }
 
-export function parseTemplate(text: string): ParsedTemplate {
+export function parseTemplate(
+  text: string,
+  types: readonly PlaceholderType[] = PLACEHOLDER_TYPES,
+): ParsedTemplate {
   const parts: TemplatePart[] = [];
   const placeholders: Placeholder[] = [];
   const errors: TemplateError[] = [];
@@ -237,7 +267,7 @@ export function parseTemplate(text: string): ParsedTemplate {
       buffer += '${';
       i += 3;
     } else if (text.startsWith('${', i)) {
-      const result = readPlaceholder(text, i);
+      const result = readPlaceholder(text, i, types);
       if (result.ok) {
         flush();
         parts.push({ kind: 'placeholder', placeholder: result.placeholder });

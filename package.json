@@ -2,7 +2,7 @@
   "name": "vscode-aitoolbelt",
   "displayName": "AI ToolBelt",
   "description": "AI ToolBelt for Visual Studio Code: create safe Docker coding environments for AI agents like Claude Code, opencode and pi.",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "publisher": "mkloubert",
   "author": {
     "name": "Marcel Joachim Kloubert",
@@ -335,6 +335,22 @@
           }
         ],
         "priority": "default"
+      },
+      {
+        "viewType": "aitoolbelt.apiClient",
+        "displayName": "%customEditor.apiClient.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.json"
+          },
+          {
+            "filenamePattern": "*.yaml"
+          },
+          {
+            "filenamePattern": "*.yml"
+          }
+        ],
+        "priority": "option"
       }
     ],
     "viewsContainers": {
@@ -502,6 +518,18 @@
         "title": "%command.openBoardAsJson.title%",
         "category": "%command.category%",
         "icon": "$(json)"
+      },
+      {
+        "command": "aitoolbelt.openApiClient",
+        "title": "%command.openApiClient.title%",
+        "category": "%command.category%",
+        "icon": "$(globe)"
+      },
+      {
+        "command": "aitoolbelt.openApiFileAsText",
+        "title": "%command.openApiFileAsText.title%",
+        "category": "%command.category%",
+        "icon": "$(go-to-file)"
       }
     ],
     "taskDefinitions": [
@@ -597,6 +625,14 @@
         {
           "command": "aitoolbelt.openBoardAsJson",
           "when": "resourceExtname == .ai-board"
+        },
+        {
+          "command": "aitoolbelt.openApiClient",
+          "when": "aitoolbelt.isOpenApi"
+        },
+        {
+          "command": "aitoolbelt.openApiFileAsText",
+          "when": "activeCustomEditorId == aitoolbelt.apiClient"
         }
       ],
       "editor/context": [
@@ -655,6 +691,16 @@
         {
           "command": "aitoolbelt.openBoardAsJson",
           "when": "activeCustomEditorId == aitoolbelt.board",
+          "group": "navigation"
+        },
+        {
+          "command": "aitoolbelt.openApiClient",
+          "when": "aitoolbelt.isOpenApi && activeCustomEditorId != aitoolbelt.apiClient",
+          "group": "navigation"
+        },
+        {
+          "command": "aitoolbelt.openApiFileAsText",
+          "when": "activeCustomEditorId == aitoolbelt.apiClient",
           "group": "navigation"
         }
       ],
@@ -741,6 +787,12 @@
     "@atlaskit/pragmatic-drag-and-drop": "4.0.2",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "3.0.1",
     "@atlaskit/pragmatic-drag-and-drop-live-region": "2.1.0",
+    "@codemirror/commands": "6.11.2",
+    "@codemirror/language": "6.13.1",
+    "@codemirror/search": "6.7.3",
+    "@codemirror/state": "6.7.6",
+    "@codemirror/view": "6.44.5",
+    "@lezer/highlight": "1.2.5",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@vscode-elements/react-elements": "2.4.0",
     "@vscode/codicons": "0.0.46-24",
@@ -759,6 +811,7 @@
     "remark-gfm": "4.0.1",
     "sevenzip-wasm": "26.6.0",
     "sucrase": "3.35.1",
+    "yaml": "2.9.1",
     "zod": "4.6.7"
   },
   "overrides": {

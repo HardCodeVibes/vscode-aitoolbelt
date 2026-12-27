@@ -14,13 +14,12 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
-import { ensureEnvironmentFolder } from '../utils/folders';
+import { ensureEnvironmentFolder, isOnDisk } from '../utils/folders';
 import {
   type BoardPlace,
   exists,
   fileKey,
   isBoardFile,
-  isOnDisk,
   isReallyInside,
   placeOfBoard,
   writeNewFile,

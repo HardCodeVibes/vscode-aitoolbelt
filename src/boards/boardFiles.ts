@@ -19,7 +19,7 @@ import { type Parsed, hasHiddenCharacters } from '../bridge/checks';
 import { BRIDGE_FOLDER } from '../bridge/protocol';
 import { CONTAINER_WORKSPACE, isInsideFolder, toWorkspaceParts } from '../bridge/tools';
 import { findEnvironmentFolders } from '../environment/detection';
-import { ensureEnvironmentFolder } from '../utils/folders';
+import { ensureEnvironmentFolder, isOnDisk } from '../utils/folders';
 import { linkKind } from './linkKind';
 import { cleanFileName, freeName, relativeLink } from './links';
 import { AITOOLS_CONTAINER_FOLDER, BOARD_EXTENSION, LIMITS, MAX_PATH_LENGTH } from './types';
@@ -35,11 +35,6 @@ export const MAX_FOLDERS = 1000;
 const BRIDGE = BRIDGE_FOLDER[2];
 /** On every level. */
 const SKIPPED_FOLDERS: readonly string[] = ['node_modules', '.git'];
-
-/** Real files, see openFile.ts. realpath can check only them. */
-export function isOnDisk(uri: vscode.Uri): boolean {
-  return ['file', 'vscode-remote'].includes(uri.scheme);
-}
 
 export function isBoardFile(name: string): boolean {
   return name.toLowerCase().endsWith(BOARD_EXTENSION);

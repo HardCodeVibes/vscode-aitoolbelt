@@ -139,6 +139,19 @@
         "tool:vscode_get_board_cards",
         "tool:vscode_update_board"
       ]
+    },
+    {
+      "id": "api-client",
+      "title": "API client",
+      "alt": "Open an OpenAPI file as an API client, fill in a request, send it and see the response",
+      "wikiPage": "API-Client",
+      "agent": false,
+      "poster": 16.5,
+      "covers": [
+        "command:aitoolbelt.openApiClient",
+        "command:aitoolbelt.openApiFileAsText",
+        "editor:aitoolbelt.apiClient"
+      ]
     }
   ],
   "exceptions": [

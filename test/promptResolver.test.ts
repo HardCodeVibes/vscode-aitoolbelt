@@ -415,6 +415,115 @@ describe('resolveFields', () => {
     );
     expect(result.views[0]).toMatchObject({ status: 'error', message: 'noEnvironment' });
   });
+
+  it('reads files below fileRoot without an environment, but no path and no script', async () => {
+    const dirs = makeEnvironment();
+    writeFileSync(path.join(dirs.workspace, 'x.txt'), 'x');
+    const extra = { environment: undefined, fileRoot: dirs.promptDir };
+    const result = await resolveFields(
+      input(
+        dirs,
+        [
+          { name: 'In', type: 'file', argument: './notes.txt' },
+          { name: 'Above', type: 'file', argument: '../x.txt' },
+          { name: 'Link', type: 'file', argument: './link.txt' },
+          { name: 'Chosen', type: 'file' },
+          { name: 'P', type: 'path', argument: './notes.txt' },
+          { name: 'S', type: 'script', argument: './notes.txt' },
+        ],
+        { ...extra, stored: { Chosen: path.join(dirs.outside, 'secret.txt') } },
+      ),
+      io,
+    );
+    expect(result.values).toMatchObject({ In: 'Hello notes', Above: '', Link: '', Chosen: '' });
+    expect(result.views.map((view) => [view.status, view.message])).toEqual([
+      ['ok', undefined],
+      ['error', 'outsideFolder'],
+      ['error', 'outsideFolder'],
+      ['error', 'outsideFolder'],
+      ['error', 'noEnvironment'],
+      ['error', 'noEnvironment'],
+    ]);
+  });
+
+  it('uses the environment and not fileRoot when both are there', async () => {
+    const dirs = makeEnvironment();
+    const result = await resolveFields(
+      input(dirs, [{ name: 'F', type: 'file', argument: path.join(dirs.outside, 'secret.txt') }], {
+        fileRoot: dirs.outside,
+      }),
+      io,
+    );
+    expect(result.views[0]).toMatchObject({ status: 'error', message: 'outsideEnvironment' });
+  });
+
+  it('shows only if a secret is stored, never a value', async () => {
+    const dirs = makeEnvironment();
+    const fields: FieldDefinition[] = [
+      { name: 'token', type: 'secret' },
+      { name: 'other', type: 'secret' },
+    ];
+    // An old value: the field was a text field before.
+    const stored = { token: 'old text', other: 'old text' };
+    const result = await resolveFields(
+      input(dirs, fields, { stored, secrets: new Set(['token']) }),
+      io,
+    );
+    expect(result.views).toEqual([
+      { name: 'token', type: 'secret', value: '', fixed: false, status: 'ok' },
+      { name: 'other', type: 'secret', value: '', fixed: false, status: 'empty' },
+    ]);
+    expect(result.values).toMatchObject({ token: '', other: '' });
+    const without = await resolveFields(input(dirs, fields, { stored }), io);
+    expect(without.views.map((view) => view.status)).toEqual(['empty', 'empty']);
+  });
+
+  it('takes dotenv values only from the given file and never shows them', async () => {
+    const dirs = makeEnvironment();
+    const fields: FieldDefinition[] = [
+      { name: 'API_TOKEN', type: 'dotenv' },
+      { name: 'EMPTY', type: 'dotenv' },
+      { name: 'GONE', type: 'dotenv' },
+    ];
+    const extra = { stored: { GONE: 'old text' }, processEnv: { GONE: 'from the computer' } };
+    const values = new Map([
+      ['API_TOKEN', 'abc'],
+      ['EMPTY', ''],
+    ]);
+    const result = await resolveFields(
+      input(dirs, fields, { ...extra, dotenv: { fileName: '.env.staging', values } }),
+      io,
+    );
+    expect(result.values).toMatchObject({ API_TOKEN: 'abc', EMPTY: '', GONE: '' });
+    expect(result.views).toEqual([
+      { name: 'API_TOKEN', type: 'dotenv', value: '', fixed: false, status: 'ok' },
+      { name: 'EMPTY', type: 'dotenv', value: '', fixed: false, status: 'empty' },
+      {
+        name: 'GONE',
+        type: 'dotenv',
+        value: '',
+        fixed: false,
+        status: 'error',
+        message: 'notInDotenv | GONE | .env.staging',
+      },
+    ]);
+    expect(summarizeViews(result.views).fieldErrors).toBe(1);
+  });
+
+  it('gives an error for dotenv fields without a file', async () => {
+    const dirs = makeEnvironment();
+    const fields: FieldDefinition[] = [{ name: 'KEY', type: 'dotenv' }];
+    const problem = await resolveFields(
+      input(dirs, fields, { dotenv: { problem: '.env.staging does not exist.' } }),
+      io,
+    );
+    expect(problem.views[0]).toMatchObject({
+      status: 'error',
+      message: '.env.staging does not exist.',
+    });
+    const none = await resolveFields(input(dirs, fields), io);
+    expect(none.views[0]).toMatchObject({ status: 'error', message: 'noDotenv | KEY' });
+  });
 });
 
 describe('readEnvironmentVariable', () => {

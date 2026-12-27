@@ -798,6 +798,12 @@ body:has(#pause:checked) .demo-still {
   background: var(--bg);
 }
 
+/* An odd number of tools: the last cell is empty, not gray */
+.more:has(> :last-child:nth-child(odd))::after {
+  content: '';
+  background: var(--bg);
+}
+
 .more .demo {
   margin-bottom: 1rem;
 }
@@ -903,6 +909,10 @@ dd {
   .help,
   .start {
     grid-template-columns: 1fr;
+  }
+
+  .more::after {
+    display: none;
   }
 
   .help li + li {

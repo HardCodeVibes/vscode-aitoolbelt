@@ -1,0 +1,15 @@
+NewItem:
+  type: object
+  required: [productId, quantity]
+  properties:
+    productId: { type: string }
+    quantity: { type: integer, minimum: 1, example: 2 }
+    note: { type: string }
+CartItem:
+  allOf:
+    - $ref: '#/NewItem'
+    - type: object
+      properties:
+        id: { type: integer, readOnly: true }
+        price: { type: number }
+        currency: { $ref: '../shop-3.1.yaml#/components/schemas/Currency' }

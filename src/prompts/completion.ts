@@ -40,6 +40,8 @@ export const TYPE_DESCRIPTIONS: Readonly<Record<PlaceholderType, PromptMessageId
   script: 'typeScript',
   env: 'typeEnv',
   const: 'typeConst',
+  secret: 'typeSecret',
+  dotenv: 'typeDotenv',
 };
 
 const CONSTANT_DESCRIPTIONS: Readonly<Record<(typeof CONSTANT_NAMES)[number], PromptMessageId>> = {

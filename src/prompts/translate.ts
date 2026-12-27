@@ -43,6 +43,13 @@ export function translatePromptMessage(
       return l10n.t('{0} is a constant. Use {1} without a type.', a(0), a(1));
     case 'noArgument':
       return l10n.t('The type "{0}" has no argument.', a(0));
+    case 'onlyInApi':
+      return l10n.t('The type "{0}" works only in API requests.', a(0));
+    case 'badVariableName':
+      return l10n.t(
+        '"{0}" is not a name of a variable. Use only letters (A to Z), digits, "_", "-" and ".".',
+        a(0),
+      );
     case 'nameUsedTwice':
       return l10n.t('The name "{0}" is already used with another type or argument.', a(0));
     case 'typeText':
@@ -67,6 +74,10 @@ export function translatePromptMessage(
       );
     case 'typeConst':
       return l10n.t('A known constant. The type can be left out.');
+    case 'typeSecret':
+      return l10n.t('A secret of an API request. VS Code stores it and never shows it.');
+    case 'typeDotenv':
+      return l10n.t('The value of a variable in the .env file beside the OpenAPI file.');
     case 'constantWorkspaceName':
       return l10n.t('The name of the workspace folder of the coding environment.');
     case 'constantWorkspacePath':
@@ -98,13 +109,15 @@ export function translateResolveMessage(
 ): string {
   switch (key) {
     case 'noEnvironment':
-      return l10n.t('This prompt file is not in a coding environment.');
+      return l10n.t('This file is not in a coding environment.');
     case 'missing':
       return l10n.t('The file or folder does not exist.');
     case 'outsideEnvironment':
       return l10n.t('The path must be inside the folder of the coding environment.');
     case 'outsideWorkspace':
       return l10n.t('The path must be inside the "workspace" folder of the coding environment.');
+    case 'outsideFolder':
+      return l10n.t('The path must be inside the workspace folder of this file.');
     case 'notAFile':
       return l10n.t('This is not a file.');
     case 'tooBig':
@@ -121,6 +134,10 @@ export function translateResolveMessage(
       return l10n.t('Waits for the other scripts.');
     case 'notSet':
       return l10n.t('The variable is not set.');
+    case 'notInDotenv':
+      return l10n.t('{0} is not in {1}.', args[0] ?? '', args[1] ?? '');
+    case 'noDotenv':
+      return l10n.t('There is no .env file for {0}.', args[0] ?? '');
   }
 }
 

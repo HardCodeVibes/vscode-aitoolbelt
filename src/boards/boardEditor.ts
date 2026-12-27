@@ -11,12 +11,12 @@ import * as vscode from 'vscode';
 
 import { isInsideFolder } from '../bridge/tools';
 import { findAgentTargets, pickAgentTarget, sendToTarget } from '../prompts/targets';
+import { isOnDisk } from '../utils/folders';
 import { webviewHtml } from '../utils/webviewHtml';
 import { userName } from './author';
 import {
   copyNextToBoard,
   imageType,
-  isOnDisk,
   isReallyInside,
   placeOfBoard,
   resolveLink,

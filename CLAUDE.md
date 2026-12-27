@@ -32,6 +32,7 @@ Claude Code (`claude`), opencode (`opencode`) and pi (`pi`).
 It also has an archive editor: a custom editor for archives. It has no command.
 It also has a table editor: custom editors for table files. Only CSV and TSV have commands.
 It also has Kanban boards: a custom editor for `.ai-board` files, three commands and four MCP tools.
+It also has an API client: a custom editor for OpenAPI files (JSON, YAML) and two commands.
 
 ### Features
 
@@ -60,6 +61,8 @@ It also has Kanban boards: a custom editor for `.ai-board` files, three commands
 | AI Tools: Create board              | `aitoolbelt.createBoard`             |
 | AI Tools: Open board                | `aitoolbelt.openBoard`               |
 | AI Tools: Open board as JSON        | `aitoolbelt.openBoardAsJson`         |
+| AI Tools: Open as API client        | `aitoolbelt.openApiClient`           |
+| AI Tools: Open API file as text     | `aitoolbelt.openApiFileAsText`       |
 
 Update this table, `README.md`, `CHANGELOG.md` and the wiki when you add or change a feature. Check the
 website too (section 8, "The website").
@@ -223,6 +226,7 @@ src/
     protocol.ts                pure: WebView messages and PROMPT_STRINGS
     scriptRunner.ts            loads scripts with sucrase and an own require (no vscode)
     promptState.ts             field values and script approval in workspaceState
+    fieldSession.ts            fields, values and scripts, shared by the form and the API client
     promptEditor.ts            the form (CustomTextEditorProvider)
     targets.ts                 agent terminals, Quick Pick, paste into the terminal
     languageFeatures.ts        completion, hover and diagnostics
@@ -352,6 +356,30 @@ src/
     csvEditor.ts               editor of CSV and TSV (CustomTextEditorProvider)
     csvFileCheck.ts, csvSaveWatch.ts, csvApply.ts
                                its parts: may the file be changed, did a save change more, edits
+  api/                         API client for OpenAPI files
+    types.ts                   types and limits (imports nothing)
+    detect.ts                  pure: does a text look like OpenAPI?
+    openapi.ts, parse.ts, data.ts, refs.ts
+                               pure: reads a file, resolves $ref, with limits
+    sample.ts, fill.ts         pure: example values, request text of an endpoint
+    httpText.ts, pieces.ts, basicAuth.ts, build.ts
+                               pure: request text and values become a request
+    copyAs/                    pure: a request as code, one file per tool or language
+    hidden.ts, findValue.ts, mask.ts
+                               pure: which texts are secret, find and replace them
+    responseView.ts, entryView.ts
+                               pure: charset, shown text, saved files, entry for the view
+    requestFields.ts, sendFlow.ts
+                               fields of a request, steps of a send and their order (no vscode)
+    dotenv.ts, dotenvFiles.ts  reads .env files beside the OpenAPI file
+    protocol.ts, texts.ts      pure: messages and texts of the view, texts for the user
+    send.ts                    sends with node:http(s), redirects, limits (no vscode)
+    historyStore.ts, secretStore.ts, apiState.ts
+                               history in globalStorage, SecretStorage, draft in workspaceState
+    realFiles.ts, refSources.ts  real path checks, files of a $ref and their watchers
+    apiEditor.ts, entryActions.ts, dialogs.ts
+                               custom editor, actions of a history entry, messages
+    openApiContext.ts          context key aitoolbelt.isOpenApi
   sessions/                    coding sessions feature
     collector.ts               runs IN the container (node built-ins only): reads sessions
     collectorMain.ts           entry of dist/collector.js (sent to `node -` on stdin)
@@ -371,6 +399,8 @@ src/
     progress/                  "AI Progress" UI (cards)
     handover/                  "Handover" UI
     board/                     "Board" UI (rows, cards, dialog, drag and drop)
+    api/                       "API Client" UI (endpoints, request, fields, response, history)
+    shared/                    code editor (CodeMirror), colors of HTTP text, typed values
     StatusIcon.tsx             status icon, used by both
   utils/                       small helpers (docker, exec, tasks, folders, WebView HTML)
 syntaxes/                      TextMate grammars of .ai-prompt files
@@ -431,7 +461,7 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   (bundler Worker, package install, app files, snapshot, cache and save code) may use `node:fs`,
   because the extension runs where the files are (see section 9). The same is true for the archive code in
   `src/archives/`, but not for its pure modules: 7-Zip needs real paths. Path checks of the bridge, the
-  mockups and the boards may use `realpath` and `stat` of `node:fs`, because `vscode.workspace.fs` cannot resolve links.
+  mockups, the boards and the API client may use `realpath` and `stat` of `node:fs`, because `vscode.workspace.fs` cannot resolve links.
 - **Never use `unzipper` or the `stream` API of ExcelJS.** ExcelJS 4.4.0 brings an `unzipper` with a
   security hole (GHSA-2756-j7rr-9464: a prepared ZIP file can write outside of the target folder).
   Read Excel files with `workbook.xlsx.load` and ZIP files with `fflate`. ESLint checks the imports.
@@ -671,6 +701,14 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-26 | API client: layout B. The endpoints are in a search bar, the request is next to the response, the history is below.                                                                                                                     |
+| 2026-12-26 | API client: three releases. First the client (1.2.0), then workflows, then the tools for agents.                                                                                                                                        |
+| 2026-12-26 | Workflows: scripts of workflows run isolated, without access to files and programs. Scripts of placeholders in the client run like in prompt templates.                                                                                 |
+| 2026-12-26 | API client: certificates are always checked. `http.proxyStrictSSL: false` is not followed. System certificates work.                                                                                                                    |
+| 2026-12-26 | API client: a basic login is written as `user:password`, also with placeholders, and sent as Base64.                                                                                                                                    |
+| 2026-12-26 | API client: **Copy As** with 16 formats. Secrets are copied only as names.                                                                                                                                                              |
+| 2026-12-26 | API client: `.env` files are read only from the folder of the OpenAPI file. A missing file or variable stops the send.                                                                                                                  |
+| 2026-12-26 | API client: no `User-Agent` is added. The user writes one into the request when a server needs it.                                                                                                                                      |
 | 2026-12-26 | Licenses: the build writes the license texts of all bundled npm packages to `dist/THIRD-PARTY-NOTICES.txt`. It stops when a text is missing.                                                                                            |
 | 2026-12-26 | Boards: only boards below `workspace/.aitools` are there for agents. No boards in the home folder.                                                                                                                                      |
 | 2026-12-26 | Boards: one row per epic, card details in a dialog. Every change is saved at once, with undo.                                                                                                                                           |

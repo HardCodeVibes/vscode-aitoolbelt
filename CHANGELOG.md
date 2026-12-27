@@ -4,6 +4,24 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.2.0] - 2026-12-27
+
+### Added
+
+- **API client:** open an OpenAPI or Swagger file (JSON or YAML) and click **Open as API client**. Pick an
+  endpoint, fill in the request, send it and read the response. The OpenAPI file is never changed. See
+  [API Client](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Client).
+- The request is plain HTTP text with the placeholders of prompt templates. The new type
+  `${token:secret}` keeps a value in the secret storage of VS Code.
+- `${API_TOKEN:dotenv}` reads a value from a `.env` file beside the OpenAPI file. Choose between files like
+  `.env` and `.env.staging`.
+- **Basic login:** write `user:password` or `${user}:${password:secret}` after `Basic`. AI ToolBelt makes the
+  Base64 text.
+- VS Code asks before a secret goes to a server for the first time.
+- **History:** open older requests with their responses, use them again, or save a response to a file.
+- **Copy As:** copy a request as code in 16 formats, for example cURL, PowerShell, JavaScript, Python, C# and
+  Java. Secrets are copied only as names.
+
 ## [1.1.0] - 2026-12-26
 
 ### Added

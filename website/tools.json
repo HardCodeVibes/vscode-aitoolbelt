@@ -83,6 +83,13 @@
       "section": "files",
       "text": "Open CSV, Excel, ODS and Parquet files as a clean table. You can edit CSV and TSV files.",
       "crop": [292, 94, 426]
+    },
+    {
+      "id": "api-client",
+      "name": "API client",
+      "section": "files",
+      "text": "Open an OpenAPI file, fill in a request and send it. Read the response and older requests in the same tab.",
+      "crop": [505, 150, 450]
     }
   ]
 }

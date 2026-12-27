@@ -119,6 +119,8 @@ const builds = [
       'progress-style': 'src/webview/progress/progress.css',
       handover: 'src/webview/handover/main.tsx',
       'handover-style': 'src/webview/handover/handover.css',
+      api: 'src/webview/api/main.tsx',
+      'api-style': 'src/webview/api/api.css',
       board: 'src/webview/board/main.tsx',
       'board-style': 'src/webview/board/board.css',
     },

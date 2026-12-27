@@ -17,7 +17,7 @@ function escapeHtml(text: string): string {
 /**
  * HTML of a WebView that loads `dist/webview/<name>.js` and `<name>-style.css`, with a strict CSP.
  * `texts` are the English texts of the view; the page gets them translated. With "dataImages" the
- * page can show images of "data:" addresses.
+ * page can show images of "data:" addresses. "data-nonce" is for editors that write their own styles.
  */
 export function webviewHtml(
   extensionUri: vscode.Uri,
@@ -51,7 +51,7 @@ export function webviewHtml(
   <title>${escapeHtml(title)}</title>
 </head>
 <body>
-  <div id="root" data-strings="${escapeHtml(JSON.stringify(strings))}"></div>
+  <div id="root" data-nonce="${nonce}" data-strings="${escapeHtml(JSON.stringify(strings))}"></div>
   <script nonce="${nonce}" src="${asset('webview', name + '.js')}"></script>
 </body>
 </html>`;

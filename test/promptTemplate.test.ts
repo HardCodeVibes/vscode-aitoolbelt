@@ -6,7 +6,9 @@ import { describe, expect, it } from 'vitest';
 
 import { EMPTY_MARK_END, EMPTY_MARK_START } from '../src/prompts/protocol';
 import {
+  API_PLACEHOLDER_TYPES,
   collectFields,
+  PLACEHOLDER_TYPES,
   parseTemplate,
   renderMarkedTemplate,
   renderTemplate,
@@ -86,6 +88,42 @@ describe('parseTemplate', () => {
     );
     const twice = collectFields(parseTemplate('${A} ${A:multiline}')).errors[0];
     expect(twice).toMatchObject({ id: 'nameUsedTwice', args: ['A'] });
+  });
+
+  it('parses ${t:secret} and ${T:dotenv} only with the API types', () => {
+    for (const type of ['secret', 'dotenv']) {
+      const text = '${t:' + type + '}';
+      expect(parseTemplate(text).errors).toMatchObject([
+        {
+          id: 'onlyInApi',
+          args: [type],
+          message: `The type "${type}" works only in API requests.`,
+          range: { start: 0, end: text.length },
+        },
+      ]);
+      const parsed = parseTemplate(text, API_PLACEHOLDER_TYPES);
+      expect(parsed.errors).toEqual([]);
+      expect(parsed.placeholders).toMatchObject([{ name: 't', type }]);
+      const withArgument = '${t:' + type + ":'x'}";
+      expect(parseTemplate(withArgument, API_PLACEHOLDER_TYPES).errors[0]?.id).toBe('noArgument');
+    }
+    expect(PLACEHOLDER_TYPES).not.toContain('secret');
+    expect(PLACEHOLDER_TYPES).not.toContain('dotenv');
+    expect(parseTemplate('${t:foo}', API_PLACEHOLDER_TYPES).errors[0]?.args[1]).toBe(
+      'text, multiline, file, path, script, env, const, secret, dotenv',
+    );
+  });
+
+  it('takes only names of variables for dotenv', () => {
+    const errorOf = (name: string) =>
+      parseTemplate('a ${' + name + ':dotenv}', API_PLACEHOLDER_TYPES).errors[0];
+    for (const name of ['API_TOKEN', 'a.b-c', '1x']) {
+      expect(errorOf(name)).toBeUndefined();
+    }
+    for (const name of ['a b', 'größe', 'a/b', '$x']) {
+      expect(errorOf(name)).toMatchObject({ id: 'badVariableName', args: [name] });
+    }
+    expect(errorOf('a b')?.range).toEqual({ start: 2, end: 15 });
   });
 
   it('merges the same name into one field', () => {

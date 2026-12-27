@@ -1,0 +1,88 @@
+openapi: 3.1.0
+info:
+  title: Shop API
+  version: 2.4.0
+servers:
+  - url: http://127.0.0.1:8080/v2
+    description: Local
+security:
+  - bearerAuth: []
+paths:
+  /products:
+    get:
+      tags: [Products]
+      summary: List products
+      operationId: listProducts
+      security: []
+      responses:
+        200:
+          description: All products
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Product' } }
+  /carts:
+    post:
+      tags: [Carts]
+      summary: Create a cart
+      operationId: createCart
+      responses:
+        201: { description: The new cart }
+  /carts/{cartId}:
+    parameters:
+      - $ref: '#/components/parameters/CartId'
+    get:
+      tags: [Carts]
+      summary: Get a cart
+      operationId: getCart
+      responses:
+        200: { description: The cart }
+  /carts/{cartId}/items:
+    parameters:
+      - $ref: '#/components/parameters/CartId'
+    post:
+      tags: [Carts]
+      summary: Add an item to a cart
+      operationId: addItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewItem' }
+      responses:
+        201:
+          description: The new item
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/CartItem' }
+  /orders:
+    get:
+      tags: [Orders]
+      summary: List your orders
+      operationId: listOrders
+      responses:
+        200: { description: Your orders }
+components:
+  securitySchemes:
+    bearerAuth: { type: http, scheme: bearer }
+  parameters:
+    CartId: { name: cartId, in: path, required: true, schema: { type: string } }
+  schemas:
+    Product:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        price: { type: number }
+    NewItem:
+      type: object
+      required: [productId, quantity]
+      properties:
+        productId: { type: string, example: p_1042 }
+        quantity: { type: integer, minimum: 1, example: 2 }
+    CartItem:
+      type: object
+      properties:
+        id: { type: integer }
+        name: { type: string }
+        quantity: { type: integer }
+        total: { type: number }

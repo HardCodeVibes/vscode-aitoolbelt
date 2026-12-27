@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
+import type { ApiString } from '../api/protocol';
 import type { AppRuntimeString } from '../apps/protocol';
 import type { ReviewString } from '../apps/reviewProtocol';
 import type { ArchiveString } from '../archives/protocol';
@@ -35,6 +36,7 @@ function load(): Partial<Record<string, string>> {
 export function t(
   text:
     | WebviewString
+    | ApiString
     | ChangelogString
     | PromptString
     | ReviewString

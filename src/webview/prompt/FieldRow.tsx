@@ -3,13 +3,12 @@
 // SPDX-License-Identifier: MIT
 
 import { VscodeButton, VscodeTextarea, VscodeTextfield } from '@vscode-elements/react-elements';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 
 import type { FieldView } from '../../prompts/protocol';
+import { useTypedValue } from '../shared/useTypedValue';
 import { t } from '../strings';
 
-/** Time to wait after the last key before the value goes to the extension. */
-export const INPUT_DEBOUNCE_MS = 300;
 /** A running script shows "Cancel" only after this time (short scripts end on their own). */
 export const CANCEL_DELAY_MS = 2000;
 
@@ -67,49 +66,14 @@ export function FieldRow(props: Props) {
 
 function TypedInput(props: Props) {
   const { field, onValue } = props;
-  const [text, setText] = useState(field.value);
-  const focused = useRef(false);
-  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-
-  // The user's typing wins: take the incoming value only when the field is not in use
-  // or when it matches what the user typed.
-  useEffect(() => {
-    if (!focused.current || field.value === text) {
-      setText(field.value);
-    }
-    // "text" is left out on purpose: only a new value from the extension may change the text.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [field.value]);
-
-  useEffect(
-    () => () => {
-      clearTimeout(timer.current);
-    },
-    [],
-  );
-
-  const change = (value: string): void => {
-    setText(value);
-    clearTimeout(timer.current);
-    timer.current = setTimeout(() => {
-      onValue(field.name, value);
-    }, INPUT_DEBOUNCE_MS);
-  };
-  const flush = (): void => {
-    focused.current = false;
-    if (timer.current !== undefined) {
-      clearTimeout(timer.current);
-      timer.current = undefined;
-      onValue(field.name, text);
-    }
-  };
+  const { text, change, onFocus, onBlur } = useTypedValue(field.value, (value) => {
+    onValue(field.name, value);
+  });
   const common = {
     value: text,
     'aria-label': field.name,
-    onFocus: () => {
-      focused.current = true;
-    },
-    onBlur: flush,
+    onFocus,
+    onBlur,
   };
 
   return field.type === 'multiline' ? (
@@ -131,7 +95,8 @@ function TypedInput(props: Props) {
   );
 }
 
-function PathInput(props: Props) {
+/** The path of a file, path or script, with its buttons. The API client uses it too. */
+export function PathInput(props: Props) {
   const { field, trusted, onChoose, onRun, onCancel } = props;
   const isScript = field.type === 'script';
   const running = field.status === 'running';

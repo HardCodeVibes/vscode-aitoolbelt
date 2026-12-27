@@ -18,6 +18,9 @@ export const PROMPT_MESSAGES = {
   // {1} is the whole placeholder: VS Code's l10n.t does not format "{0}" right after a "{".
   constantWithType: '{0} is a constant. Use {1} without a type.',
   noArgument: 'The type "{0}" has no argument.',
+  onlyInApi: 'The type "{0}" works only in API requests.',
+  badVariableName:
+    '"{0}" is not a name of a variable. Use only letters (A to Z), digits, "_", "-" and ".".',
   nameUsedTwice: 'The name "{0}" is already used with another type or argument.',
   // completion.ts
   typeText: 'One line of text. You type it in the form. This is the default type.',
@@ -30,6 +33,8 @@ export const PROMPT_MESSAGES = {
   typeEnv:
     "The value of an environment variable. Optional argument: the default value, like 'dev'.",
   typeConst: 'A known constant. The type can be left out.',
+  typeSecret: 'A secret of an API request. VS Code stores it and never shows it.',
+  typeDotenv: 'The value of a variable in the .env file beside the OpenAPI file.',
   constantWorkspaceName: 'The name of the workspace folder of the coding environment.',
   constantWorkspacePath: 'The path of the workspace in the container: /workspace.',
   usedInFile: 'Already used in this file ({0}).',

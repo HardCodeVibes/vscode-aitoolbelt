@@ -148,6 +148,23 @@ only what you changed. All other formats are always read-only. To see the files 
 file, use **Open With...** > **Archive Editor**. See
 [Tables](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Tables) for the limits.
 
+### API client
+
+![Open an OpenAPI file as an API client, fill in a request, send it and see the response](media/demos/api-client.gif)
+
+Open an OpenAPI or Swagger file and click **Open as API client**. Pick an endpoint, fill in the request and
+send it. The request is plain HTTP text, and older requests stay in a history.
+
+- **Secrets:** `${token:secret}` keeps a value in the secret storage of VS Code, and `${API_TOKEN:dotenv}`
+  reads it from a `.env` file beside the OpenAPI file. VS Code asks before a secret goes to a new server.
+- **Basic login:** write `user:password` or `${user}:${password:secret}` after `Basic`. AI ToolBelt makes the
+  Base64 text.
+- **Copy As** copies the request as code in 16 formats, for example cURL, PowerShell, JavaScript and Python.
+  Secrets are copied only as names.
+
+> The history hides the values of secrets, but not new tokens that a server sends. See
+> [API Client](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Client) for the limits.
+
 ## Getting started
 
 Requirements:
@@ -184,6 +201,8 @@ Containers). In a remote window, Docker must run on the remote machine.
 | AI Tools: Show app reviews          | Opens the reviews of apps that agents sent     |
 | AI Tools: Open as table             | Shows a CSV or TSV file as a table             |
 | AI Tools: Open as text              | Goes back from the table to the text           |
+| AI Tools: Open as API client        | Opens an OpenAPI file as an API client         |
+| AI Tools: Open API file as text     | Goes back from the API client to the text      |
 
 Also: send text from the editor menu (**AI Tools**), run an app from the Explorer menu
 (**Run AI app**), set up or remove the VS Code bridge, and show the changelog.
@@ -202,6 +221,7 @@ See the [wiki](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki) for deta
 [Apps](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Apps),
 [Archives](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Archives),
 [Tables](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Tables),
+[API Client](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Client),
 [Coding Sessions](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Coding-Sessions) and
 [Troubleshooting](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Troubleshooting).
 

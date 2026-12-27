@@ -24,10 +24,11 @@ export const MAX_FILE_BYTES = 1_048_576;
 
 /** English texts. The caller translates them with `vscode.l10n.t`. */
 export const RESOLVE_MESSAGES = {
-  noEnvironment: 'This prompt file is not in a coding environment.',
+  noEnvironment: 'This file is not in a coding environment.',
   missing: 'The file or folder does not exist.',
   outsideEnvironment: 'The path must be inside the folder of the coding environment.',
   outsideWorkspace: 'The path must be inside the "workspace" folder of the coding environment.',
+  outsideFolder: 'The path must be inside the workspace folder of this file.',
   notAFile: 'This is not a file.',
   tooBig: 'The file is larger than 1 MB.',
   binary: 'The file is not a text file. It contains a NUL byte.',
@@ -36,6 +37,8 @@ export const RESOLVE_MESSAGES = {
   untrusted: 'Trust this folder to run scripts.',
   queued: 'Waits for the other scripts.',
   notSet: 'The variable is not set.',
+  notInDotenv: '{0} is not in {1}.',
+  noDotenv: 'There is no .env file for {0}.',
 } as const;
 
 export type ResolveMessage = keyof typeof RESOLVE_MESSAGES;
@@ -60,6 +63,10 @@ export type ScriptRunState =
   | { kind: 'done'; value: string; durationMs: number }
   | { kind: 'error'; message: string; durationMs?: number };
 
+/** The .env file that the user chose, or why it cannot be used (translated text, without values). */
+export type DotenvInput =
+  { fileName: string; values: ReadonlyMap<string, string> } | { problem: string };
+
 export interface ResolveInput {
   fields: readonly FieldDefinition[];
   /** Stored values: typed text, and host paths of chosen files. */
@@ -72,12 +79,18 @@ export interface ResolveInput {
   approved: boolean;
   processEnv: Readonly<Record<string, string | undefined>>;
   platform: NodeJS.Platform;
+  /** Host path of the workspace folder. "file" fields use it when there is no environment. */
+  fileRoot?: string;
+  /** Names of the secrets that have a stored value. */
+  secrets?: ReadonlySet<string>;
+  /** For "dotenv" fields. Without it they are an error. */
+  dotenv?: DotenvInput;
   translate: (key: ResolveMessage, ...args: string[]) => string;
 }
 
 export interface ResolveResult {
   views: FieldView[];
-  /** Values by field name, plus the constants. */
+  /** Values by field name, plus the constants. Always '' for a secret: only its name is known here. */
   values: Record<string, string>;
 }
 
@@ -292,6 +305,23 @@ function scriptView(
   }
 }
 
+function dotenvField(input: ResolveInput, base: FieldView): { view: FieldView; value: string } {
+  const { dotenv } = input;
+  const value = dotenv && 'values' in dotenv ? dotenv.values.get(base.name) : undefined;
+  if (value !== undefined) {
+    return { view: { ...base, status: value === '' ? 'empty' : 'ok' }, value };
+  }
+  let message: string;
+  if (!dotenv) {
+    message = input.translate('noDotenv', base.name);
+  } else if ('problem' in dotenv) {
+    message = dotenv.problem;
+  } else {
+    message = input.translate('notInDotenv', base.name, dotenv.fileName);
+  }
+  return { view: { ...base, status: 'error', message }, value: '' };
+}
+
 async function resolveField(
   input: ResolveInput,
   io: ResolverIo,
@@ -323,9 +353,18 @@ async function resolveField(
     return { view, value };
   }
 
+  if (field.type === 'secret') {
+    const isStored = input.secrets?.has(field.name) === true;
+    return { view: { ...base, status: isStored ? 'ok' : 'empty' }, value: '' };
+  }
+  if (field.type === 'dotenv') {
+    return dotenvField(input, base);
+  }
+
   // file, path, script
   const environment = input.environment;
-  if (!environment) {
+  const root = environment?.dir ?? (field.type === 'file' ? input.fileRoot : undefined);
+  if (root === undefined) {
     return {
       view: { ...base, status: 'error', message: input.translate('noEnvironment') },
       value: '',
@@ -336,9 +375,10 @@ async function resolveField(
     return { view: { ...base, status: 'empty' }, value: '' };
   }
   const withPath: FieldView = { ...base, path: shownPath(field, hostPath, input.promptDir) };
-  const workspaceDir = workspaceDirOf(environment);
 
-  if (field.type === 'path') {
+  // Without an environment only "file" gets here.
+  if (field.type === 'path' && environment) {
+    const workspaceDir = workspaceDirOf(environment);
     const check = await checkPlace(input, io, workspaceDir, hostPath, 'outsideWorkspace');
     const containerPath = check.ok ? toContainerPath(hostPath, workspaceDir) : undefined;
     if (!check.ok || containerPath === undefined) {
@@ -348,7 +388,8 @@ async function resolveField(
     return { view: { ...withPath, value: containerPath }, value: containerPath };
   }
 
-  const check = await checkPlace(input, io, environment.dir, hostPath, 'outsideEnvironment');
+  const outside = environment ? 'outsideEnvironment' : 'outsideFolder';
+  const check = await checkPlace(input, io, root, hostPath, outside);
   if (!check.ok) {
     return { view: { ...withPath, status: 'error', message: check.message }, value: '' };
   }

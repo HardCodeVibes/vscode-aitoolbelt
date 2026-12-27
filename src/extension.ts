@@ -13,10 +13,18 @@ import {
 } from './commands/updateCodingEnvironment';
 import { showChangelogAfterUpdate } from './changelog/onStart';
 import { SHOW_CHANGELOG_COMMAND_ID, showChangelogCommand } from './commands/showChangelog';
+import { registerApiEditor } from './api/apiEditor';
+import { registerOpenApiContext } from './api/openApiContext';
 import { registerBoardEditor } from './boards/boardEditor';
 import { BoardService } from './boards/boardService';
 import { bridgeOnOpen } from './bridge/agentSetup';
 import { BridgeManager } from './bridge/bridgeManager';
+import {
+  OPEN_API_CLIENT_COMMAND_ID,
+  OPEN_API_FILE_AS_TEXT_COMMAND_ID,
+  openApiClient,
+  openApiFileAsText,
+} from './commands/apiCommands';
 import {
   CREATE_BOARD_COMMAND_ID,
   OPEN_BOARD_AS_JSON_COMMAND_ID,
@@ -175,6 +183,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(OPEN_BOARD_AS_JSON_COMMAND_ID, (uri?: unknown) =>
       runSafely(() => openBoardAsJson(uri)),
     ),
+    vscode.commands.registerCommand(OPEN_API_CLIENT_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openApiClient(uri)),
+    ),
+    vscode.commands.registerCommand(OPEN_API_FILE_AS_TEXT_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openApiFileAsText(uri)),
+    ),
     // The bundler Worker of AI apps stops with the extension.
     { dispose: disposeBundler },
   );
@@ -207,6 +221,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
   // .ai-board files: the Kanban board.
   registerBoardEditor(context, boards);
+
+  // OpenAPI files (.json, .yaml): the API client, and its button in the text editor.
+  registerApiEditor(context);
+  registerOpenApiContext(context);
 
   // Archives (.zip, .7z, .tar.gz, ...): the editor, and the files in them.
   archives = registerArchiveEditor(context);

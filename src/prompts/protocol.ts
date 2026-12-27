@@ -18,7 +18,7 @@ export type FieldStatus = 'ok' | 'empty' | 'error' | 'running' | 'needsApproval'
 export interface FieldView {
   name: string;
   type: Exclude<PlaceholderType, 'const'>;
-  /** Text value; resolved value for env and path; result for script; empty for file. */
+  /** Text value; resolved value for env and path; result for script; empty for file, secret and dotenv. */
   value: string;
   /** Shown path of file, path and script (relative to the prompt file when possible). */
   path?: string;

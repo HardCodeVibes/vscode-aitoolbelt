@@ -4,6 +4,11 @@
 
 import * as vscode from 'vscode';
 
+/** Real files, here or on the remote machine where the extension runs. Only they have a real path. */
+export function isOnDisk(uri: vscode.Uri): boolean {
+  return ['file', 'vscode-remote'].includes(uri.scheme);
+}
+
 async function statType(uri: vscode.Uri): Promise<vscode.FileType | undefined> {
   try {
     return (await vscode.workspace.fs.stat(uri)).type;
