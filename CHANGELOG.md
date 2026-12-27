@@ -4,6 +4,13 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-12-27
+
+### Fixed
+
+- **API workflows:** Python scripts read long texts fast. An answer with one text of 5 MB took more than 10 seconds,
+  and could reach the time limit of the step. Now it takes less than one second.
+
 ## [1.4.0] - 2026-12-27
 
 ### Added

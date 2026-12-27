@@ -10,6 +10,7 @@
 import { loadMicroPython } from '@micropython/micropython-webassembly-pyscript/micropython.mjs';
 
 import { SCRIPT_LIMITS } from '../types';
+import { splitLongTexts } from './longTexts';
 import { isOpen } from './openImports';
 import { Outbox } from './outbox';
 import type { WorkerInput } from './protocol';
@@ -431,9 +432,25 @@ def _setup(mark, max_error, max_log, max_text):
         else:
             fail(CallError("Use 'await' only with calls of ctx, and no 'yield' in execute."))
 
-    def read(path):
+    def load(path):
         with open_file(path) as source:
             return load_json(source)
+
+    # The JSON reader is very slow with a long text. So long texts come in an own file, see longTexts.ts.
+    def read(path):
+        value = load(path)
+        places = load("/places.json")
+        if places:
+            with open_file("/texts") as source:
+                for keys, count in places:
+                    text = source.read(count)
+                    if not keys:
+                        return text
+                    part = value
+                    for key in keys[:-1]:
+                        part = part[key]
+                    part[keys[-1]] = text
+        return value
 
     def start():
         try:
@@ -544,8 +561,14 @@ export async function startPython(
       }
     }
   };
+  const writeJson = (path: string, whole: Uint8Array): void => {
+    const { json, places, texts } = splitLongTexts(whole);
+    python.FS.writeFile(path, json);
+    python.FS.writeFile('/places.json', places);
+    python.FS.writeFile('/texts', texts);
+  };
   const answer = (ok: boolean, json: Uint8Array): void => {
-    python.FS.writeFile('/answer.json', json);
+    writeJson('/answer.json', json);
     run(ok ? '_answer(True)' : '_answer(False)');
   };
   /** After an answer, the script can make the next call that does not go out. */
@@ -561,7 +584,7 @@ export async function startPython(
   run(
     `_start, _answer = _setup(${JSON.stringify(mark)}, ${SCRIPT_LIMITS.errorLength}, ${SCRIPT_LIMITS.debugBytes}, ${SCRIPT_LIMITS.resultBytes})`,
   );
-  python.FS.writeFile('/input.json', Buffer.from(job.input));
+  writeJson('/input.json', Buffer.from(job.input));
   python.FS.writeFile('/step.py', Buffer.from(job.script));
   // The second lock: "js" finds its objects in this list, and the first one is globalThis.
   const { proxy_js_ref: objects } = globalThis as { proxy_js_ref?: unknown[] };

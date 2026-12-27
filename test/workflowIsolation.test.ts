@@ -222,7 +222,14 @@ describe('Python', () => {
       'import os\nout = []\nfor change in (lambda: os.rename("/dev/null", "/a"), lambda: os.remove("/dev/null"), lambda: os.rmdir("/tmp"), lambda: os.mkdir("/b"), lambda: open("/c", "w")):\n    try:\n        change()\n        out.append("changed")\n    except OSError as error:\n        out.append(error.errno)\nreturn out + [sorted(os.listdir("/"))]';
     expect(await worker.run('python', python(body))).toEqual({
       ok: true,
-      value: [69, 69, 69, 69, 69, ['dev', 'home', 'input.json', 'proc', 'step.py', 'tmp']],
+      value: [
+        69,
+        69,
+        69,
+        69,
+        69,
+        ['dev', 'home', 'input.json', 'places.json', 'proc', 'step.py', 'texts', 'tmp'],
+      ],
     });
   });
 

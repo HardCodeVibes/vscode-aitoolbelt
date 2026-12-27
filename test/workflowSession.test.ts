@@ -1018,8 +1018,9 @@ describe('run', () => {
     mocks.script.mockResolvedValue({ ok: true, value: { ok: true } });
     const tab = await openTab(fileText([{ ...buy, steps: [script] }]));
     await runNow(tab, { upTo: 'check' });
+    // Like VS Code, `fsPath` has a small drive letter on Windows.
     expect(mocks.script.mock.calls[0]?.[0]).toBe(
-      path.join(folders.root, 'dist', 'scriptWorker.mjs'),
+      uriOf(folders.root, 'dist', 'scriptWorker.mjs').fsPath,
     );
     expect(tab.last('run')?.steps).toMatchObject([{ id: 'check', result: { ok: true } }]);
   });

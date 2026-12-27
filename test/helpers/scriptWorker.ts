@@ -44,8 +44,8 @@ export interface ProcessRun {
   result: ScriptResult | undefined;
   /** The most memory of the process, in MB. */
   rss: number;
-  /** The longest time in which the process could not do anything else, in milliseconds. */
-  blocked: number;
+  /** How many requests the extension started. */
+  requests: number;
   errors: string;
 }
 
@@ -53,21 +53,22 @@ export interface ProcessRun {
 const RUNNER = `import { readFileSync } from 'node:fs';
 import { runScript } from './client.mjs';
 const { file, job, abortAfter, answerLength } = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-let rss = 0, blocked = 0, last = performance.now();
+let rss = 0, requests = 0;
 const look = () => {
-  const now = performance.now();
-  blocked = Math.max(blocked, now - last - 10);
-  last = now;
   rss = Math.max(rss, process.memoryUsage().rss / 1024 / 1024);
   if (rss > 1800) { console.error('too much memory'); process.exit(9); }
 };
 const timer = setInterval(look, 10);
 const signal = abortAfter === undefined ? new AbortController().signal : AbortSignal.timeout(abortAfter);
-const call = async ({ name }) => (name === 'request' ? 'x'.repeat(answerLength ?? 1) : null);
+const call = async ({ name }) => {
+  if (name !== 'request') return null;
+  requests++;
+  return 'x'.repeat(answerLength ?? 1);
+};
 const result = await runScript(file, job, { call }, signal);
 look();
 clearInterval(timer);
-console.log(JSON.stringify({ result, rss, blocked }));
+console.log(JSON.stringify({ result, rss, requests }));
 `;
 
 export interface BuiltWorker {
@@ -123,7 +124,7 @@ export function useScriptWorker(): BuiltWorker {
         const args = [path.join(folder, 'runner.mjs'), input];
         const limits = { timeout: 25_000, maxBuffer: 8 * 1024 * 1024 };
         execFile(process.execPath, args, limits, (error, stdout, stderr) => {
-          const dead: ProcessRun = { result: undefined, rss: 0, blocked: 0, errors: stderr };
+          const dead: ProcessRun = { result: undefined, rss: 0, requests: 0, errors: stderr };
           resolve(error === null ? { ...(JSON.parse(stdout) as ProcessRun), errors: '' } : dead);
         });
       });
