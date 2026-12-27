@@ -41,5 +41,8 @@
   "command.openBoardAsJson.title": "Open board as JSON",
   "customEditor.apiClient.displayName": "API Client",
   "command.openApiClient.title": "Open as API client",
-  "command.openApiFileAsText.title": "Open API file as text"
+  "command.openApiFileAsText.title": "Open API file as text",
+  "customEditor.httpWorkflows.displayName": "API Workflows",
+  "command.openWorkflowsAsJson.title": "Open workflows as JSON",
+  "command.createWorkflowsFile.title": "Create workflows file"
 }

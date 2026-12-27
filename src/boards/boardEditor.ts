@@ -12,6 +12,7 @@ import * as vscode from 'vscode';
 import { isInsideFolder } from '../bridge/tools';
 import { findAgentTargets, pickAgentTarget, sendToTarget } from '../prompts/targets';
 import { isOnDisk } from '../utils/folders';
+import { isActiveCustomTab, UndoSteps, type UndoStepsHost } from '../utils/undoSteps';
 import { webviewHtml } from '../utils/webviewHtml';
 import { userName } from './author';
 import {
@@ -182,8 +183,7 @@ class BoardTab {
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** The states go out one after the other, so an old one never follows a newer one. */
   private sending: Promise<void> = Promise.resolve();
-  /** The text of the document before the next change. "authorOfUndo" needs it. */
-  private text: string;
+  private readonly steps: UndoSteps<Actor>;
   /** The board that the view shows. */
   private shown: Board | undefined;
   private name: Promise<string> | undefined;
@@ -196,7 +196,7 @@ class BoardTab {
     private readonly document: vscode.TextDocument,
     private readonly panel: vscode.WebviewPanel,
   ) {
-    this.text = document.getText();
+    this.steps = new UndoSteps(this.undoHost());
     const { webview } = panel;
     webview.options = {
       enableScripts: true,
@@ -352,16 +352,24 @@ class BoardTab {
     return VIEW_KEY + this.document.uri.toString();
   }
 
-  private isActiveTab(): boolean {
-    const { activeTab, viewColumn } = vscode.window.tabGroups.activeTabGroup;
-    const input = activeTab?.input;
-    // The same board can be open in two groups. Only one of the tabs is the active one.
-    return (
-      viewColumn === this.panel.viewColumn &&
-      input instanceof vscode.TabInputCustom &&
-      input.viewType === BOARD_VIEW_TYPE &&
-      input.uri.toString() === this.document.uri.toString()
-    );
+  private undoHost(): UndoStepsHost<Actor> {
+    const { document, service } = this;
+    return {
+      document,
+      service,
+      isActiveTab: () => isActiveCustomTab(this.panel, BOARD_VIEW_TYPE, document.uri),
+      changeOf: (older, newer) => service.authorOfUndo(newer, older),
+      run: (work) => {
+        this.run(work);
+      },
+      undone: (author) => {
+        if (author.kind === 'agent') {
+          void vscode.window.showInformationMessage(
+            vscode.l10n.t('Undid a change of {0}. Use Redo to bring it back.', author.name),
+          );
+        }
+      },
+    };
   }
 
   private changed({ document, contentChanges, reason }: vscode.TextDocumentChangeEvent): void {
@@ -369,95 +377,8 @@ class BoardTab {
     if (document.uri.toString() !== this.document.uri.toString() || contentChanges.length === 0) {
       return;
     }
-    const before = this.text;
-    this.text = document.getText();
-    // A reason is there only for Undo and Redo. "isDirty" can still be false now.
-    if (reason !== undefined && this.isActiveTab()) {
-      this.saveStep(reason, before, this.text);
-    }
+    this.steps.changed(reason);
     this.refresh();
-  }
-
-  /**
-   * Saves an undo or a redo only if the step is a change of the service. Every other step can give a
-   * text that the user typed and never saved.
-   */
-  private saveStep(reason: vscode.TextDocumentChangeReason, before: string, after: string): void {
-    const isUndo = reason === vscode.TextDocumentChangeReason.Undo;
-    // A redo does again the change from "before" to "after".
-    const author = isUndo
-      ? this.service.authorOfUndo(before, after)
-      : this.service.authorOfUndo(after, before);
-    if (author !== undefined && isUndo) {
-      // The old text never went through the formatter. A new step for it would end the redo of all
-      // changes, so this text is saved as it is.
-      this.run(this.saveUndo(after, author, true));
-    } else if (author !== undefined) {
-      this.run(this.finishRedo(after));
-    } else {
-      this.run(this.saveFormatStep(isUndo, before, after));
-    }
-  }
-
-  /** A formatter can change the text in the save of a change. The redo needs this step too. */
-  private async finishRedo(text: string): Promise<void> {
-    if (await this.service.hasFormatStep(this.document.uri, text)) {
-      await this.goOn('redo', text);
-    } else {
-      await this.saveUndo(text, undefined);
-    }
-  }
-
-  /** The step of a formatter is no change of the board, so an undo goes on to the change itself. */
-  private async saveFormatStep(isUndo: boolean, before: string, after: string): Promise<void> {
-    const [text, formatted] = isUndo ? [after, before] : [before, after];
-    if (!(await this.service.hasFormatStep(this.document.uri, text, formatted))) {
-      return;
-    }
-    if (isUndo) {
-      await this.goOn('undo', text);
-    } else {
-      await this.saveUndo(formatted, undefined);
-    }
-  }
-
-  /** One more step, not more: "changed" handles it. "text" is the text that it starts from. */
-  private async goOn(command: 'undo' | 'redo', text: string): Promise<void> {
-    if (this.document.getText() !== text) {
-      return;
-    }
-    // The command is for the active tab.
-    if (this.isActiveTab()) {
-      await vscode.commands.executeCommand(command);
-    }
-    // Without a step, the same board stays in another layout. Saved, it is not read-only.
-    if (this.document.getText() === text) {
-      await this.saveUndo(text, undefined);
-    }
-  }
-
-  private async saveUndo(
-    step: string,
-    author: Actor | undefined,
-    withoutFormatter = false,
-  ): Promise<void> {
-    const { document } = this;
-    const isSaved = await this.service.saveUndo(document, step, async () => {
-      // The command saves the active tab, so it must be this one.
-      if (withoutFormatter && this.isActiveTab()) {
-        await vscode.commands.executeCommand('workbench.action.files.saveWithoutFormatting');
-        // Unsaved with the same text: the tab changed just then. Another text is a later step.
-        if (!document.isDirty || document.getText() !== step) {
-          return;
-        }
-      }
-      await document.save();
-    });
-    if (isSaved && author?.kind === 'agent') {
-      void vscode.window.showInformationMessage(
-        vscode.l10n.t('Undid a change of {0}. Use Redo to bring it back.', author.name),
-      );
-    }
   }
 
   private async handle(message: BoardFromWebview): Promise<void> {

@@ -133,8 +133,20 @@ function withLines(state: ViewState, lines: HistoryLine[]): ViewState {
   };
 }
 
+/** The .env file of the chosen environment. */
+export function dotenvFileOf({ environments }: MessageOf<'api'>): string {
+  const { selected = '' } = environments;
+  return selected === '' ? '.env' : '.env.' + selected;
+}
+
 /** The empty fields of the last send that still have no value. */
-export function stillEmpty({ emptyFields, fields }: ViewState): string[] {
+export function stillEmpty({
+  emptyFields,
+  fields,
+}: {
+  emptyFields?: { names: readonly string[] } | undefined;
+  fields: { fields: readonly FieldView[] };
+}): string[] {
   return (emptyFields?.names ?? []).filter((name) => {
     const field = fields.fields.find((item) => item.name === name);
     return field !== undefined && isEmpty(field);

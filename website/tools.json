@@ -90,6 +90,13 @@
       "section": "files",
       "text": "Open an OpenAPI file, fill in a request and send it. Read the response and older requests in the same tab.",
       "crop": [505, 150, 450]
+    },
+    {
+      "id": "api-workflows",
+      "name": "API workflows",
+      "section": "files",
+      "text": "Send several requests one after the other, with small scripts between them. Then see the result of each step.",
+      "crop": [510, 110, 450]
     }
   ]
 }

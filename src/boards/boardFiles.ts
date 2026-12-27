@@ -8,7 +8,6 @@
 // node:fs only for realpath (CLAUDE.md, section 9). Errors never have a path of the host: agents
 // read them.
 
-import { randomUUID } from 'node:crypto';
 import { realpath } from 'node:fs/promises';
 import * as path from 'node:path';
 
@@ -19,10 +18,12 @@ import { type Parsed, hasHiddenCharacters } from '../bridge/checks';
 import { BRIDGE_FOLDER } from '../bridge/protocol';
 import { CONTAINER_WORKSPACE, isInsideFolder, toWorkspaceParts } from '../bridge/tools';
 import { findEnvironmentFolders } from '../environment/detection';
-import { ensureEnvironmentFolder, isOnDisk } from '../utils/folders';
+import { ensureEnvironmentFolder, isOnDisk, statType, writeNewFile } from '../utils/folders';
 import { linkKind } from './linkKind';
 import { cleanFileName, freeName, relativeLink } from './links';
 import { AITOOLS_CONTAINER_FOLDER, BOARD_EXTENSION, LIMITS, MAX_PATH_LENGTH } from './types';
+
+export { exists, fileKey, writeNewFile } from '../utils/folders';
 
 export const BOARDS_FOLDER = ['workspace', '.aitools', 'boards'] as const;
 const [WORKSPACE, AITOOLS, BOARDS] = BOARDS_FOLDER;
@@ -38,19 +39,6 @@ const SKIPPED_FOLDERS: readonly string[] = ['node_modules', '.git'];
 
 export function isBoardFile(name: string): boolean {
   return name.toLowerCase().endsWith(BOARD_EXTENSION);
-}
-
-async function typeOf(uri: vscode.Uri): Promise<vscode.FileType | undefined> {
-  try {
-    return (await vscode.workspace.fs.stat(uri)).type;
-  } catch {
-    return undefined;
-  }
-}
-
-/** Also true for a link without a target. */
-export async function exists(uri: vscode.Uri): Promise<boolean> {
-  return (await typeOf(uri)) !== undefined;
 }
 
 /** Is a path below .aitools in a folder that never holds boards? Some systems ignore the case. */
@@ -83,20 +71,6 @@ export async function isReallyInside(folder: vscode.Uri, uri: vscode.Uri): Promi
     return isInsideFolder(root, target);
   } catch {
     return false;
-  }
-}
-
-/** The same text for the same file, no matter how its path is written. */
-export async function fileKey(uri: vscode.Uri): Promise<string> {
-  if (!isOnDisk(uri)) {
-    return uri.toString();
-  }
-  try {
-    return await realpath(uri.fsPath);
-  } catch {
-    const folder = path.dirname(uri.fsPath);
-    const real = await realpath(folder).catch(() => folder);
-    return path.join(real, path.basename(uri.fsPath));
   }
 }
 
@@ -138,7 +112,7 @@ export async function findBoards(
   const root = vscode.Uri.joinPath(environment, WORKSPACE, AITOOLS);
   const boards: { uri: vscode.Uri; containerPath: string }[] = [];
   // Links have one more bit, so they are never equal to these types.
-  if ((await typeOf(root)) !== vscode.FileType.Directory) {
+  if ((await statType(root)) !== vscode.FileType.Directory) {
     return boards;
   }
   const folders: string[][] = [[]];
@@ -197,7 +171,7 @@ export async function resolveBoard(
   let current = vscode.Uri.joinPath(environment, WORKSPACE);
   for (const [index, part] of parts.entries()) {
     current = vscode.Uri.joinPath(current, part);
-    const type = await typeOf(current);
+    const type = await statType(current);
     if (type === undefined) {
       if (!mayBeNew || index === 0) {
         return fail('does not exist.');
@@ -290,7 +264,7 @@ export async function resolveLink(
   ) {
     return outside;
   }
-  const type = (await typeOf(uri)) ?? vscode.FileType.Unknown;
+  const type = (await statType(uri)) ?? vscode.FileType.Unknown;
   const wanted = vscode.FileType.File | (folders ? vscode.FileType.Directory : 0);
   return (type & wanted) === 0 ? missing : { ok: true, value: uri };
 }
@@ -308,34 +282,6 @@ export function imageType(bytes: Uint8Array): string | undefined {
     return 'image/gif';
   }
   return /^RIFF[^]{4}WEBP$/.test(start) ? 'image/webp' : undefined;
-}
-
-/**
- * Writes a new file. False: a file with this name is there, and it stays as it is. First the
- * content gets another name, so nobody sees half a file. VS Code looks for the target first and
- * renames then, so the caller must not run two of these for one target at the same time.
- */
-export async function writeNewFile(
-  folder: vscode.Uri,
-  name: string,
-  content: Uint8Array,
-): Promise<boolean> {
-  const target = vscode.Uri.joinPath(folder, name);
-  if (await exists(target)) {
-    return false;
-  }
-  const temporary = vscode.Uri.joinPath(folder, `.${randomUUID()}.tmp`);
-  try {
-    await vscode.workspace.fs.writeFile(temporary, content);
-    await vscode.workspace.fs.rename(temporary, target, { overwrite: false });
-    return true;
-  } catch (error) {
-    await vscode.workspace.fs.delete(temporary).then(undefined, () => undefined);
-    if (await exists(target)) {
-      return false;
-    }
-    throw error;
-  }
 }
 
 const MAX_ATTEMPTS = 100;

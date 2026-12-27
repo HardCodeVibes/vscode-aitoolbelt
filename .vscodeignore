@@ -7,6 +7,9 @@
 !dist/archiveWorker.js
 !dist/sevenzip/**
 !dist/tableWorker.js
+!dist/scriptWorker.mjs
+!dist/quickjs.wasm
+!dist/micropython.wasm
 !dist/webview/*.js
 !dist/webview/*.css
 !dist/THIRD-PARTY-NOTICES.txt

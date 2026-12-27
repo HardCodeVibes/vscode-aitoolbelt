@@ -88,13 +88,18 @@ export function Fields(props: Props) {
   );
 }
 
-interface LineProps extends Props {
+interface LineProps extends Pick<
+  Props,
+  'dotenvFile' | 'trusted' | 'onValue' | 'onChoose' | 'onRun' | 'onCancel'
+> {
   field: FieldView;
   isEmpty: boolean;
+  /** Below the field. */
+  children?: ReactNode;
 }
 
-function FieldLine(props: LineProps) {
-  const { field, isEmpty } = props;
+export function FieldLine(props: LineProps) {
+  const { field, isEmpty, children } = props;
   const id = useId();
   const isInput = ['text', 'multiline', 'secret'].includes(field.type);
   const hasMessage = field.message !== undefined && field.message !== '';
@@ -120,6 +125,7 @@ function FieldLine(props: LineProps) {
         {field.usedDefault === true && (
           <p className="field-message">{t('Used the default value.')}</p>
         )}
+        {children}
       </div>
     </div>
   );

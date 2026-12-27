@@ -6,19 +6,12 @@
 
 import * as vscode from 'vscode';
 
-import { isOnDisk } from '../utils/folders';
 import { warn } from './dialogs';
-import { type EntryMessage, entryMessage, isBodyReplaced } from './entryView';
+import { type EntryMessage, entryMessage } from './entryView';
 import type { HistoryStore } from './historyStore';
 import type { ApiToWebview } from './protocol';
-import {
-  kindOf,
-  responseText,
-  type SaveChoice,
-  saveBytes,
-  saveName,
-  wholeText,
-} from './responseView';
+import { openResponse, saveResponse } from './responseActions';
+import type { SaveChoice } from './responseView';
 import type { HistoryEntry } from './types';
 
 export class EntryActions {
@@ -99,58 +92,19 @@ export class EntryActions {
 
   async save(id: string, choice: SaveChoice): Promise<void> {
     const response = (await this.read(id))?.response;
-    if (!response || (choice !== 'headers' && this.isBodyMissing(response))) {
-      return;
+    if (response) {
+      await saveResponse(response, choice, this.folder, (target) =>
+        target.toString() === this.fileKey
+          ? vscode.l10n.t('The API client never changes the OpenAPI file. Choose another file.')
+          : undefined,
+      );
     }
-    const contentType = response.headers.find(([name]) => /^content-type$/i.test(name))?.[1];
-    const name = saveName(response.url, choice, contentType);
-    const folder = isOnDisk(this.folder)
-      ? this.folder
-      : vscode.workspace.workspaceFolders?.[0]?.uri;
-    const target = await vscode.window.showSaveDialog({
-      title: vscode.l10n.t('Save Response'),
-      ...(folder ? { defaultUri: vscode.Uri.joinPath(folder, name) } : {}),
-    });
-    if (!target) {
-      return;
-    }
-    if (target.toString() === this.fileKey) {
-      warn(vscode.l10n.t('The API client never changes the OpenAPI file. Choose another file.'));
-      return;
-    }
-    await vscode.workspace.fs.writeFile(target, saveBytes(response, choice));
   }
 
   async openResponse(id: string): Promise<void> {
     const response = (await this.read(id))?.response;
-    if (!response || this.isBodyMissing(response)) {
-      return;
+    if (response) {
+      await openResponse(response);
     }
-    const { headers, body } = response;
-    const { kind, pretty, cut } = responseText(headers, body);
-    const content = cut ? wholeText(headers, body) : pretty;
-    if (kind === 'binary' || content === undefined) {
-      warn(vscode.l10n.t('The response is no text. Save it to a file.'));
-      return;
-    }
-    const type = headers.find(([name]) => /^content-type$/i.test(name))?.[1] ?? '';
-    const language = kindOf(type);
-    const document = await vscode.workspace.openTextDocument({
-      content,
-      language: language === 'text' || language === 'binary' ? 'plaintext' : language,
-    });
-    await vscode.window.showTextDocument(document, { preview: false });
-  }
-
-  private isBodyMissing(response: NonNullable<HistoryEntry['response']>): boolean {
-    if (!isBodyReplaced(response)) {
-      return false;
-    }
-    warn(
-      vscode.l10n.t(
-        'The body could not be stored: hiding the secret values in it takes too long. You can still save the headers.',
-      ),
-    );
-    return true;
   }
 }

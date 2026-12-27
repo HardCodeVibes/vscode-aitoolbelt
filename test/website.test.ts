@@ -140,6 +140,7 @@ describe('addressesOf', () => {
       issues: 'https://github.com/Other/My-Repo/issues',
       changelog: 'https://github.com/Other/My-Repo/blob/main/CHANGELOG.md',
       marketplace: 'https://marketplace.visualstudio.com/items?itemName=me.my-tool',
+      openVsx: 'https://open-vsx.org/extension/me/my-tool',
       owner: 'https://other.github.io/',
       page: 'https://other.github.io/My-Repo/',
       base: '/My-Repo/',

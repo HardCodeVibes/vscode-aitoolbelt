@@ -18,6 +18,7 @@ function escapeHtml(text: string): string {
  * HTML of a WebView that loads `dist/webview/<name>.js` and `<name>-style.css`, with a strict CSP.
  * `texts` are the English texts of the view; the page gets them translated. With "dataImages" the
  * page can show images of "data:" addresses. "data-nonce" is for editors that write their own styles.
+ * "mode" is for a page that has more than one view.
  */
 export function webviewHtml(
   extensionUri: vscode.Uri,
@@ -25,7 +26,7 @@ export function webviewHtml(
   name: string,
   title: string,
   texts: readonly string[],
-  options?: { dataImages?: boolean },
+  options?: { dataImages?: boolean; mode?: string },
 ): string {
   const asset = (...parts: string[]): string =>
     escapeHtml(
@@ -40,6 +41,7 @@ export function webviewHtml(
     `script-src 'nonce-${nonce}'`,
     ...(options?.dataImages === true ? ['img-src data:'] : []),
   ].join('; ');
+  const mode = options?.mode === undefined ? '' : ` data-mode="${escapeHtml(options.mode)}"`;
   return `<!DOCTYPE html>
 <html lang="${escapeHtml(vscode.env.language)}">
 <head>
@@ -51,7 +53,7 @@ export function webviewHtml(
   <title>${escapeHtml(title)}</title>
 </head>
 <body>
-  <div id="root" data-nonce="${nonce}" data-strings="${escapeHtml(JSON.stringify(strings))}"></div>
+  <div id="root" data-nonce="${nonce}"${mode} data-strings="${escapeHtml(JSON.stringify(strings))}"></div>
   <script nonce="${nonce}" src="${asset('webview', name + '.js')}"></script>
 </body>
 </html>`;

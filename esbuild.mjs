@@ -11,6 +11,8 @@
 // - archiveWorker.js the Worker that runs 7-Zip for archives (Node.js)
 // - sevenzip/*       7-Zip (WebAssembly) and its license (copied, not bundled)
 // - tableWorker.js   the Worker that reads table files (Node.js)
+// - scriptWorker.mjs the Worker that runs one script of a workflow (Node.js, ES module)
+// - quickjs.wasm, micropython.wasm  the engines of the scripts (WebAssembly, copied)
 // - webview/*        the React WebViews (browser)
 // - codicons/*       the codicon font for the WebViews
 // - THIRD-PARTY-NOTICES.txt  the licenses of all npm packages in these files (not with --watch)
@@ -20,6 +22,7 @@ import process from 'node:process';
 import * as esbuild from 'esbuild';
 
 import { bundledPackages, thirdPartyNotices } from './scripts/build/notices.ts';
+import { copyEngines, ENGINE_PACKAGES, scriptWorkerOptions } from './scripts/build/scriptWorker.ts';
 
 const production = process.argv.includes('--production');
 const watch = process.argv.includes('--watch');
@@ -98,6 +101,12 @@ const builds = [
   },
   {
     ...common,
+    // Runs in a worker_threads Worker. It loads its engine from dist/ at run time.
+    ...scriptWorkerOptions('.'),
+    outfile: 'dist/scriptWorker.mjs',
+  },
+  {
+    ...common,
     entryPoints: {
       sessions: 'src/webview/sessions/main.tsx',
       'sessions-style': 'src/webview/sessions/sessions.css',
@@ -121,6 +130,8 @@ const builds = [
       'handover-style': 'src/webview/handover/handover.css',
       api: 'src/webview/api/main.tsx',
       'api-style': 'src/webview/api/api.css',
+      'workflow-review': 'src/webview/workflowReview/main.tsx',
+      'workflow-review-style': 'src/webview/workflowReview/workflowReview.css',
       board: 'src/webview/board/main.tsx',
       'board-style': 'src/webview/board/board.css',
     },
@@ -150,6 +161,7 @@ const builds = [
 
 mkdirSync('dist', { recursive: true });
 cpSync('node_modules/esbuild-wasm/esbuild.wasm', 'dist/esbuild.wasm');
+copyEngines('.', 'dist');
 
 // Not bundled, so users can replace these files (LGPL).
 mkdirSync('dist/sevenzip', { recursive: true });
@@ -165,6 +177,7 @@ for (const file of ['codicon.css', 'codicon.ttf']) {
 // License texts that the npm packages do not have in their folders.
 const extraTexts = {
   missing: {
+    '@micropython/micropython-webassembly-pyscript@1.29.0-6': 'licenses/micropython-1.29.0-6.txt',
     'isarray@1.0.0': 'licenses/isarray-1.0.0.txt',
     'saxes@5.0.1': 'licenses/saxes-5.0.1.txt',
   },
@@ -178,7 +191,11 @@ const extraTexts = {
   },
 };
 // These files are copied, so esbuild does not know them. 7-Zip has its own license file.
-const copiedPackages = ['node_modules/esbuild-wasm', 'node_modules/@vscode/codicons'];
+const copiedPackages = [
+  'node_modules/esbuild-wasm',
+  'node_modules/@vscode/codicons',
+  ...ENGINE_PACKAGES,
+];
 
 if (watch) {
   for (const options of builds) {

@@ -14,6 +14,8 @@ import type { ProgressString } from '../progress/protocol';
 import type { PromptString } from '../prompts/protocol';
 import type { WebviewString } from '../sessions/protocol';
 import type { TableString } from '../tables/protocol';
+import type { WorkflowString } from '../workflows/protocol';
+import type { WorkflowReviewString } from '../workflows/reviewProtocol';
 
 let translations: Partial<Record<string, string>> | undefined;
 
@@ -46,7 +48,9 @@ export function t(
     | TableString
     | ProgressString
     | HandoverString
-    | BoardString,
+    | BoardString
+    | WorkflowString
+    | WorkflowReviewString,
   ...args: (string | number)[]
 ): string {
   const value = load()[text] ?? text;

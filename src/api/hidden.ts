@@ -29,18 +29,19 @@ export function secretTexts(pieces: readonly Piece[], hidden: readonly HiddenVal
     secretOf(piece) ? [piece.placeholder?.value ?? '', piece.text] : [],
   );
   const texts = [...values, ...hidden.map(({ value }) => value)].filter(isSecretText);
-  const forms = texts.flatMap((text) => {
-    // Without "=" at the end, so it is also found when a server leaves that out.
-    const base64 = encodeLogin([{ text, as: 'raw' }]).replace(/=+$/, '');
-    return [
-      text,
-      encodePiece({ text, as: 'url' }),
-      encodePiece({ text, as: 'json' }),
-      base64,
-      base64.replaceAll('+', '-').replaceAll('/', '_'),
-    ];
-  });
+  const forms = texts.flatMap((text) => [
+    text,
+    encodePiece({ text, as: 'url' }),
+    encodePiece({ text, as: 'json' }),
+    ...shortBase64(encodeLogin([{ text, as: 'raw' }])),
+  ]);
   return [...new Set(forms)];
+}
+
+/** Base64 without "=" at the end, because a server can leave that out. Also as written in addresses. */
+export function shortBase64(base64: string): string[] {
+  const short = base64.replace(/=+$/, '');
+  return [short, short.replaceAll('+', '-').replaceAll('/', '_')];
 }
 
 /** Also the rule for what mask.ts hides: "1" must not change every number of a response. */

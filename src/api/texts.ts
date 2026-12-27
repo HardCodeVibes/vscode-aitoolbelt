@@ -52,5 +52,7 @@ export function sendErrorText(l10n: L10n, id: SendErrorId): string {
       );
     case 'broken':
       return l10n.t('The answer is not complete, or it cannot be read.');
+    case 'forbiddenHost':
+      return l10n.t('The request may not go to this host.');
   }
 }

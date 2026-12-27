@@ -19,7 +19,7 @@ agrees or asks for it.
 | Internal name | `vscode-aitoolbelt`                                         |
 | Short name    | AI ToolBelt                                                 |
 | Long name     | AI ToolBelt for Visual Studio Code                          |
-| Publisher     | `mkloubert` (Visual Studio Marketplace)                     |
+| Publisher     | `mkloubert` (Visual Studio Marketplace, Open VSX)           |
 | Repository    | https://github.com/HardCodeVibes/vscode-aitoolbelt          |
 | License       | MIT, see `LICENSE`                                          |
 | Icon source   | `app-icon.png` (1024 x 1024), the only source of all icons  |
@@ -33,6 +33,7 @@ It also has an archive editor: a custom editor for archives. It has no command.
 It also has a table editor: custom editors for table files. Only CSV and TSV have commands.
 It also has Kanban boards: a custom editor for `.ai-board` files, three commands and four MCP tools.
 It also has an API client: a custom editor for OpenAPI files (JSON, YAML) and two commands.
+It also has API workflows: a mode of the API client, a custom editor for `.http-workflows` files and two commands.
 
 ### Features
 
@@ -63,6 +64,8 @@ It also has an API client: a custom editor for OpenAPI files (JSON, YAML) and tw
 | AI Tools: Open board as JSON        | `aitoolbelt.openBoardAsJson`         |
 | AI Tools: Open as API client        | `aitoolbelt.openApiClient`           |
 | AI Tools: Open API file as text     | `aitoolbelt.openApiFileAsText`       |
+| AI Tools: Create workflows file     | `aitoolbelt.createWorkflowsFile`     |
+| AI Tools: Open workflows as JSON    | `aitoolbelt.openWorkflowsAsJson`     |
 
 Update this table, `README.md`, `CHANGELOG.md` and the wiki when you add or change a feature. Check the
 website too (section 8, "The website").
@@ -229,7 +232,7 @@ src/
     protocol.ts                pure: WebView messages and PROMPT_STRINGS
     scriptRunner.ts            loads scripts with sucrase and an own require (no vscode)
     promptState.ts             field values and script approval in workspaceState
-    fieldSession.ts            fields, values and scripts, shared by the form and the API client
+    fieldSession.ts            fields, values and scripts, shared by the form, the API client and workflows
     promptEditor.ts            the form (CustomTextEditorProvider)
     targets.ts                 agent terminals, Quick Pick, paste into the terminal
     languageFeatures.ts        completion, hover and diagnostics
@@ -383,6 +386,23 @@ src/
     apiEditor.ts, entryActions.ts, dialogs.ts
                                custom editor, actions of a history entry, messages
     openApiContext.ts          context key aitoolbelt.isOpenApi
+    messageChecks.ts           pure: checks of the messages of the client and of its workflows
+    places.ts, responseActions.ts, secretQuestion.ts
+                               environment of a file, save a response, question before a secret is sent
+  workflows/                   API workflows (.http-workflows)
+    types.ts, format.ts        pure: file format, limits, checks
+    operations.ts, hosts.ts, workflowFields.ts
+                               pure: changes of a file, allowed hosts, fields of a workflow
+    runner.ts                  pure: runs the steps; sender, engine and questions are passed in
+    scriptCalls.ts, scriptRequest.ts, secretMarkers.ts, runMask.ts
+                               pure: calls of a script, its requests, markers of secrets, hides secrets
+    approval.ts, review*.ts    approval of a workflow, page that shows it before the first run
+    runStore.ts                runs in globalStorage
+    workflowService.ts         the only code that writes a workflow file
+    workflowSession.ts         one open file, shared by the API client and the own editor
+    workflowEditor.ts          custom editor
+    engine/                    scripts in a Worker: worker.ts (entry of dist/scriptWorker.mjs),
+                               QuickJS, MicroPython and its locks, client.ts
   sessions/                    coding sessions feature
     collector.ts               runs IN the container (node built-ins only): reads sessions
     collectorMain.ts           entry of dist/collector.js (sent to `node -` on stdin)
@@ -403,6 +423,8 @@ src/
     handover/                  "Handover" UI
     board/                     "Board" UI (rows, cards, dialog, drag and drop)
     api/                       "API Client" UI (endpoints, request, fields, response, history)
+      workflows/               UI of the workflows, also in the editor "API Workflows"
+    workflowReview/            "Workflow Review" UI
     shared/                    code editor (CodeMirror), colors of HTTP text, typed values
     StatusIcon.tsx             status icon, used by both
   utils/                       small helpers (docker, exec, tasks, folders, WebView HTML)
@@ -413,6 +435,7 @@ test/                          Vitest unit tests (*.test.ts) for pure modules
   webview/                     React tests (*.test.tsx, happy-dom)
 scripts/                       build helper scripts
   build/notices.ts             makes the text of dist/THIRD-PARTY-NOTICES.txt
+  build/scriptWorker.ts        packages and files of both script engines
   demos/                       records the demo GIFs (see section 8, "Demo GIFs")
     demos.json                 list of the demos and what they cover, exceptions, pending recordings
     scenes/                    one file per demo: what happens in the GIF
@@ -440,9 +463,10 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
 - **Bundling:** esbuild (`esbuild.mjs`) builds `dist/extension.js` (CommonJS, `vscode` is
   external), `dist/collector.js` (Node.js, runs in the container), `dist/bridge.js`,
   `dist/appBundler.js` (Worker of the app bundler, esbuild-wasm inside), `dist/archiveWorker.js`
-  (Worker of 7-Zip), `dist/tableWorker.js` (Worker of the table readers), `dist/webview/*` (browser)
+  (Worker of 7-Zip), `dist/tableWorker.js` (Worker of the table readers), `dist/scriptWorker.mjs` (Worker of
+  the workflow scripts, ES module), `dist/webview/*` (browser)
   and copies the codicon font to `dist/codicons/`,
-  `esbuild.wasm` to `dist/` and `sevenzip-wasm` (JS, WASM, license) to `dist/sevenzip/`. It writes the
+  `esbuild.wasm`, `quickjs.wasm` and `micropython.wasm` to `dist/` and `sevenzip-wasm` (JS, WASM, license) to `dist/sevenzip/`. It writes the
   licenses of all bundled npm packages to `dist/THIRD-PARTY-NOTICES.txt`. Runtime npm
   dependencies are bundled; keep them few. Exception: `sevenzip-wasm` is not bundled, so users can
   replace it (LGPL).
@@ -450,6 +474,9 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   `localResourceRoots` only `dist/`. The WebView only sends messages (`protocol.ts`); the
   extension checks each message and does the work. No Node.js or `vscode` imports in
   `src/webview/`.
+- **Workflow scripts are hostile.** A script of a workflow MUST NEVER get files, programs, packages, the network or an
+  object of the extension, only the functions of `ctx`. The extension MUST check each message of the Worker as if a
+  stranger wrote it.
 - **Agent data is read-only.** Never write into the session files or databases of an agent.
   Own data (titles, favorites) goes into `workspace/.aitools/settings.user.json`. Keep all
   other keys of that file, and never overwrite it when it is not valid JSON.
@@ -465,6 +492,7 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   because the extension runs where the files are (see section 9). The same is true for the archive code in
   `src/archives/`, but not for its pure modules: 7-Zip needs real paths. Path checks of the bridge, the
   mockups, the boards and the API client may use `realpath` and `stat` of `node:fs`, because `vscode.workspace.fs` cannot resolve links.
+  The Worker of the workflow scripts may use `node:fs` to read its two WASM files.
 - **Never use `unzipper` or the `stream` API of ExcelJS.** ExcelJS 4.4.0 brings an `unzipper` with a
   security hole (GHSA-2756-j7rr-9464: a prepared ZIP file can write outside of the target folder).
   Read Excel files with `workbook.xlsx.load` and ZIP files with `fflate`. ESLint checks the imports.
@@ -582,7 +610,7 @@ update README, CHANGELOG and wiki.
 
 ---
 
-## 7. Release (Visual Studio Marketplace)
+## 7. Release (Visual Studio Marketplace and Open VSX)
 
 - The version is in `package.json` (semantic versioning). `CHANGELOG.md` has one section per
   version, newest first, in the format `## [x.y.z] - YYYY-MM-DD`.
@@ -608,13 +636,19 @@ update README, CHANGELOG and wiki.
 - `.github/workflows/release.yml` runs when the user pushes a tag `v<version>`: it sets the version of
   the extension from the tag (the version in `package.json` does not have to match, but `CHANGELOG.md`
   MUST have a section for it), checks, builds the `.vsix` file, creates a GitHub release with it, and
-  then publishes the same file to the Marketplace with **Trusted Publishing** (`vsce publish --oidc`), so there is no token. The notes are the section
+  then publishes the same file to the Marketplace with **Trusted Publishing** (`vsce publish --oidc`), so there is no token. The job `publish-open-vsx`
+  publishes the same file to Open VSX. The two publish jobs are independent. The notes are the section
   of the version in `CHANGELOG.md` of the default branch.
 - A run by hand (with a tag) and tags like `v1.2.3-beta` only create the GitHub release. They never
   publish.
 - The Trusted Publishing policy on the Marketplace names the repository, the file `release.yml` and the
   environment `marketplace`. Do not rename the file or the environment, and keep the publish job in this
   file. If one of them must change, tell the user to change the policy too.
+- Open VSX: the job `publish-open-vsx` uses the environment `open-vsx` and its secret `OVSX_PAT`. When the
+  trusted publisher is set up on Open VSX, the user deletes the secret, and `ovsx` uses Trusted Publishing by
+  itself. Do not rename the job, the file or the environment. NEVER write the token into a file, a log or a
+  chat, and give it only to the step of `ovsx`. `test/release.test.ts` checks
+  that only the step of `ovsx` has the token.
 - A release created by a workflow (`GITHUB_TOKEN`) does not start other workflows. Do not
   build a chain "release published -> publish" on it.
 - **`CHANGELOG.md` is shown to users** in the extension (after an update and with
@@ -623,7 +657,7 @@ update README, CHANGELOG and wiki.
 - `test/changelog.test.ts` checks `CHANGELOG.md`: versions newest first, no "### " heading twice in one version.
 - `.vscodeignore` is an allowlist: only `dist/extension.js`, `dist/collector.js`,
   `dist/bridge.js`, `dist/appBundler.js`, `dist/esbuild.wasm`, `dist/archiveWorker.js`,
-  `dist/sevenzip/`, `dist/tableWorker.js`, `dist/webview/*.js`, `dist/webview/*.css`,
+  `dist/sevenzip/`, `dist/tableWorker.js`, `dist/scriptWorker.mjs`, `dist/quickjs.wasm`, `dist/micropython.wasm`, `dist/webview/*.js`, `dist/webview/*.css`,
   `dist/THIRD-PARTY-NOTICES.txt`, `dist/codicons/`, `package.json`,
   `package.nls.json`,
   `README.md`, `CHANGELOG.md`, `LICENSE` and the needed icons go into the `.vsix` file.
@@ -704,6 +738,16 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-27 | Release: a pushed version tag also publishes to Open VSX, with a token until Trusted Publishing is set up there.                                                                                                                        |
+| 2026-12-27 | Workflows: the approval covers the content, the hosts, and the `server` text of the file. Another server is covered only by its host.                                                                                                   |
+| 2026-12-27 | Workflows: own workflows run at once. Workflows from outside, and changes outside of the view, need the review page first.                                                                                                              |
+| 2026-12-27 | Workflows: a change of the user in the view keeps the approval. It does not approve a `server` of the file that the user did not review.                                                                                                |
+| 2026-12-27 | Workflows: approved hosts are stored as SHA-256. The page shows placeholders, and the real host only on request.                                                                                                                        |
+| 2026-12-27 | Workflows: scripts get a marker from `ctx.secret(name)`, never the value. `${...}` in a script is plain text.                                                                                                                           |
+| 2026-12-27 | Workflows: scripts run in QuickJS (TypeScript) and MicroPython (Python), one Worker per script. Check the locks at each new version (wiki page Development).                                                                            |
+| 2026-12-27 | Workflows: the file system of MicroPython is read-only for scripts. QuickJS has 96 MB of WASM memory.                                                                                                                                   |
+| 2026-12-27 | Workflows: the `openapi` link of the file wins in both editors. `server` may have placeholders.                                                                                                                                         |
+| 2026-12-27 | Workflows: text that is not saved yet may stay in the state of the WebView. Values of fields and secrets never do.                                                                                                                      |
 | 2026-12-27 | Bridge, clipboard: the tool answers at once. The agent does not learn if the user copied the text.                                                                                                                                      |
 | 2026-12-27 | Bridge, clipboard: one popup per text (**Copy**, **Show Text**), at most 3 at once. No list of waiting texts.                                                                                                                           |
 | 2026-12-26 | API client: layout B. The endpoints are in a search bar, the request is next to the response, the history is below.                                                                                                                     |

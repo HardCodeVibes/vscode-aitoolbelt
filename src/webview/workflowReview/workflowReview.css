@@ -1,0 +1,488 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* The review page of workflows. Only VS Code theme variables (light, dark, high contrast). */
+
+:root {
+  --line: var(--vscode-contrastBorder, var(--vscode-panel-border, var(--vscode-widget-border)));
+  --dim: var(--vscode-descriptionForeground);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.5;
+}
+
+h1,
+h2,
+p,
+ul,
+ol,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+ul,
+ol {
+  list-style: none;
+}
+
+h1,
+h2 {
+  font-size: 1em;
+  font-weight: 600;
+}
+
+code {
+  padding: 0;
+  color: inherit;
+  background: none;
+  font-family: var(--vscode-editor-font-family);
+  font-size: 0.95em;
+  overflow-wrap: anywhere;
+}
+
+:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: -1px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.dim {
+  color: var(--dim);
+}
+
+.grow {
+  flex: 1;
+}
+
+.chip {
+  flex: none;
+  padding: 0 7px;
+  border: 1px solid var(--vscode-contrastBorder, var(--dim));
+  border-radius: 9px;
+  font-size: 0.85em;
+}
+
+.chip:is(.is-new, .is-changed, .is-newHost) {
+  border-color: var(--vscode-contrastBorder, var(--vscode-editorWarning-foreground));
+}
+
+.note {
+  padding: 6px 12px;
+  border-left: 3px solid var(--vscode-textLink-foreground);
+  background: var(--vscode-textBlockQuote-background);
+  overflow-wrap: anywhere;
+}
+
+.note.is-warning {
+  border-left-color: var(--vscode-editorWarning-foreground);
+}
+
+/* ---------- frame ---------- */
+
+/* Hidden texts for screen readers are absolute: they must not make the page longer. */
+.review {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+header,
+footer {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  align-items: center;
+  padding: 7px 14px;
+}
+
+header {
+  border-bottom: 1px solid var(--line);
+}
+
+header h2,
+header .codicon {
+  flex: none;
+}
+
+.file {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+footer {
+  flex-wrap: wrap;
+  border-top: 1px solid var(--line);
+}
+
+.main {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.side {
+  display: flex;
+  flex: 0 0 270px;
+  flex-direction: column;
+  min-width: 0;
+  border-right: 1px solid var(--line);
+  background: var(--vscode-sideBar-background);
+}
+
+nav {
+  flex: 1;
+  min-height: 60px;
+  overflow: auto;
+  padding: 6px 0;
+}
+
+nav button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  padding: 3px 12px;
+  border: 0;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+nav .codicon {
+  flex: none;
+}
+
+nav .label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+nav button:hover {
+  background: var(--vscode-list-hoverBackground);
+  outline: 1px dashed var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+
+nav button[aria-current] {
+  color: var(--vscode-list-activeSelectionForeground);
+  background: var(--vscode-list-activeSelectionBackground);
+  outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+
+nav button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+.what {
+  flex: 0 1 auto;
+  max-height: 45%;
+  overflow: auto;
+  padding: 9px 12px;
+  border-top: 1px solid var(--line);
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 2px 14px;
+  margin-top: 6px;
+}
+
+.what dl {
+  grid-template-columns: 1fr;
+  gap: 0;
+  font-size: 0.95em;
+}
+
+dt {
+  color: var(--dim);
+}
+
+dd {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.what dd {
+  margin-bottom: 5px;
+}
+
+.what dd bdi {
+  display: block;
+}
+
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* ---------- overview ---------- */
+
+.overview {
+  flex: 1;
+  overflow: auto;
+  padding: 14px 22px 22px;
+}
+
+.overview > * {
+  max-width: 760px;
+}
+
+.overview .note {
+  margin-bottom: 8px;
+}
+
+/* A very long title or description must not push the hosts out of sight. */
+.overview h1 {
+  max-height: 6em;
+  overflow: auto;
+  margin: 14px 0 4px;
+  font-size: 1.25em;
+  overflow-wrap: anywhere;
+}
+
+.overview section {
+  margin-top: 20px;
+}
+
+.overview section > h2 {
+  margin-bottom: 5px;
+}
+
+.overview p {
+  margin: 4px 0;
+}
+
+:is(p, .rows div) .codicon {
+  color: var(--vscode-editorWarning-foreground);
+  vertical-align: text-bottom;
+}
+
+/* The text of somebody else: the frame shows where it starts and ends. */
+.description {
+  flex: none;
+  margin-top: 20px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+
+.markdown {
+  max-height: 30vh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+
+.markdown :is(p, ul, ol, pre, blockquote) {
+  margin: 4px 0;
+}
+
+.markdown :is(ul, ol) {
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.markdown ol {
+  list-style: decimal;
+}
+
+.markdown pre {
+  white-space: pre-wrap;
+}
+
+main > .description {
+  margin: 0 14px 8px;
+}
+
+main > .line {
+  flex: none;
+  max-height: 20vh;
+  overflow: auto;
+  padding: 0 14px 8px;
+}
+
+.default,
+.overview .note {
+  max-height: 30vh;
+  overflow: auto;
+}
+
+.rows,
+.names {
+  max-height: 60vh;
+  overflow: auto;
+}
+
+.rows li {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  padding: 5px 0;
+}
+
+.rows li > .codicon {
+  flex: none;
+  margin-top: 3px;
+}
+
+.rows li > div {
+  flex: 1;
+  min-width: 0;
+}
+
+vscode-button .codicon {
+  margin-right: 5px;
+}
+
+.rows vscode-button {
+  flex: none;
+}
+
+.steps li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) 84px minmax(0, 1.6fr);
+  gap: 8px;
+  padding: 3px 0;
+  overflow-wrap: anywhere;
+}
+
+.steps :is(b, code) {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+
+/* ---------- code ---------- */
+
+.bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: center;
+  max-height: 30vh;
+  overflow: auto;
+  padding: 7px 14px;
+  overflow-wrap: anywhere;
+}
+
+.code-editor,
+.diff {
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+
+.diff {
+  overflow: auto;
+  padding: 8px 0;
+  font-family: var(--vscode-editor-font-family);
+  font-size: var(--vscode-editor-font-size);
+}
+
+.diff-block {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 3800px;
+}
+
+.diff-line {
+  display: flex;
+  min-height: 1.46em;
+  line-height: 1.46;
+}
+
+.diff-line span {
+  flex: 0 0 28px;
+  text-align: center;
+  white-space: pre;
+}
+
+.diff-line bdi {
+  min-width: 0;
+  padding-right: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.diff-line.is-added {
+  background: var(--vscode-diffEditor-insertedLineBackground);
+  outline: 1px dashed var(--vscode-diffEditor-insertedTextBorder, transparent);
+  outline-offset: -1px;
+}
+
+.diff-line.is-removed {
+  background: var(--vscode-diffEditor-removedLineBackground);
+  outline: 1px dashed var(--vscode-diffEditor-removedTextBorder, transparent);
+  outline-offset: -1px;
+}
+
+/* ---------- narrow ---------- */
+
+@media (max-width: 640px) {
+  .main {
+    flex-direction: column;
+  }
+
+  .side {
+    flex: none;
+    max-height: 30vh;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  /* The overview has the same in full. */
+  .what {
+    display: none;
+  }
+
+  .overview {
+    padding: 12px 14px;
+  }
+
+  .rows li {
+    flex-wrap: wrap;
+  }
+
+  .steps li {
+    grid-template-columns: 24px minmax(0, 1fr) max-content;
+  }
+
+  .steps li > code {
+    grid-column: 2 / -1;
+  }
+}

@@ -5,6 +5,8 @@
 import type * as vscode from 'vscode';
 
 import { COPY_FORMATS, type CopyFormat } from './copyAs/formats';
+import type { RequestServer } from './fill';
+import type { ApiServer } from './types';
 
 /**
  * What the API client remembers, by the URI of the OpenAPI file. The text of a draft has only placeholders,
@@ -48,6 +50,15 @@ export function setDraft(state: vscode.Memento, fileKey: string, draft: Draft): 
   return state.update(KEY_DRAFTS, { ...readMap(state, KEY_DRAFTS), [fileKey]: draft });
 }
 
+/** The server that the user chose, else the first one of the file. Only an own address is "typed". */
+export function chosenServer(
+  draft: Draft | undefined,
+  servers: readonly ApiServer[],
+): RequestServer | undefined {
+  const url = draft?.server ?? servers[0]?.url ?? '';
+  return url === '' ? undefined : { url, typed: !servers.some((server) => server.url === url) };
+}
+
 /** The chosen .env file: '' = Default. undefined: the user chose none. */
 export function getEnvironment(state: vscode.Memento, fileKey: string): string | undefined {
   const value = readMap(state, KEY_ENVIRONMENTS)[fileKey];
@@ -60,6 +71,18 @@ export function setEnvironment(
   name: string,
 ): Thenable<void> {
   return state.update(KEY_ENVIRONMENTS, { ...readMap(state, KEY_ENVIRONMENTS), [fileKey]: name });
+}
+
+/**
+ * The .env file that is used, from the ones that are there. A stored choice stays, also when its file is
+ * gone: no other file takes its place.
+ */
+export function selectedEnvironment(
+  state: vscode.Memento,
+  fileKey: string,
+  names: readonly string[],
+): string | undefined {
+  return getEnvironment(state, fileKey) ?? (names.includes('') ? '' : undefined);
 }
 
 /** The last format of "Copy As", for all files. */

@@ -641,6 +641,14 @@ describe('request', () => {
 });
 
 describe('copy as', () => {
+  it('has names for the buttons, also when only their icons are there', () => {
+    openClient();
+    for (const name of ['Add to Workflow', 'Copy As']) {
+      expect(button(name).getAttribute('aria-label')).toBe(name);
+      expect(button(name).title).toBe(name);
+    }
+  });
+
   it('has all formats in groups, with the last choice on top', async () => {
     openClient();
     await userEvent.click(button('Copy As'));

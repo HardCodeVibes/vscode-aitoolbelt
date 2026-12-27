@@ -83,9 +83,17 @@ export interface ApiResponse {
 /**
  * - network: no answer, for example because nobody listens.
  * - broken: the answer is not complete, or it cannot be read or unpacked.
+ * - forbiddenHost: "isAllowedHost" refused the address or a redirect. Only workflows have it.
  */
 export type SendErrorId =
-  'cancelled' | 'timeout' | 'tooBig' | 'tooManyRedirects' | 'network' | 'certificate' | 'broken';
+  | 'cancelled'
+  | 'timeout'
+  | 'tooBig'
+  | 'tooManyRedirects'
+  | 'network'
+  | 'certificate'
+  | 'broken'
+  | 'forbiddenHost';
 
 /** Time and UUID of a history entry. An id can come from the WebView, so it must not become another path. */
 export const ENTRY_ID = /^\d{1,16}-[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/;

@@ -31,6 +31,7 @@ interface Props extends EntryActions {
 }
 
 type Entry = MessageOf<'entry'>;
+type Answer = Pick<Entry, 'head' | 'body'>;
 
 export function ResponsePane(props: Props) {
   const { state, isRaw, onRaw, onToggleSent, onSubmit, onOpenList } = props;
@@ -77,58 +78,17 @@ export function ResponsePane(props: Props) {
           )}
         </span>
         <span className="actions">
-          {hasText && (
-            <span className="segments" role="group" aria-label={t('Format')}>
-              {[false, true].map((value) => (
-                <button
-                  key={String(value)}
-                  type="button"
-                  aria-pressed={isRaw === value}
-                  onClick={() => {
-                    onRaw(value);
-                  }}
-                >
-                  {value ? t('Raw') : t('Pretty')}
-                </button>
-              ))}
-            </span>
-          )}
+          {hasText && <FormatSwitch isRaw={isRaw} onRaw={onRaw} />}
           {hasResponse && isStored && (
-            <>
-              <button
-                type="button"
-                className="icon-button"
-                title={t('Open in Editor')}
-                aria-label={t('Open in Editor')}
-                onClick={() => {
-                  onOpenResponse(id);
-                }}
-              >
-                <i className="codicon codicon-go-to-file" aria-hidden="true" />
-              </button>
-              <MenuButton
-                label={t('Save')}
-                icon="save"
-                groups={[
-                  {
-                    items: (
-                      [
-                        ['all', t('Headers and body'), '.http'],
-                        ['headers', t('Headers only'), '.http-header'],
-                        ['body', t('Body only'), entry.bodyEnding ?? ''],
-                      ] as const
-                    ).map(([choice, label, detail]) => ({
-                      key: choice,
-                      label,
-                      detail,
-                      onChoose: () => {
-                        onSave(id, choice);
-                      },
-                    })),
-                  },
-                ]}
-              />
-            </>
+            <ResponseActions
+              bodyEnding={entry.bodyEnding}
+              onOpen={() => {
+                onOpenResponse(id);
+              }}
+              onSave={(choice) => {
+                onSave(id, choice);
+              }}
+            />
           )}
         </span>
       </div>
@@ -217,6 +177,74 @@ export function ResponsePane(props: Props) {
   );
 }
 
+export function FormatSwitch({
+  isRaw,
+  onRaw,
+}: {
+  isRaw: boolean;
+  onRaw: (isRaw: boolean) => void;
+}) {
+  return (
+    <span className="segments" role="group" aria-label={t('Format')}>
+      {[false, true].map((value) => (
+        <button
+          key={String(value)}
+          type="button"
+          aria-pressed={isRaw === value}
+          onClick={() => {
+            onRaw(value);
+          }}
+        >
+          {value ? t('Raw') : t('Pretty')}
+        </button>
+      ))}
+    </span>
+  );
+}
+
+export function ResponseActions(props: {
+  bodyEnding: string | undefined;
+  onOpen: () => void;
+  onSave: (choice: SaveChoice) => void;
+}) {
+  const { bodyEnding = '', onOpen, onSave } = props;
+  return (
+    <>
+      <button
+        type="button"
+        className="icon-button"
+        title={t('Open in Editor')}
+        aria-label={t('Open in Editor')}
+        onClick={onOpen}
+      >
+        <i className="codicon codicon-go-to-file" aria-hidden="true" />
+      </button>
+      <MenuButton
+        label={t('Save')}
+        icon="save"
+        groups={[
+          {
+            items: (
+              [
+                ['all', t('Headers and body'), '.http'],
+                ['headers', t('Headers only'), '.http-header'],
+                ['body', t('Body only'), bodyEnding],
+              ] as const
+            ).map(([choice, label, detail]) => ({
+              key: choice,
+              label,
+              detail,
+              onChoose: () => {
+                onSave(choice);
+              },
+            })),
+          },
+        ]}
+      />
+    </>
+  );
+}
+
 function Status({ line, head }: Entry) {
   const duration = line.durationMs;
   const text = /^HTTP\/\S+ +(\d+[^\r\n]*)/.exec(head)?.[1]?.trim() ?? line.status;
@@ -232,7 +260,7 @@ function Status({ line, head }: Entry) {
   );
 }
 
-function BodyNote({ head, body }: Entry) {
+export function BodyNote({ head, body }: Answer) {
   if (body?.kind === 'binary') {
     const type = /^content-type:\s*([^;\r\n]+)/im.exec(head)?.[1]?.trim();
     const parts = [type, formatSize(body.size)].filter(Boolean).join(', ');
@@ -246,7 +274,7 @@ function BodyNote({ head, body }: Entry) {
   ) : null;
 }
 
-function responseText({ head, body }: Entry, isRaw: boolean): string {
+export function responseText({ head, body }: Answer, isRaw: boolean): string {
   const text = (isRaw ? body?.raw : body?.pretty) ?? '';
   const start = head.trimEnd().replaceAll('\r\n', '\n');
   return text === '' ? start : start + '\n\n' + text;

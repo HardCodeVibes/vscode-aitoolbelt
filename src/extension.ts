@@ -52,6 +52,12 @@ import {
   openTableAsText,
 } from './commands/tableCommands';
 import { SEND_TEXT_COMMAND_ID, SUBMIT_TEXT_COMMAND_ID, sendTextCommand } from './commands/sendText';
+import {
+  CREATE_WORKFLOWS_FILE_COMMAND_ID,
+  OPEN_WORKFLOWS_AS_JSON_COMMAND_ID,
+  createWorkflowsFile,
+  openWorkflowsAsJson,
+} from './commands/workflowCommands';
 import { pruneReviewStore } from './apps/agentTools';
 import { pruneCache } from './apps/appCache';
 import { registerAppFoldersContext } from './apps/appRegistry';
@@ -91,6 +97,9 @@ import { ProgressStore } from './progress/store';
 import { registerPromptLanguageFeatures } from './prompts/languageFeatures';
 import { registerPromptEditor } from './prompts/promptEditor';
 import { registerTableEditors } from './tables/tableEditor';
+import { createShowReview } from './workflows/reviewPanel';
+import { registerWorkflowEditor } from './workflows/workflowEditor';
+import { createWorkflowParts } from './workflows/workflowParts';
 
 let archives: ArchiveRegistry | undefined;
 
@@ -189,6 +198,12 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(OPEN_API_FILE_AS_TEXT_COMMAND_ID, (uri?: unknown) =>
       runSafely(() => openApiFileAsText(uri)),
     ),
+    vscode.commands.registerCommand(OPEN_WORKFLOWS_AS_JSON_COMMAND_ID, (uri?: unknown) =>
+      runSafely(() => openWorkflowsAsJson(uri)),
+    ),
+    vscode.commands.registerCommand(CREATE_WORKFLOWS_FILE_COMMAND_ID, () =>
+      runSafely(createWorkflowsFile),
+    ),
     // The bundler Worker of AI apps stops with the extension.
     { dispose: disposeBundler },
   );
@@ -222,8 +237,13 @@ export function activate(context: vscode.ExtensionContext): void {
   // .ai-board files: the Kanban board.
   registerBoardEditor(context, boards);
 
+  // .http-workflows files: requests and scripts that run one after the other.
+  const workflows = createWorkflowParts(context, createShowReview(context));
+  context.subscriptions.push(workflows.service);
+  registerWorkflowEditor(workflows);
+
   // OpenAPI files (.json, .yaml): the API client, and its button in the text editor.
-  registerApiEditor(context);
+  registerApiEditor(context, workflows);
   registerOpenApiContext(context);
 
   // Archives (.zip, .7z, .tar.gz, ...): the editor, and the files in them.

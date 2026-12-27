@@ -5,11 +5,12 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 interface Contributes {
   customEditors: { viewType: string; priority: string; selector: unknown }[];
   commands: { command: string; title: string; category?: string; icon?: string }[];
+  languages: { id: string; extensions?: string[] }[];
   menus: Record<string, { command?: string; when?: string; group?: string }[]>;
 }
 
@@ -59,4 +60,36 @@ it('shows each button only where it helps', () => {
       'activeCustomEditorId == aitoolbelt.apiClient',
     ]);
   }
+});
+
+describe('workflows', () => {
+  it('has an own editor for .http-workflows files, which are JSON', () => {
+    expect(contributes.customEditors).toContainEqual({
+      viewType: 'aitoolbelt.httpWorkflows',
+      displayName: '%customEditor.httpWorkflows.displayName%',
+      selector: [{ filenamePattern: '*.http-workflows' }],
+      priority: 'default',
+    });
+    expect(names['customEditor.httpWorkflows.displayName']).toBe('API Workflows');
+    expect(contributes.languages.find(({ id }) => id === 'json')?.extensions).toContain(
+      '.http-workflows',
+    );
+  });
+
+  it.each([
+    ['openWorkflowsAsJson', 'Open workflows as JSON'],
+    ['createWorkflowsFile', 'Create workflows file'],
+  ])('has the command %s', (command, title) => {
+    expect(
+      contributes.commands.find((entry) => entry.command === `aitoolbelt.${command}`),
+    ).toMatchObject({ title: `%command.${command}.title%`, category: '%command.category%' });
+    expect(names[`command.${command}.title`]).toBe(title);
+  });
+
+  it('shows the button only in its editor', () => {
+    const when = 'activeCustomEditorId == aitoolbelt.httpWorkflows';
+    expect(whenIn('editor/title', 'aitoolbelt.openWorkflowsAsJson')).toEqual([when]);
+    expect(whenIn('commandPalette', 'aitoolbelt.openWorkflowsAsJson')).toEqual([when]);
+    expect(whenIn('editor/title', 'aitoolbelt.createWorkflowsFile')).toEqual([]);
+  });
 });

@@ -12,26 +12,38 @@ import type { VsCodeApi } from '../vscodeApi';
 import { Detail } from './Detail';
 import { EndpointBar, type EndpointBarHandle } from './EndpointBar';
 import { EndpointDetails } from './EndpointDetails';
-import { Header } from './Header';
+import { Header, type Mode } from './Header';
 import { History } from './History';
+import { leaveField } from './leaveField';
 import { isInCodeEditor, pageKey } from './pageKeys';
 import { RequestPane } from './RequestPane';
 import { RequestText } from './requestText';
 import { ResponsePane } from './ResponsePane';
 import { Splitter, useIsNarrow } from './Splitter';
-import { type MessageOf, reduce, START_STATE } from './viewState';
+import { dotenvFileOf, type MessageOf, reduce, START_STATE } from './viewState';
+import { stepOfRequest } from './workflows/newSteps';
+import { useWorkflows, type WorkflowsKept } from './workflows/useWorkflows';
+import { runNow, Workflows } from './workflows/Workflows';
 
 export { EDIT_DELAY_MS } from './requestText';
 
-/** Kept by VS Code for this tab. Never a text of the user. */
-export interface PageState {
+/** Kept by VS Code for this tab. Of the user, it has only typed texts of workflows that are not saved. */
+export interface PageState extends WorkflowsKept {
   /** Percent. */
   requestShare: number;
   historyShare: number;
   isRaw: boolean;
+  mode: Mode;
+  /** What is open in the workflows. */
+  runShare?: number;
 }
 
-const START_PAGE: PageState = { requestShare: 50, historyShare: 24, isRaw: false };
+const START_PAGE: PageState = {
+  requestShare: 50,
+  historyShare: 24,
+  isRaw: false,
+  mode: 'requests',
+};
 
 const share = (value: number) => ({ '--share': value }) as CSSProperties;
 
@@ -83,10 +95,49 @@ export function App({ api: vscode }: { api: VsCodeApi<ApiFromWebview, PageState>
     }
   };
 
+  // The newest state, not the one of this render: it has the drafts.
+  const keep = (change: Partial<PageState>): void => {
+    vscode.setState({ ...START_PAGE, ...vscode.getState(), ...change });
+  };
   const changePage = (change: Partial<PageState>): void => {
-    const next = { ...page, ...change };
-    setPage(next);
-    vscode.setState(next);
+    setPage((before) => ({ ...before, ...change }));
+    keep(change);
+  };
+
+  const [workflows, workflowsState] = useWorkflows(
+    (message) => {
+      vscode.postMessage({ type: 'workflows', message });
+    },
+    page,
+    changePage,
+    (drafts) => {
+      keep({ drafts });
+    },
+  );
+  const { mode } = page;
+  const hasApi = api !== undefined;
+  // Texts of the last page must reach the file, also when the user does not open the workflows.
+  const hasDrafts = Object.keys(workflowsState.drafts).length > 0;
+  useEffect(() => {
+    if (hasApi && (mode === 'workflows' || hasDrafts)) {
+      workflows.open();
+    }
+  }, [workflows, hasApi, mode, hasDrafts]);
+
+  /** The title of the endpoint is the title of the step, when the request still fits. */
+  const addToWorkflow = (workflow: string | undefined): void => {
+    const endpoint = api?.info.endpoints.find(({ id }) => id === endpointId);
+    const isSame =
+      endpoint &&
+      text.current
+        .trimStart()
+        .toUpperCase()
+        .startsWith(endpoint.method.toUpperCase() + ' ');
+    changePage({ mode: 'workflows' });
+    workflows.addRequest(
+      workflow,
+      stepOfRequest(text.current, isSame ? endpoint.title : undefined),
+    );
   };
 
   const fill = (id: string): void => {
@@ -109,6 +160,10 @@ export function App({ api: vscode }: { api: VsCodeApi<ApiFromWebview, PageState>
   };
 
   const onMessage = useEffectEvent((message: ApiToWebview) => {
+    if (message.type === 'workflows') {
+      workflows.receive(message.message);
+      return;
+    }
     if (message.type === 'draft' || message.type === 'filled') {
       text.take(message.text, message.type === 'filled' || message.isFilled === true);
       editor.current?.replaceAll(message.text);
@@ -134,12 +189,16 @@ export function App({ api: vscode }: { api: VsCodeApi<ApiFromWebview, PageState>
     }
     if (key === 'enter') {
       event.preventDefault();
-      if (!event.repeat) {
+      if (!event.repeat && mode === 'workflows') {
+        runNow(workflows);
+      } else if (!event.repeat) {
         send(false);
       }
     } else if (key === 'k') {
       event.preventDefault();
-      openList();
+      if (mode === 'requests') {
+        openList();
+      }
     }
   });
 
@@ -191,6 +250,12 @@ export function App({ api: vscode }: { api: VsCodeApi<ApiFromWebview, PageState>
     <div className="api-app">
       <Header
         api={api}
+        mode={mode}
+        onMode={(next) => {
+          text.flush();
+          workflows.flush();
+          changePage({ mode: next });
+        }}
         onServer={(url) => {
           post({ type: 'setServer', url });
         }}
@@ -198,140 +263,152 @@ export function App({ api: vscode }: { api: VsCodeApi<ApiFromWebview, PageState>
           post({ type: 'setEnvironment', name });
         }}
       />
-      <EndpointBar
-        ref={endpointBar}
-        info={api.info}
-        endpointId={endpointId}
-        isDetailsOpen={isDetailsOpen}
-        canReplace={() => text.canReplace()}
-        onSelect={(id) => {
-          dispatch({ type: 'select', endpointId: id });
-        }}
-        onFill={fill}
-        onSubmit={sendEndpoint}
-        onToggleDetails={() => {
-          setIsDetailsOpen(!isDetailsOpen);
-        }}
-      />
-      {hasDetails && (
-        <EndpointDetails
-          operation={operation}
-          onFill={() => {
-            fill(operation.endpoint.id);
+      <div className="requests" hidden={mode === 'workflows'}>
+        <EndpointBar
+          ref={endpointBar}
+          info={api.info}
+          endpointId={endpointId}
+          isDetailsOpen={isDetailsOpen}
+          canReplace={() => text.canReplace()}
+          onSelect={(id) => {
+            dispatch({ type: 'select', endpointId: id });
           }}
+          onFill={fill}
+          onSubmit={sendEndpoint}
+          onToggleDetails={() => {
+            setIsDetailsOpen(!isDetailsOpen);
+          }}
+        />
+        {hasDetails && (
+          <EndpointDetails
+            operation={operation}
+            onFill={() => {
+              fill(operation.endpoint.id);
+            }}
+          />
+        )}
+        <main className="work" style={share(page.historyShare)}>
+          <div className="panes" style={share(page.requestShare)}>
+            <RequestPane
+              state={state}
+              api={api}
+              startText={startText}
+              editor={editor}
+              workflows={workflowsState}
+              addActions={{
+                onLoad: () => {
+                  workflows.open();
+                },
+                onAdd: addToWorkflow,
+                onShow: () => {
+                  changePage({ mode: 'workflows' });
+                },
+              }}
+              fieldActions={{
+                onValue: (name, value) => {
+                  post({ type: 'setValue', name, value });
+                },
+                onChoose: (name) => {
+                  post({ type: 'choosePath', name });
+                },
+                onRun: (name) => {
+                  post({ type: 'runScript', name });
+                },
+                onCancel: (name) => {
+                  post({ type: 'cancelScript', name });
+                },
+                onApprove: () => {
+                  post({ type: 'approveScripts' });
+                },
+                onSendAnyway: () => {
+                  send(true);
+                },
+              }}
+              onChange={(typed) => {
+                sendId.current = undefined;
+                text.type(typed);
+                dispatch({ type: 'typed', isTooLong: typed.length > MAX_TEXT_LENGTH });
+              }}
+              onSend={() => {
+                send(false);
+              }}
+              onCancel={() => {
+                post({ type: 'cancel' });
+              }}
+              onCopy={(format) => {
+                leaveField();
+                post({ type: 'copyAs', format, text: text.current });
+              }}
+              onOpenList={openList}
+            />
+            <Splitter
+              label={t('Size of the request')}
+              orientation={isNarrow ? 'horizontal' : 'vertical'}
+              value={page.requestShare}
+              start={START_PAGE.requestShare}
+              onChange={(requestShare) => {
+                changePage({ requestShare });
+              }}
+            />
+            <ResponsePane
+              state={state}
+              isRaw={page.isRaw}
+              onRaw={(isRaw) => {
+                changePage({ isRaw });
+              }}
+              onToggleSent={() => {
+                dispatch({ type: 'toggleSent' });
+              }}
+              onSubmit={() => {
+                send(false);
+              }}
+              onOpenList={openList}
+              onOpenResponse={(id) => {
+                post({ type: 'openResponse', id });
+              }}
+              onSave={(id, choice) => {
+                post({ type: 'save', id, choice });
+              }}
+              onUse={(id) => {
+                post({ type: 'useEntry', id });
+              }}
+              onDelete={deleteEntry}
+            />
+          </div>
+          <Splitter
+            label={t('Size of the history')}
+            orientation="horizontal"
+            value={page.historyShare}
+            start={START_PAGE.historyShare}
+            isReversed
+            onChange={(historyShare) => {
+              changePage({ historyShare });
+            }}
+          />
+          <History
+            lines={state.lines}
+            selectedId={entry?.line.id}
+            focusRow={state.focusRow}
+            onOpen={openEntry}
+            onDelete={deleteEntry}
+            onClear={() => {
+              dispatch({ type: 'clearing' });
+              post({ type: 'clearHistory' });
+            }}
+          />
+        </main>
+      </div>
+      {mode === 'workflows' && (
+        <Workflows
+          controller={workflows}
+          state={workflowsState}
+          look={page}
+          onLook={changePage}
+          dotenvFile={dotenvFileOf(api)}
         />
       )}
-      <main className="work" style={share(page.historyShare)}>
-        <div className="panes" style={share(page.requestShare)}>
-          <RequestPane
-            state={state}
-            api={api}
-            startText={startText}
-            editor={editor}
-            fieldActions={{
-              onValue: (name, value) => {
-                post({ type: 'setValue', name, value });
-              },
-              onChoose: (name) => {
-                post({ type: 'choosePath', name });
-              },
-              onRun: (name) => {
-                post({ type: 'runScript', name });
-              },
-              onCancel: (name) => {
-                post({ type: 'cancelScript', name });
-              },
-              onApprove: () => {
-                post({ type: 'approveScripts' });
-              },
-              onSendAnyway: () => {
-                send(true);
-              },
-            }}
-            onChange={(typed) => {
-              sendId.current = undefined;
-              text.type(typed);
-              dispatch({ type: 'typed', isTooLong: typed.length > MAX_TEXT_LENGTH });
-            }}
-            onSend={() => {
-              send(false);
-            }}
-            onCancel={() => {
-              post({ type: 'cancel' });
-            }}
-            onCopy={(format) => {
-              leaveField();
-              post({ type: 'copyAs', format, text: text.current });
-            }}
-            onOpenList={openList}
-          />
-          <Splitter
-            label={t('Size of the request')}
-            orientation={isNarrow ? 'horizontal' : 'vertical'}
-            value={page.requestShare}
-            start={START_PAGE.requestShare}
-            onChange={(requestShare) => {
-              changePage({ requestShare });
-            }}
-          />
-          <ResponsePane
-            state={state}
-            isRaw={page.isRaw}
-            onRaw={(isRaw) => {
-              changePage({ isRaw });
-            }}
-            onToggleSent={() => {
-              dispatch({ type: 'toggleSent' });
-            }}
-            onSubmit={() => {
-              send(false);
-            }}
-            onOpenList={openList}
-            onOpenResponse={(id) => {
-              post({ type: 'openResponse', id });
-            }}
-            onSave={(id, choice) => {
-              post({ type: 'save', id, choice });
-            }}
-            onUse={(id) => {
-              post({ type: 'useEntry', id });
-            }}
-            onDelete={deleteEntry}
-          />
-        </div>
-        <Splitter
-          label={t('Size of the history')}
-          orientation="horizontal"
-          value={page.historyShare}
-          start={START_PAGE.historyShare}
-          isReversed
-          onChange={(historyShare) => {
-            changePage({ historyShare });
-          }}
-        />
-        <History
-          lines={state.lines}
-          selectedId={entry?.line.id}
-          focusRow={state.focusRow}
-          onOpen={openEntry}
-          onDelete={deleteEntry}
-          onClear={() => {
-            dispatch({ type: 'clearing' });
-            post({ type: 'clearHistory' });
-          }}
-        />
-      </main>
     </div>
   );
-}
-
-/** A field sends its value when it loses the focus. The user stays in it. */
-function leaveField(): void {
-  const active = document.activeElement;
-  if (active instanceof HTMLElement && active.closest('.fields')) {
-    active.blur();
-    active.focus();
-  }
 }
 
 const REASONS = {

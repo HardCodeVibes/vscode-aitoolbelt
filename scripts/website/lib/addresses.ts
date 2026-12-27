@@ -10,6 +10,7 @@ export interface Addresses {
   issues: string;
   changelog: string;
   marketplace: string;
+  openVsx: string;
   /** Website of the owner of the repository. */
   owner: string;
   /** This website. */
@@ -48,6 +49,7 @@ export function addressesOf(packageJson: string): Addresses {
     issues: `${repository}/issues`,
     changelog: `${repository}/blob/main/CHANGELOG.md`,
     marketplace: `https://marketplace.visualstudio.com/items?itemName=${pkg.publisher}.${pkg.name}`,
+    openVsx: `https://open-vsx.org/extension/${pkg.publisher}/${pkg.name}`,
     owner: site,
     page: `${site}${name}/`,
     base: `/${name}/`,

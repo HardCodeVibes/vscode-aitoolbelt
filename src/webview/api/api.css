@@ -6,6 +6,8 @@
 
 /* API client WebView. Only VS Code theme variables (light, dark, high contrast). */
 
+@import './workflows/workflows.css';
+
 :root {
   --line: var(--vscode-contrastBorder, var(--vscode-panel-border, var(--vscode-widget-border)));
   --input-line: var(
@@ -393,7 +395,18 @@ code {
 }
 
 .request {
-  flex: 0 0 calc(var(--share) * 1%);
+  flex: 0 1 calc(var(--share) * 1%);
+}
+
+/* A very long text goes into a second line, so Send is always there. */
+.request > .bar {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.request > .bar,
+.response > .bar {
+  container-type: inline-size;
 }
 
 .bar,
@@ -407,6 +420,7 @@ code {
 }
 
 .entry-bar {
+  flex-wrap: wrap;
   min-height: 32px;
   padding: 0 12px 6px 8px;
 }
@@ -1032,16 +1046,33 @@ vscode-button .codicon:last-child {
 
 /* ---------- small windows ---------- */
 
-/* Two parts side by side: the icon and the title are enough for Save. */
-@media (min-width: 700px) and (max-width: 1099px) {
-  .response .menu-label {
-    display: none;
+/* Less space than all texts need: the icon and the title are enough for the menus. */
+@container (max-width: 500px) {
+  .menu-label {
+    width: 0;
+    overflow: hidden;
+  }
+}
+
+/* Side by side: the splitter never makes a part so small that its buttons do not fit. */
+@media (min-width: 700px) {
+  .request {
+    min-width: 360px;
+  }
+
+  .response {
+    min-width: 260px;
   }
 }
 
 @media (max-width: 699px) {
   .panes {
     flex-direction: column;
+  }
+
+  /* Space for two lines of buttons and the start of the text. */
+  .request {
+    min-height: 130px;
   }
 
   .bar {

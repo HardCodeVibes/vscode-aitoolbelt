@@ -2,7 +2,7 @@
   "name": "vscode-aitoolbelt",
   "displayName": "AI ToolBelt",
   "description": "AI ToolBelt for Visual Studio Code: create safe Docker coding environments for AI agents like Claude Code, opencode and pi.",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "publisher": "mkloubert",
   "author": {
     "name": "Marcel Joachim Kloubert",
@@ -76,7 +76,8 @@
         "id": "json",
         "extensions": [
           ".ai-handover",
-          ".ai-board"
+          ".ai-board",
+          ".http-workflows"
         ]
       }
     ],
@@ -351,6 +352,16 @@
           }
         ],
         "priority": "option"
+      },
+      {
+        "viewType": "aitoolbelt.httpWorkflows",
+        "displayName": "%customEditor.httpWorkflows.displayName%",
+        "selector": [
+          {
+            "filenamePattern": "*.http-workflows"
+          }
+        ],
+        "priority": "default"
       }
     ],
     "viewsContainers": {
@@ -530,6 +541,17 @@
         "title": "%command.openApiFileAsText.title%",
         "category": "%command.category%",
         "icon": "$(go-to-file)"
+      },
+      {
+        "command": "aitoolbelt.openWorkflowsAsJson",
+        "title": "%command.openWorkflowsAsJson.title%",
+        "category": "%command.category%",
+        "icon": "$(json)"
+      },
+      {
+        "command": "aitoolbelt.createWorkflowsFile",
+        "title": "%command.createWorkflowsFile.title%",
+        "category": "%command.category%"
       }
     ],
     "taskDefinitions": [
@@ -633,6 +655,10 @@
         {
           "command": "aitoolbelt.openApiFileAsText",
           "when": "activeCustomEditorId == aitoolbelt.apiClient"
+        },
+        {
+          "command": "aitoolbelt.openWorkflowsAsJson",
+          "when": "activeCustomEditorId == aitoolbelt.httpWorkflows"
         }
       ],
       "editor/context": [
@@ -701,6 +727,11 @@
         {
           "command": "aitoolbelt.openApiFileAsText",
           "when": "activeCustomEditorId == aitoolbelt.apiClient",
+          "group": "navigation"
+        },
+        {
+          "command": "aitoolbelt.openWorkflowsAsJson",
+          "when": "activeCustomEditorId == aitoolbelt.httpWorkflows",
           "group": "navigation"
         }
       ],
@@ -777,6 +808,7 @@
     "eslint-plugin-react-hooks": "7.1.1",
     "happy-dom": "21.0.4",
     "hyparquet-writer": "0.18.12",
+    "ovsx": "1.5.0",
     "playwright-core": "1.66.1",
     "prettier": "3.10.3",
     "typescript": "6.0.3",
@@ -787,12 +819,18 @@
     "@atlaskit/pragmatic-drag-and-drop": "4.0.2",
     "@atlaskit/pragmatic-drag-and-drop-hitbox": "3.0.1",
     "@atlaskit/pragmatic-drag-and-drop-live-region": "2.1.0",
+    "@codemirror/autocomplete": "6.20.4",
     "@codemirror/commands": "6.11.2",
+    "@codemirror/lang-javascript": "6.2.5",
+    "@codemirror/lang-json": "6.0.2",
+    "@codemirror/lang-python": "6.2.1",
     "@codemirror/language": "6.13.1",
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.5",
+    "@jitl/quickjs-wasmfile-release-sync": "0.32.0",
     "@lezer/highlight": "1.2.5",
+    "@micropython/micropython-webassembly-pyscript": "1.29.0-6",
     "@modelcontextprotocol/sdk": "1.32.3",
     "@vscode-elements/react-elements": "2.4.0",
     "@vscode/codicons": "0.0.46-24",
@@ -805,6 +843,7 @@
     "hyparquet": "1.35.3",
     "hyparquet-compressors": "1.1.5",
     "json5": "2.2.3",
+    "quickjs-emscripten-core": "0.32.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",

@@ -8,6 +8,7 @@
  */
 
 import { hasHiddenCharacters } from '../bridge/checks';
+import { jsonLike } from '../utils/jsonLike';
 import { lossProblem } from './jsonLoss';
 import {
   CARD_PRIORITIES,
@@ -20,6 +21,8 @@ import {
   type CardType,
   type Problem,
 } from './types';
+
+export { smallestChange } from '../utils/smallestChange';
 
 type ReadReason = 'broken' | 'newer' | 'rules';
 export type ReadBoard =
@@ -460,49 +463,5 @@ export function writeBoard(board: Board, before: string): string {
   if (!isNew && old?.['version'] !== 1) {
     throw new Error('The text is not a board of version 1. It is not replaced.');
   }
-  const start = isNew ? '' : before.slice(0, before.length - before.trimStart().length);
-  const indent = isNew ? '  ' : (/^[ \t]+/m.exec(before.trimStart())?.[0] ?? '');
-  const end = isNew ? '\n' : before.slice(before.trimEnd().length);
-  const value = old ? withoutNewDefaults(board, old) : board;
-  // JSON.stringify cuts an indent above 10 characters.
-  const json = start + JSON.stringify(value, null, indent) + end;
-  // JSON.stringify escapes line breaks inside of texts: all others are line ends of the file.
-  return before.includes('\r\n') ? json.replace(/\r?\n/g, '\r\n') : json;
-}
-
-/** True if "index" is between the two parts of a CRLF or of a surrogate pair. */
-function splitsPair(text: string, index: number): boolean {
-  return (
-    (text[index - 1] === '\r' && text[index] === '\n') ||
-    (text.codePointAt(index - 1) ?? 0) > 0xffff
-  );
-}
-
-/** The one replacement that turns "before" into "after": the common start and end stay. */
-export function smallestChange(
-  before: string,
-  after: string,
-): { start: number; end: number; text: string } | undefined {
-  if (before === after) {
-    return undefined;
-  }
-  const shorter = Math.min(before.length, after.length);
-  let start = 0;
-  while (start < shorter && before[start] === after[start]) {
-    start++;
-  }
-  while (start > 0 && (splitsPair(before, start) || splitsPair(after, start))) {
-    start--;
-  }
-  let same = 0;
-  while (same < shorter - start && before.at(-1 - same) === after.at(-1 - same)) {
-    same++;
-  }
-  while (
-    same > 0 &&
-    (splitsPair(before, before.length - same) || splitsPair(after, after.length - same))
-  ) {
-    same--;
-  }
-  return { start, end: before.length - same, text: after.slice(start, after.length - same) };
+  return jsonLike(old ? withoutNewDefaults(board, old) : board, before);
 }

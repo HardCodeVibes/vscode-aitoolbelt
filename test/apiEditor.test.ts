@@ -48,6 +48,8 @@ import { API_CLIENT_VIEW_TYPE, type ApiFromWebview, type ApiToWebview } from '..
 import { SendError } from '../src/api/send';
 import type { ApiResponse } from '../src/api/types';
 import { openApiClient, openApiFileAsText } from '../src/commands/apiCommands';
+import type { WorkflowsFromWebview, WorkflowsToWebview } from '../src/workflows/protocol';
+import { createWorkflowParts, type WorkflowParts } from '../src/workflows/workflowParts';
 import { api, resetApi } from './helpers/apiVscode';
 import { resetUi, ui } from './helpers/boardUiVscode';
 import { type FakeDocument, host, openDocument, resetHost, uriOf } from './helpers/boardVscode';
@@ -83,6 +85,8 @@ let folder: string;
 let state: MemoryState;
 let globalState: MemoryState;
 let secrets: FakeSecretStorage;
+let context: never;
+let parts: WorkflowParts;
 const closers: (() => void)[] = [];
 
 beforeEach(() => {
@@ -94,6 +98,15 @@ beforeEach(() => {
   state = new MemoryState();
   globalState = new MemoryState();
   secrets = new FakeSecretStorage();
+  context = {
+    subscriptions: [],
+    extensionUri: uriOf(folders.root),
+    globalStorageUri: uriOf(folders.root, 'global'),
+    workspaceState: state,
+    globalState,
+    secrets,
+  } as never;
+  parts = createWorkflowParts(context, () => Promise.resolve('cancelled'));
   host.progress.folders = [{ uri: uriOf(folders.env), name: 'env' }];
   host.progress.message.mockImplementation((kind, _text, options, button) =>
     Promise.resolve(
@@ -108,6 +121,7 @@ afterEach(() => {
   closers.splice(0).forEach((close) => {
     close();
   });
+  parts.service.dispose();
   rmSync(folders.root, { recursive: true, force: true });
 });
 
@@ -137,14 +151,7 @@ async function openTab(text = SPEC, name = 'api.yaml', isReady = true): Promise<
   const file = path.join(folder, name);
   writeFileSync(file, text);
   const document = await openDocument(uriOf(file));
-  registerApiEditor({
-    subscriptions: [],
-    extensionUri: uriOf(folders.root),
-    globalStorageUri: uriOf(folders.root, 'global'),
-    workspaceState: state,
-    globalState,
-    secrets,
-  } as never);
+  registerApiEditor(context, parts);
   const provider = host.progress.providers.get(API_CLIENT_VIEW_TYPE) as {
     resolveCustomTextEditor: (document: unknown, panel: unknown) => void;
   };
@@ -1263,4 +1270,127 @@ it('has no watcher and no listener after the tab is closed', async () => {
   await quiet(tab);
   expect(tab.posted).toHaveLength(count);
   expect(counts()).toEqual(before);
+});
+
+describe('workflows', () => {
+  const WORKFLOWS = JSON.stringify({
+    version: 1,
+    workflows: [
+      { id: 'buy', title: 'Buy', steps: [{ id: 'load', type: 'request', request: 'GET /carts' }] },
+    ],
+  });
+  const send = (tab: Tab, message: WorkflowsFromWebview): void => {
+    tab.send({ type: 'workflows', message });
+  };
+  const posted = (tab: Tab): WorkflowsToWebview[] =>
+    tab.posted.flatMap((item) => (item.type === 'workflows' ? [item.message] : []));
+  const lastFile = (tab: Tab) => posted(tab).findLast((item) => item.type === 'file');
+
+  it('says nothing about them until the page asks', async () => {
+    writeFileSync(path.join(folder, 'api.http-workflows'), WORKFLOWS);
+    const tab = await openTab();
+    await quiet(tab);
+    expect(posted(tab)).toEqual([]);
+  });
+
+  it('shows the file beside the OpenAPI file, with the server that is chosen in the client', async () => {
+    writeFileSync(path.join(folder, 'api.http-workflows'), WORKFLOWS);
+    const tab = await openTab();
+    send(tab, { type: 'ready' });
+    await until(() => {
+      expect(lastFile(tab)).toMatchObject({
+        name: 'api.http-workflows',
+        workflows: [{ id: 'buy' }],
+        server: 'https://api.shop.test',
+      });
+    });
+    tab.send({ type: 'setServer', url: 'https://staging.shop.test' });
+    await until(() => {
+      expect(lastFile(tab)).toMatchObject({ server: 'https://staging.shop.test' });
+    });
+  });
+
+  const linkTo = (openapi: string, request = 'GET /carts'): string =>
+    JSON.stringify({
+      version: 1,
+      openapi,
+      workflows: [{ id: 'buy', title: 'Buy', steps: [{ id: 'load', type: 'request', request }] }],
+    });
+
+  it('uses the OpenAPI file of the link, also in the client of another one', async () => {
+    mkdirSync(path.join(folder, 'docs'));
+    writeFileSync(
+      path.join(folder, 'docs', 'other.yaml'),
+      SPEC.replaceAll('shop.test', 'other.test'),
+    );
+    writeFileSync(path.join(folder, 'docs', '.env'), 'KEY=of-docs\n');
+    writeFileSync(path.join(folder, '.env'), 'KEY=of-client\n');
+    writeFileSync(
+      path.join(folder, 'api.http-workflows'),
+      linkTo('docs/other.yaml', 'GET /carts\nX-Key: ${KEY:dotenv}'),
+    );
+    parts.showReview = async ({ key, workflow, hash, hosts }) => {
+      await parts.approvals.approve(key, workflow.id, hash, hosts, workflow);
+      return 'approved';
+    };
+    const tab = await openTab();
+    tab.send({ type: 'setServer', url: 'https://staging.shop.test' });
+    send(tab, { type: 'ready' });
+    await until(() => {
+      expect(lastFile(tab)).toMatchObject({ server: 'https://api.other.test' });
+    });
+    send(tab, { type: 'run', workflow: 'buy', allowEmpty: false });
+    await until(() => {
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+    });
+    expect(sentRequest().url).toBe('https://api.other.test/carts');
+    expect(sentRequest().headers).toContainEqual(['X-Key', 'of-docs']);
+  });
+
+  it('uses the server of the client when the link leads to its own file', async () => {
+    writeFileSync(path.join(folder, 'api.http-workflows'), linkTo('./api.yaml'));
+    const tab = await openTab();
+    tab.send({ type: 'setServer', url: 'https://staging.shop.test' });
+    send(tab, { type: 'ready' });
+    await until(() => {
+      expect(lastFile(tab)).toMatchObject({ server: 'https://staging.shop.test' });
+    });
+  });
+
+  it.each(['missing.yaml', '../../../outside/api.yaml'])(
+    'has no server with the link %s, and says what to add',
+    async (link) => {
+      writeFileSync(path.join(folders.outside, 'api.yaml'), SPEC);
+      writeFileSync(path.join(folder, 'api.http-workflows'), linkTo(link));
+      const tab = await openTab();
+      send(tab, { type: 'ready' });
+      await until(() => {
+        expect(lastFile(tab)).toBeDefined();
+      });
+      expect(lastFile(tab)).not.toHaveProperty('server');
+      send(tab, { type: 'run', workflow: 'buy', allowEmpty: false });
+      await until(() => {
+        expect(warnings().at(-1)).toContain('there is no server');
+      });
+      expect(mocks.send).not.toHaveBeenCalled();
+    },
+  );
+
+  it('creates the file with the first workflow', async () => {
+    const tab = await openTab();
+    send(tab, { type: 'ready' });
+    await until(() => {
+      expect(posted(tab)).toContainEqual({ type: 'none' });
+    });
+    send(tab, {
+      type: 'apply',
+      request: 1,
+      operation: { op: 'addWorkflow', workflow: { id: 'buy', title: 'Buy', steps: [] } },
+    });
+    await until(() => {
+      expect(posted(tab)).toContainEqual({ type: 'applied', request: 1 });
+    });
+    const text = readFileSync(path.join(folder, 'api.http-workflows'), 'utf8');
+    expect(JSON.parse(text)).toMatchObject({ workflows: [{ id: 'buy' }] });
+  });
 });

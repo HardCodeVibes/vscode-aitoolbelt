@@ -65,28 +65,73 @@ export interface SendOptions {
   idleMs?: number;
   /** For the answer, before unpacking and after every layer. */
   maxBytes?: number;
+  /**
+   * Called with the origin of the first address and of every redirect, before there is a connection.
+   * After a "false" the request ends, also for a redirect that would not be followed.
+   */
+  isAllowedHost?: (origin: string) => boolean;
 }
 
 type Hop = Pick<
   ApiRequest,
-  'method' | 'url' | 'headers' | 'body' | 'secretHeaders' | 'secretInBody' | 'secretTexts'
+  | 'method'
+  | 'url'
+  | 'headers'
+  | 'body'
+  | 'secretHeaders'
+  | 'secretInBody'
+  | 'secretTexts'
+  | 'hiddenHost'
 >;
 type Head = Pick<ApiResponse, 'httpVersion' | 'status' | 'statusText' | 'headers'>;
 type Limits = Required<SendOptions>;
 type Answer = { next: Hop } | { head: Head; body: Uint8Array };
 
+type HostSecrets = Pick<ApiRequest, 'hiddenHost' | 'secretTexts'>;
+
+/**
+ * The host of the address of a request for the text of an error. It never has a host that comes from a
+ * "secret", "dotenv" or "env" placeholder: the name of a host is in small letters, so masking by value would
+ * not find it. A host without such a placeholder is shown, also when a secret text is a part of it by
+ * chance: the user must see it to allow it.
+ */
+export function shownHost(url: string, request: HostSecrets): string {
+  return request.hiddenHost ? shownRedirectHost(url, request) : new URL(url).origin;
+}
+
+/** Like shownHost, for a host that a server chose: it can have any secret text of the request. */
+function shownRedirectHost(url: string, { hiddenHost, secretTexts }: HostSecrets): string {
+  const { origin, hostname } = new URL(url);
+  if (
+    hiddenHost &&
+    (hostname === hiddenHost.hostname || hostname.endsWith('.' + hiddenHost.hostname))
+  ) {
+    return 'the host of ' + hiddenHost.source;
+  }
+  return hasSecretText([origin], secretTexts) ? 'this host' : origin;
+}
+
 /** All errors are a SendError. */
 export async function sendRequest(
   request: ApiRequest,
-  { signal, idleMs = SEND_IDLE_MS, maxBytes = MAX_RESPONSE_BYTES }: SendOptions,
+  {
+    signal,
+    idleMs = SEND_IDLE_MS,
+    maxBytes = MAX_RESPONSE_BYTES,
+    isAllowedHost = () => true,
+  }: SendOptions,
 ): Promise<ApiResponse> {
   const start = performance.now();
-  const limits = { signal, idleMs, maxBytes };
+  const limits = { signal, idleMs, maxBytes, isAllowedHost };
   if (!URL.canParse(request.url)) {
     // Without the address: it can have a secret.
     throw new SendError('network', 'The address is not valid');
   }
   let hop: Hop = { ...request, url: withoutLogin(new URL(request.url)) };
+  const origin = hostOf(hop.url);
+  if (!isAllowedHost(origin)) {
+    throw new SendError('forbiddenHost', 'The request may not go to ' + shownHost(origin, hop));
+  }
   for (let redirects = 0; redirects <= MAX_REDIRECTS; redirects++) {
     const answer = await exchange(hop, limits);
     if ('next' in answer) {
@@ -105,16 +150,29 @@ export async function sendRequest(
   throw new SendError('tooManyRedirects', 'More than ' + String(MAX_REDIRECTS) + ' redirects');
 }
 
-/** The next request of a redirect. undefined: the redirect itself is the answer. */
-function nextHop(hop: Hop, { status, headers }: Head): Hop | undefined {
+/** Where an answer leads to. undefined: it is no redirect that can be followed. */
+function redirectOf(
+  hop: Hop,
+  { status, headers }: Head,
+): { location: string; target: URL } | undefined {
   const location = headers.find(([name]) => name.toLowerCase() === 'location')?.[1];
   if (!REDIRECTS.has(status) || location === undefined || !URL.canParse(location, hop.url)) {
     return undefined;
   }
   const target = new URL(location, hop.url);
-  if (target.protocol !== 'http:' && target.protocol !== 'https:') {
+  return target.protocol === 'http:' || target.protocol === 'https:'
+    ? { location, target }
+    : undefined;
+}
+
+/** The next request of a redirect. undefined: the redirect itself is the answer. */
+function nextHop(hop: Hop, head: Head): Hop | undefined {
+  const redirect = redirectOf(hop, head);
+  if (!redirect) {
     return undefined;
   }
+  const { location, target } = redirect;
+  const { status } = head;
   const url = withoutLogin(target);
   const { method } = hop;
   // Like a browser.
@@ -195,7 +253,7 @@ function withoutLogin(url: URL): string {
 }
 
 /** One request. It settles after everything is closed, and ignores all that comes later. */
-function exchange(hop: Hop, { signal, idleMs, maxBytes }: Limits): Promise<Answer> {
+function exchange(hop: Hop, { signal, idleMs, maxBytes, isAllowedHost }: Limits): Promise<Answer> {
   return new Promise((resolve, reject) => {
     if (signal.aborted) {
       reject(cancelled());
@@ -227,9 +285,9 @@ function exchange(hop: Hop, { signal, idleMs, maxBytes }: Limits): Promise<Answe
       }
       settle();
     };
-    const fail = (id: SendErrorId, message: string, cause?: unknown) => {
+    const fail = (id: SendErrorId, message: string, cause?: unknown, from = host) => {
       end(() => {
-        reject(new SendError(id, host + ': ' + message, { cause }));
+        reject(new SendError(id, from + ': ' + message, { cause }));
       });
     };
     const cancel = () => {
@@ -264,6 +322,12 @@ function exchange(hop: Hop, { signal, idleMs, maxBytes }: Limits): Promise<Answe
         fail('broken', detailsOf(error), error);
       });
       const head = headOf(response);
+      const origin = redirectOf(hop, head)?.target.origin;
+      if (origin !== undefined && !isAllowedHost(origin)) {
+        const text = 'The redirect may not go to ' + shownRedirectHost(origin, hop);
+        fail('forbiddenHost', text, undefined, shownRedirectHost(hop.url, hop));
+        return;
+      }
       const next = nextHop(hop, head);
       if (next) {
         end(() => {

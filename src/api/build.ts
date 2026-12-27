@@ -28,6 +28,9 @@ import { type HiddenValue, JSON_TYPE, type SecretName } from './types';
 /** Without the tab, and without the ones that are bytes over 127: HTTP allows them. */
 const CONTROL_CHARACTER = /[^\P{Cc}\t\x80-\x9f]/u;
 
+/** The scheme and the host, also when they are not valid. */
+const HOST_PART = /^https?:\/\/[^/\\?#]*/i;
+
 type Values = Readonly<Record<string, string>>;
 
 export interface ApiRequest {
@@ -49,6 +52,8 @@ export interface ApiRequest {
    * redirect: never show, log or store them.
    */
   secretTexts: string[];
+  /** There: the host comes from a "secret", "dotenv" or "env" placeholder. Errors name "source". */
+  hiddenHost?: { hostname: string; source: string };
 }
 
 /**
@@ -193,6 +198,7 @@ export function buildRequest(
   // The other headers are sent as they are written.
   hidden.addPieces(body);
   hidden.addSecretAddresses(all);
+  const hiddenHost = hiddenHostOf(address, url);
   return {
     ok: true,
     request: {
@@ -208,6 +214,7 @@ export function buildRequest(
       secretNames: [...secrets.values()],
       hiddenValues: hidden.list,
       secretTexts: secretTexts(all, hidden.list),
+      ...(hiddenHost ? { hiddenHost } : {}),
     },
   };
 }
@@ -215,6 +222,23 @@ export function buildRequest(
 /** Scheme, host and port, without a login: "https://a.b:443" is "https://a.b". Throws if it is no address. */
 export function hostOf(url: string): string {
   return new URL(url).origin;
+}
+
+/** The hidden placeholders that are a part of the host, for example of a base address. */
+function hiddenHostOf(address: readonly Piece[], url: string): ApiRequest['hiddenHost'] {
+  const hostEnd = HOST_PART.exec(url)?.[0].length ?? url.length;
+  const hostStart = /^https?:\/\//i.exec(url)?.[0].length ?? 0;
+  let end = 0;
+  const sources = address.flatMap((piece) => {
+    const start = end;
+    end += encodePiece(piece).length;
+    return secretOf(piece) && piece.placeholder && start < hostEnd && end > hostStart
+      ? [piece.placeholder.source]
+      : [];
+  });
+  return sources.length === 0
+    ? undefined
+    : { hostname: new URL(url).hostname, source: [...new Set(sources)].join(', ') };
 }
 
 function parse(template: string): ParsedTemplate {
@@ -263,7 +287,7 @@ function dotSegments(address: Piece[]): BuildProblem[] {
     return { source: placeholder?.source, start, end };
   });
   const url = encodePieces(address);
-  const host = /^https?:\/\/[^/\\?#]*/i.exec(url)?.[0].length ?? 0;
+  const host = HOST_PART.exec(url)?.[0].length ?? 0;
   const path = /^[^?#]*/.exec(url.slice(host))?.[0] ?? '';
   return [...path.matchAll(/(?<=[/\\])(?:\.|%2e){1,2}(?![^/\\])/gi)].flatMap((match) => {
     const from = host + match.index;

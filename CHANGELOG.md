@@ -4,6 +4,27 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-27
+
+### Added
+
+- **API workflows:** send several requests one after the other, and use the answer of one step in the next. In the
+  API client, click **Add to Workflow**, or run **AI Tools: Create workflows file**. See
+  [API Workflows](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Workflows).
+- **Small scripts as steps**, in TypeScript or Python. They can read earlier answers, check them and send requests.
+  They run isolated: without your files, programs and packages.
+- **Results of each step:** after a run, see the response, the result, the debug data and the log. Older runs are
+  stored, and you can save a run as JSON.
+- **Review before the first run:** a workflow from Git or from an agent runs only after you read and approve it. The
+  same is true after a change outside of the view, or when it would call a new host.
+- Scripts never get the values of your secrets. They only say where a secret goes. A script can see a secret only
+  when a server repeats it in its answer.
+- Workflows are in a file `.http-workflows` beside the OpenAPI file. It has only the names of `secret`, `dotenv` and
+  `env` placeholders, not their values. What you type directly into a request or a script is in the file, so use a
+  placeholder for each secret before you commit it to Git. **AI Tools: Open workflows as JSON** shows it as text.
+- **Open VSX:** AI ToolBelt is also on [Open VSX](https://open-vsx.org/extension/mkloubert/vscode-aitoolbelt), for
+  editors that use this registry.
+
 ## [1.3.0] - 2026-12-27
 
 ### Added

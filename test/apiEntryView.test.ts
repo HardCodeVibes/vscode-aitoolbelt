@@ -85,6 +85,7 @@ describe('texts', () => {
       'network',
       'certificate',
       'broken',
+      'forbiddenHost',
     ];
     const problems = [
       'noAddress',

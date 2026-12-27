@@ -46,6 +46,11 @@
     "../progress/types.ts",
     "../prompts/protocol.ts",
     "../prompts/template.ts",
-    "../tables/protocol.ts"
+    "../tables/protocol.ts",
+    "../workflows/compare.ts",
+    "../workflows/ids.ts",
+    "../workflows/protocol.ts",
+    "../workflows/reviewProtocol.ts",
+    "../workflows/types.ts"
   ]
 }

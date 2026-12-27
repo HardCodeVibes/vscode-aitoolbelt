@@ -10,7 +10,7 @@ import path from 'node:path';
 
 import * as vscode from 'vscode';
 
-import { readRealPath, resolveInside, toContainerPath } from './paths';
+import { readRealPath, resolveArgumentPath, resolveInside, toContainerPath } from './paths';
 import { approveScripts, getPromptValues, isScriptsApproved, setPromptValue } from './promptState';
 import {
   fieldHostPath,
@@ -53,10 +53,21 @@ function translateResolve(key: ResolveMessage, ...args: string[]): string {
   return translateResolveMessage(vscode.l10n, key, ...args);
 }
 
+function markDefaults(result: ResolveResult, names: ReadonlySet<string>): ResolveResult {
+  const views = result.views.map((view) =>
+    names.has(view.name) && view.status === 'ok' && view.type !== 'env'
+      ? { ...view, usedDefault: true }
+      : view,
+  );
+  return { ...result, views };
+}
+
 export class FieldSession implements vscode.Disposable {
   private readonly fileKey: string;
   private fields: readonly FieldDefinition[] = [];
   private fieldByName = new Map<string, FieldDefinition>();
+  /** Name of a field -> the value that it has until the user types or chooses one. */
+  private defaults: ReadonlyMap<string, string> = new Map();
   private lastEnvironmentKey: string | undefined;
 
   private readonly scriptStates = new Map<string, ScriptRunState>();
@@ -122,8 +133,21 @@ export class FieldSession implements vscode.Disposable {
     }
   }
 
-  setFields(fields: readonly FieldDefinition[]): void {
-    this.fields = fields;
+  /**
+   * "defaults" are for "text", "multiline", "env" and "file". The one of a file is a path like in the
+   * template, but the user can choose another file.
+   */
+  setFields(
+    fields: readonly FieldDefinition[],
+    defaults: ReadonlyMap<string, string> = new Map(),
+  ): void {
+    this.defaults = defaults;
+    this.fields = fields.map((field) => {
+      const start = field.type === 'env' ? defaults.get(field.name) : undefined;
+      return start === undefined || field.argument !== undefined
+        ? field
+        : { ...field, argument: start };
+    });
     this.fieldByName = new Map(fields.map((field) => [field.name, field]));
     this.syncScripts();
   }
@@ -139,8 +163,22 @@ export class FieldSession implements vscode.Disposable {
     return base.scheme === 'file' ? fileUri : base.with({ path: fileUri.path });
   }
 
+  /** What the user typed or chose, else the default. */
   private storedValues(): Record<string, string> {
-    return getPromptValues(this.context.workspaceState, this.fileKey);
+    const stored = getPromptValues(this.context.workspaceState, this.fileKey);
+    if (this.defaults.size === 0) {
+      return stored;
+    }
+    const info = this.environmentInfo(this.host.environment());
+    const workspaceDir = info ? workspaceDirOf(info) : this.promptDir();
+    const defaults = [...this.defaults].map(([name, value]): [string, string] => [
+      name,
+      this.fieldByName.get(name)?.type === 'file' && value !== ''
+        ? resolveArgumentPath(value, this.promptDir(), workspaceDir)
+        : value,
+    ]);
+    // fromEntries: a field named "__proto__" stays a normal value.
+    return Object.fromEntries([...defaults, ...Object.entries(stored)]);
   }
 
   scriptsApproved(): boolean {
@@ -460,7 +498,10 @@ export class FieldSession implements vscode.Disposable {
     if (startScripts) {
       this.scheduleAutoRuns(environment);
     }
-    return this.resolveFor(this.fields, environment);
+    const typed = getPromptValues(this.context.workspaceState, this.fileKey);
+    const names = [...this.defaults.keys()].filter((name) => !Object.hasOwn(typed, name));
+    const result = this.resolveFor(this.fields, environment);
+    return names.length === 0 ? result : result.then((all) => markDefaults(all, new Set(names)));
   }
 
   /** Stores typed text. False: the field does not take this text. */

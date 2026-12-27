@@ -1,0 +1,101 @@
+{
+  "version": 1,
+  "openapi": "shop-3.1.yaml",
+  "server": "https://api.shop.example/v2",
+  "workflows": [
+    {
+      "id": "buy-product",
+      "title": "Buy a product",
+      "description": "Uses only the **test shop**.",
+      "hosts": [
+        "https://api.shop.example"
+      ],
+      "fields": [
+        {
+          "name": "user",
+          "type": "text",
+          "description": "Name of the test user.",
+          "default": "tester"
+        },
+        {
+          "name": "password",
+          "type": "secret",
+          "description": "Password of the test user."
+        }
+      ],
+      "steps": [
+        {
+          "id": "login",
+          "type": "request",
+          "title": "Log in",
+          "description": "Gets a token for the test user.",
+          "request": [
+            "POST https://api.shop.example/v2/login",
+            "Content-Type: application/json",
+            "",
+            "{",
+            "  \"user\": \"${user}\",",
+            "  \"password\": \"${password:secret}\"",
+            "}"
+          ],
+          "expectStatus": [
+            200
+          ]
+        },
+        {
+          "id": "createCart",
+          "type": "request",
+          "title": "Create a cart",
+          "request": [
+            "POST https://api.shop.example/v2/carts",
+            "Authorization: Bearer ${steps.login.body.token}",
+            "Content-Type: application/json",
+            "",
+            "{",
+            "  \"currency\": \"EUR\"",
+            "}"
+          ],
+          "expectStatus": [
+            201
+          ]
+        },
+        {
+          "id": "pickProduct",
+          "type": "script",
+          "language": "typescript",
+          "title": "Pick a product",
+          "description": "Takes the first product that is **in stock**.",
+          "script": [
+            "import type { StepContext } from '@vscode-aitoolbelt/workflow';",
+            "",
+            "export async function execute(ctx: StepContext) {",
+            "  const list = await ctx.request('GET', '/products?limit=20');",
+            "  const product = list.body.items.find((p) => p.inStock);",
+            "  // Saved with this step, only for you",
+            "  ctx.debug('candidates', list.body.items.length);",
+            "  if (!product) {",
+            "    throw new Error('No product is in stock.');",
+            "  }",
+            "  return { productId: product.id, price: product.price };",
+            "}"
+          ]
+        },
+        {
+          "id": "checkTotal",
+          "type": "script",
+          "language": "python",
+          "title": "Check the total",
+          "script": [
+            "def execute(ctx):",
+            "    price = ctx.steps[\"pickProduct\"][\"price\"]",
+            "    cart = ctx.steps[\"createCart\"][\"body\"]",
+            "    ctx.debug(\"price\", price)",
+            "    if not cart[\"items\"]:",
+            "        raise ValueError(\"The cart is empty.\")",
+            "    return {\"total\": price * 2}"
+          ]
+        }
+      ]
+    }
+  ]
+}

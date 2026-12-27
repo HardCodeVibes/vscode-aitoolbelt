@@ -44,6 +44,9 @@ export interface SendHost {
   now(): number;
 }
 
+/** What the question for secrets needs. */
+export type AgreeHost = Pick<SendHost, 'isAllowed' | 'ask' | 'allow'>;
+
 export interface SendInput {
   text: string;
   /** Text like the address, see serverText in fill.ts. */
@@ -179,8 +182,8 @@ function stopOf(views: readonly FieldView[]): SendOutcome | undefined {
 }
 
 /** One question for all values that did not go to this host before. */
-async function agree(
-  host: SendHost,
+export async function agree(
+  host: AgreeHost,
   { url, secretNames }: ApiRequest,
   values: Readonly<Record<string, string>>,
   wait: Wait,
@@ -224,7 +227,7 @@ function safeValues(
 }
 
 /** Also ends the wait for a dialog that is still open. Its answer is not used. */
-function untilCancelled<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
+export function untilCancelled<T>(signal: AbortSignal, work: Promise<T>): Promise<T> {
   return new Promise((resolve, reject) => {
     const cancel = (): void => {
       reject(new CancelledError());

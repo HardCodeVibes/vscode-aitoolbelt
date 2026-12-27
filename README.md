@@ -165,8 +165,28 @@ send it. The request is plain HTTP text, and older requests stay in a history.
 - **Copy As** copies the request as code in 16 formats, for example cURL, PowerShell, JavaScript and Python.
   Secrets are copied only as names.
 
+The client also builds workflows, see below.
+
 > The history hides the values of secrets, but not new tokens that a server sends. See
 > [API Client](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Client) for the limits.
+
+### API workflows
+
+![Build a workflow from requests and a script, run it and see the result of each step](media/demos/api-workflows.gif)
+
+Send several requests one after the other, and use the answer of one step in the next. Click **Add to Workflow** in
+the API client, add small scripts in TypeScript or Python, and click **Run**. Then you see the result and the debug
+data of each step.
+
+- **Scripts run isolated:** they have no files, programs, packages or own network. They send requests only to the
+  allowed hosts.
+- **Secrets:** a script does not get their values. It only says where a secret goes. Exception: it sees a secret when
+  a server repeats it in its answer. Use placeholders: what you type directly into a request or a script is in the
+  workflow file.
+- **Review:** a workflow from Git or from an agent runs only after you read and approve it.
+
+> An approved script can also change and delete data on the allowed hosts. See
+> [API Workflows](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Workflows) for the limits.
 
 ## Getting started
 
@@ -174,6 +194,10 @@ Requirements:
 
 - [Docker](https://docs.docker.com/get-started/get-docker/) with Docker Compose v2
 - Visual Studio Code 1.150 or newer
+
+Install AI ToolBelt from the
+[VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=mkloubert.vscode-aitoolbelt). It is also
+on [Open VSX](https://open-vsx.org/extension/mkloubert/vscode-aitoolbelt), for editors that use this registry.
 
 Steps:
 
@@ -206,6 +230,8 @@ Containers). In a remote window, Docker must run on the remote machine.
 | AI Tools: Open as text              | Goes back from the table to the text           |
 | AI Tools: Open as API client        | Opens an OpenAPI file as an API client         |
 | AI Tools: Open API file as text     | Goes back from the API client to the text      |
+| AI Tools: Create workflows file     | Creates a file for API workflows               |
+| AI Tools: Open workflows as JSON    | Shows a workflows file as text                 |
 
 Also: send text from the editor menu (**AI Tools**), run an app from the Explorer menu
 (**Run AI app**), set up or remove the VS Code bridge, and show the changelog.
@@ -225,6 +251,7 @@ See the [wiki](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki) for deta
 [Archives](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Archives),
 [Tables](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Tables),
 [API Client](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Client),
+[API Workflows](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Workflows),
 [Coding Sessions](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Coding-Sessions) and
 [Troubleshooting](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Troubleshooting).
 

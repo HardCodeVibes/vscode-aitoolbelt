@@ -50,7 +50,8 @@ export function entryMessage(
   };
 }
 
-function bodyEnding({ url, headers }: ApiResponse): string {
+/** The ending of a file with the body, for example ".json". */
+export function bodyEnding({ url, headers }: ApiResponse): string {
   const type = headers.find(([name]) => /^content-type$/i.test(name))?.[1];
   const name = saveName(url, 'body', type);
   return name.slice(name.lastIndexOf('.'));

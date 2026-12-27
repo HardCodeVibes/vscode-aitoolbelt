@@ -10,7 +10,9 @@ import { CodeEditor, type CodeEditorHandle } from '../shared/CodeEditor';
 import { t } from '../strings';
 import { type FieldActions, Fields } from './Fields';
 import { MenuButton, type MenuItem } from './MenuButton';
-import { type MessageOf, stillEmpty, type ViewState } from './viewState';
+import { AddToWorkflow, type AddActions } from './workflows/AddToWorkflow';
+import type { WorkflowsState } from './workflows/workflowState';
+import { dotenvFileOf, type MessageOf, stillEmpty, type ViewState } from './viewState';
 
 /** Names of languages and programs: they are the same in all languages. */
 const FORMAT_NAMES: Record<CopyFormat, string> = {
@@ -44,6 +46,8 @@ interface Props {
   startText: string;
   editor: RefObject<CodeEditorHandle | null>;
   fieldActions: FieldActions;
+  workflows: WorkflowsState;
+  addActions: AddActions;
   onChange: (text: string) => void;
   onSend: () => void;
   onCancel: () => void;
@@ -55,7 +59,6 @@ export function RequestPane(props: Props) {
   const { state, api, startText, editor, fieldActions } = props;
   const { onChange, onSend, onCancel, onCopy, onOpenList } = props;
   const { isSending, isTooLong, fields } = state;
-  const { selected = '' } = api.environments;
   const tooLong = t('The text is too long. The limit is 1,000,000 characters.');
   const blocked = !api.trusted
     ? t('Trust this folder to send requests.')
@@ -77,6 +80,7 @@ export function RequestPane(props: Props) {
       <div className="bar">
         <h2>{t('Request')}</h2>
         <span className="grow" />
+        <AddToWorkflow {...props.addActions} state={props.workflows} disabled={isTooLong} />
         <MenuButton
           label={t('Copy As')}
           icon="copy"
@@ -147,7 +151,7 @@ export function RequestPane(props: Props) {
       <Fields
         {...fieldActions}
         state={fields}
-        dotenvFile={selected === '' ? '.env' : '.env.' + selected}
+        dotenvFile={dotenvFileOf(api)}
         trusted={api.trusted}
         isSending={isSending}
         stopped={state.emptyFields}

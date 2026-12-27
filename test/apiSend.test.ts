@@ -13,7 +13,7 @@ import zlib from 'node:zlib';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { type ApiRequest, buildRequest } from '../src/api/build';
-import { SendError, sendRequest } from '../src/api/send';
+import { SendError, type SendOptions, sendRequest } from '../src/api/send';
 import { TEST_ONLY_CERTIFICATE, TEST_ONLY_KEY } from './fixtures/api/testServerCertificate';
 
 const MB = 1024 * 1024;
@@ -103,10 +103,7 @@ function requestTo(url: string, more: Partial<ApiRequest> & { text?: string } = 
   };
 }
 
-function send(
-  request: ApiRequest,
-  options: { signal?: AbortSignal; idleMs?: number; maxBytes?: number } = {},
-) {
+function send(request: ApiRequest, options: Partial<SendOptions> = {}) {
   return sendRequest(request, {
     signal: new AbortController().signal,
     idleMs: LONG_MS,
@@ -643,6 +640,135 @@ describe('sendRequest: redirects', () => {
     requests.length = 0;
     expect((await errorOf(send(requestTo(url + '/20')))).id).toBe('tooManyRedirects');
     expect(requests).toHaveLength(11);
+  });
+
+  it('asks for the first host and for each redirect, and does not connect to a refused one', async () => {
+    const other = await serve((_seen, response) => response.end('done'));
+    let connections = 0;
+    other.server.on('connection', () => {
+      connections++;
+    });
+    const first = await serve((seen, response) => {
+      redirect(response, 302, seen.url === '/1' ? '/2' : other.url + '/x');
+    });
+    const asked: string[] = [];
+    const only = (...allowed: string[]) => ({
+      isAllowedHost: (origin: string) => {
+        asked.push(origin);
+        return allowed.includes(origin);
+      },
+    });
+    const refused = await errorOf(send(requestTo(first.url + '/1'), only(first.url)));
+    expect(refused.id).toBe('forbiddenHost');
+    expect(refused.message).toContain(other.url);
+    expect(asked).toEqual([first.url, first.url, other.url]);
+    expect(first.requests).toHaveLength(2);
+
+    expect((await errorOf(send(requestTo(other.url), only(first.url)))).id).toBe('forbiddenHost');
+    expect(connections).toBe(0);
+    expect(await send(requestTo(first.url + '/1'), only(first.url, other.url))).toMatchObject({
+      redirects: 2,
+      url: other.url + '/x',
+    });
+  });
+
+  it('refuses a redirect to a forbidden host also when it would not follow it', async () => {
+    const other = await serve((_seen, response) => response.end('done'));
+    const first = await serve((seen, response) => {
+      const [, status, path = ''] = seen.url.split('/');
+      redirect(response, Number(status), other.url + '/' + path);
+    });
+    const inBody = requestTo(first.url + '/307/x', {
+      method: 'POST',
+      text: 's',
+      secretInBody: true,
+    });
+    const inAddress = requestTo(first.url + '/302/top-secret', { secretTexts: ['top-secret'] });
+    for (const request of [inBody, inAddress]) {
+      const only = { isAllowedHost: (origin: string) => origin === first.url };
+      const error = await errorOf(send(request, only));
+      expect(error.id).toBe('forbiddenHost');
+      expect(error.message).toContain(other.url);
+      expect(error.message).not.toContain('top-secret');
+      // Without the check, and for an allowed host, the redirect itself is the answer.
+      for (const options of [{}, { isAllowedHost: () => true }]) {
+        const kept = await send(request, options);
+        expect(kept).toMatchObject({ redirects: 0, url: request.url });
+        expect([302, 307]).toContain(kept.status);
+      }
+    }
+    expect(other.requests).toEqual([]);
+  });
+
+  it('does not write a secret in the name of a forbidden host into the error', async () => {
+    const { url } = await serve((_seen, response) => {
+      redirect(response, 302, 'http://Top-Secret.test/');
+    });
+    const isAllowedHost = (origin: string) => origin === url;
+    const request = requestTo(url, { secretTexts: ['Top-Secret'] });
+    const error = await errorOf(send(request, { isAllowedHost }));
+    expect(error.id).toBe('forbiddenHost');
+    expect(error.message.toLowerCase()).not.toContain('top-secret');
+  });
+
+  it('names the placeholder and not a host that comes from one', async () => {
+    const built = (address: string, value: string) => {
+      const result = buildRequest('GET ' + address, { base: value }, undefined);
+      if (!result.ok) {
+        throw new Error('The request is broken.');
+      }
+      return result.request;
+    };
+    const first = built('${base:dotenv}/a', 'https://api.internal.example/v1');
+    expect((await errorOf(send(first, { isAllowedHost: () => false }))).message).toBe(
+      'The request may not go to the host of ${base:dotenv}',
+    );
+
+    const { url } = await serve((_seen, response) => {
+      redirect(response, 302, 'http://localhost:1/x');
+    });
+    const { host } = new URL(url);
+    const isAllowedHost = (origin: string) => origin === url;
+    const toOther = await errorOf(send(built('${base:env}/a', url), { isAllowedHost }));
+    expect(toOther.id).toBe('forbiddenHost');
+    expect(toOther.message).toContain('http://localhost:1');
+    expect(toOther.message).toContain('the host of ${base:env}');
+    expect(toOther.message).not.toContain(host);
+
+    // The same host with another port.
+    const again = await serve((_seen, response) => {
+      redirect(response, 302, 'http://127.0.0.1:1/x');
+    });
+    const own = await errorOf(
+      send(built('${base:secret}/a', again.url), {
+        isAllowedHost: (origin) => origin === again.url,
+      }),
+    );
+    expect(own.id).toBe('forbiddenHost');
+    expect(own.message).not.toContain('127.0.0.1');
+  });
+
+  it('names a written host when a secret text is a part of it', async () => {
+    const request = requestTo('https://api.shop.test/x', { secretTexts: ['shop'] });
+    expect((await errorOf(send(request, { isAllowedHost: () => false }))).message).toBe(
+      'The request may not go to https://api.shop.test',
+    );
+  });
+
+  it('does not name a subdomain of a host that comes from a placeholder', async () => {
+    const { url } = await serve((_seen, response) => {
+      redirect(response, 302, 'http://www.localhost:1/x');
+    });
+    const base = url.replace('127.0.0.1', 'localhost');
+    const result = buildRequest('GET ${base:dotenv}/a', { base: base + '/v1' }, undefined);
+    if (!result.ok) {
+      throw new Error('The request is broken.');
+    }
+    const isAllowedHost = (origin: string) => origin === base;
+    const error = await errorOf(send(result.request, { isAllowedHost }));
+    expect(error.id).toBe('forbiddenHost');
+    expect(error.message).toContain('may not go to the host of ${base:dotenv}');
+    expect(error.message).not.toContain('localhost');
   });
 
   it('does not wait for the body of a redirect that it follows', async () => {

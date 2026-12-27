@@ -11,19 +11,24 @@ import path from 'node:path';
 import * as vscode from 'vscode';
 
 import { WorkQueue } from '../archives/workQueue';
-import { isInsideFolder } from '../bridge/tools';
 import { findEnvironmentFolders } from '../environment/detection';
 import { FieldSession } from '../prompts/fieldSession';
 import { getPromptValues, setPromptValue } from '../prompts/promptState';
 import type { DotenvInput } from '../prompts/resolver';
-import { isOnDisk } from '../utils/folders';
+import { fileKey, isOnDisk } from '../utils/folders';
 import { ensureTrusted } from '../utils/trust';
 import { webviewHtml } from '../utils/webviewHtml';
+import { OpenApiFinder, type OpenApiSource } from '../workflows/openApiSource';
+import { WORKFLOW_STRINGS } from '../workflows/protocol';
+import { neighborOf } from '../workflows/workflowService';
+import type { WorkflowParts } from '../workflows/workflowParts';
+import { WorkflowSession } from '../workflows/workflowSession';
 import {
+  chosenServer,
   type Draft,
   getCopyFormat,
   getDraft,
-  getEnvironment,
+  selectedEnvironment,
   setCopyFormat,
   setDraft,
   setEnvironment,
@@ -46,6 +51,7 @@ import {
   isApiMessage,
 } from './protocol';
 import { isHiddenType } from './pieces';
+import { environmentOfFile, readableRoot } from './places';
 import { RefSources } from './refSources';
 import {
   emptyNames,
@@ -57,11 +63,11 @@ import {
   shownProblems,
   typedServer,
 } from './requestFields';
-import { SecretStore } from './secretStore';
+import { secretQuestion } from './secretQuestion';
+import type { SecretStore } from './secretStore';
 import { sendRequest } from './send';
 import { type Resolved, runSend, type SendHost, type SendOutcome } from './sendFlow';
 import { problemText } from './texts';
-import type { SecretName } from './types';
 
 const MIN_READ_DELAY_MS = 300;
 const MAX_READ_DELAY_MS = 10_000;
@@ -93,11 +99,14 @@ export function readDelay(lastDurationMs: number): number {
   return Math.min(Math.max(3 * lastDurationMs, MIN_READ_DELAY_MS), MAX_READ_DELAY_MS);
 }
 
-export function registerApiEditor(context: vscode.ExtensionContext): void {
+export function registerApiEditor(
+  context: vscode.ExtensionContext,
+  workflows: WorkflowParts,
+): void {
   context.subscriptions.push(
     vscode.window.registerCustomEditorProvider(
       API_CLIENT_VIEW_TYPE,
-      new ApiEditorProvider(context),
+      new ApiEditorProvider(context, workflows),
     ),
   );
 }
@@ -111,16 +120,19 @@ interface Stores {
 class ApiEditorProvider implements vscode.CustomTextEditorProvider {
   private readonly stores: Stores;
 
-  constructor(private readonly context: vscode.ExtensionContext) {
+  constructor(
+    private readonly context: vscode.ExtensionContext,
+    private readonly workflows: WorkflowParts,
+  ) {
     this.stores = {
-      secrets: new SecretStore(context.secrets),
+      secrets: workflows.secrets,
       history: new HistoryStore(vscode.Uri.joinPath(context.globalStorageUri, 'api-history')),
     };
   }
 
   resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
     // It lives until the panel is closed (it disposes itself then).
-    new ApiTab(this.context, this.stores, document, panel);
+    new ApiTab(this.context, this.stores, this.workflows, document, panel);
   }
 }
 
@@ -138,6 +150,8 @@ class ApiTab {
   private readonly session: FieldSession;
   private readonly refs: RefSources;
   private readonly entries: EntryActions;
+  /** The mode "Workflows": the file beside the OpenAPI file. */
+  private readonly workflows: WorkflowSession;
   private readonly queue = new WorkQueue();
 
   private environments: vscode.WorkspaceFolder[] = [];
@@ -178,6 +192,7 @@ class ApiTab {
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly stores: Stores,
+    workflows: WorkflowParts,
     private readonly document: vscode.TextDocument,
     private readonly panel: vscode.WebviewPanel,
   ) {
@@ -198,6 +213,26 @@ class ApiTab {
           : undefined,
       secrets: async () => new Set((await this.secrets).keys()),
       dotenv: () => this.readDotenv(),
+    });
+    const workflowsUri = neighborOf(document.uri);
+    const finder = new OpenApiFinder(context.workspaceState);
+    this.workflows = new WorkflowSession(workflows, {
+      uri: workflowsUri,
+      post: (message) => {
+        this.post({ type: 'workflows', message });
+      },
+      openApiFile: document.uri,
+      openApi: async (link, root) => {
+        // The link of the file wins, so a workflow does the same in both editors.
+        const linked = link === undefined ? undefined : await finder.find(workflowsUri, link, root);
+        if (link !== undefined && !linked) {
+          return undefined;
+        }
+        return linked && (await fileKey(linked.uri)) !== (await fileKey(document.uri))
+          ? linked
+          : this.openApiSource();
+      },
+      viewColumn: () => panel.viewColumn,
     });
     this.refs = new RefSources(
       document.uri,
@@ -235,6 +270,7 @@ class ApiTab {
       }),
       panel.onDidChangeViewState(() => {
         if (panel.visible) {
+          this.workflows.refresh();
           this.scheduleFields();
         }
       }),
@@ -243,13 +279,25 @@ class ApiTab {
       }),
       ...this.watchDotenv(),
     ];
-    webview.html = webviewHtml(
-      context.extensionUri,
-      webview,
-      'api',
-      vscode.l10n.t('API Client'),
-      API_STRINGS,
-    );
+    webview.html = webviewHtml(context.extensionUri, webview, 'api', vscode.l10n.t('API Client'), [
+      ...API_STRINGS,
+      ...WORKFLOW_STRINGS,
+    ]);
+  }
+
+  /** This file, with what the user chose here. */
+  private openApiSource(): OpenApiSource {
+    return {
+      uri: this.document.uri,
+      server: async () => {
+        await this.queue.idle();
+        return this.server();
+      },
+      dotenv: async () => {
+        const input = await this.readDotenv();
+        return { input, name: this.usedDotenv };
+      },
+    };
   }
 
   private dispose(): void {
@@ -258,6 +306,7 @@ class ApiTab {
     clearTimeout(this.fieldsTimer);
     this.sending?.abort();
     this.session.dispose();
+    this.workflows.dispose();
     this.refs.dispose();
     this.disposables.forEach((item) => {
       item.dispose();
@@ -282,6 +331,10 @@ class ApiTab {
   // ----- messages -----
 
   private async receive(message: ApiFromWebview): Promise<void> {
+    if (message.type === 'workflows') {
+      await this.workflows.receive(message.message);
+      return;
+    }
     // Only for a change before the message. A later one does not count for it.
     if (this.isReadWaiting && NEEDS_FILE.has(message.type)) {
       this.run(this.queue.change(() => this.readWaiting()));
@@ -378,6 +431,7 @@ class ApiTab {
         return;
       case 'cancel':
       case 'send':
+      case 'workflows':
         // See receive().
         return;
     }
@@ -404,30 +458,13 @@ class ApiTab {
     this.environments = await findEnvironmentFolders();
   }
 
-  /** The coding environment that has the file (the innermost one). */
   private environment(): vscode.WorkspaceFolder | undefined {
-    const { uri } = this.document;
-    return this.environments
-      .filter(
-        (folder) =>
-          folder.uri.scheme === uri.scheme &&
-          folder.uri.authority === uri.authority &&
-          isInsideFolder(folder.uri.fsPath, uri.fsPath),
-      )
-      .sort((a, b) => b.uri.fsPath.length - a.uri.fsPath.length)[0];
+    return environmentOfFile(this.environments, this.document.uri);
   }
 
-  /** The folder that a "$ref" can read: "workspace" of the coding environment, or the workspace folder. */
+  /** The folder that a "$ref" can read. */
   private refRoot(): vscode.Uri | undefined {
-    const { uri } = this.document;
-    const environment = this.environment();
-    if (environment) {
-      const workspace = vscode.Uri.joinPath(environment.uri, 'workspace');
-      if (isInsideFolder(workspace.fsPath, uri.fsPath)) {
-        return workspace;
-      }
-    }
-    return vscode.workspace.getWorkspaceFolder(uri)?.uri;
+    return readableRoot(this.environment(), this.document.uri);
   }
 
   private placesChanged(): void {
@@ -470,12 +507,8 @@ class ApiTab {
     this.dotenvNames = await listEnvironments(this.folder);
   }
 
-  /** A stored choice stays, also when its file is gone: no other file takes its place. */
   private selectedDotenv(): string | undefined {
-    return (
-      getEnvironment(this.context.workspaceState, this.fileKey) ??
-      (this.dotenvNames.includes('') ? '' : undefined)
-    );
+    return selectedEnvironment(this.context.workspaceState, this.fileKey, this.dotenvNames);
   }
 
   private async readDotenv(): Promise<DotenvInput> {
@@ -581,6 +614,8 @@ class ApiTab {
         ? {}
         : { stale: { message, ...(line === undefined ? {} : { line }) } }),
     });
+    // The server or the environment can be another one.
+    this.workflows.refresh();
   }
 
   // ----- the request -----
@@ -630,14 +665,11 @@ class ApiTab {
   }
 
   private serverUrl(): string {
-    return this.draft?.server ?? this.api?.info.servers[0]?.url ?? '';
+    return this.server()?.url ?? '';
   }
 
   private server(): RequestServer | undefined {
-    const url = this.serverUrl();
-    return url === ''
-      ? undefined
-      : { url, typed: this.api?.info.servers.some((server) => server.url === url) !== true };
+    return chosenServer(this.draft, this.api?.info.servers ?? []);
   }
 
   private async fill(endpointId: string): Promise<void> {
@@ -818,34 +850,11 @@ class ApiTab {
 
   private sendHost(): SendHost {
     const { secrets, history } = this.stores;
-    const useOf = (secret: SecretName, value: string) => ({
-      fileKey: this.fileKey,
-      secret,
-      value,
-      ...(secret.type === 'dotenv' && this.usedDotenv !== undefined
-        ? { environment: this.usedDotenv }
-        : {}),
-    });
     return {
       isTrusted: () => vscode.workspace.isTrusted,
       resolve: () => this.resolve(false),
       runScripts: () => this.session.refreshScripts(),
-      isAllowed: (secret, value, host) => secrets.isAllowed(useOf(secret, value), host),
-      ask: async (placeholders, host) => {
-        const send = vscode.l10n.t('Send');
-        const answer = await vscode.window.showWarningMessage(
-          vscode.l10n.t('Send {0} to {1}?', placeholders.join(', '), host),
-          {
-            modal: true,
-            detail: vscode.l10n.t(
-              'These values did not go to this server before. Send them only when you trust it.',
-            ),
-          },
-          send,
-        );
-        return answer === send;
-      },
-      allow: (secret, value, host) => secrets.allow(useOf(secret, value), host),
+      ...secretQuestion(secrets, this.fileKey, () => this.usedDotenv),
       send: (request, signal) => sendRequest(request, { signal }),
       store: (entry) => history.add(this.fileKey, entry),
       now: () => Date.now(),

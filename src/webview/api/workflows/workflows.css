@@ -1,0 +1,596 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* The workflows of the API client. Only VS Code theme variables, like in api.css. */
+
+/* The parts of the client keep their places and their state while the workflows are open. */
+.requests {
+  display: contents;
+}
+
+.requests[hidden] {
+  display: none;
+}
+
+/* Hidden texts for screen readers are absolute: they must not make the page longer. */
+.wf {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+
+.wf h2,
+.wf h3,
+.wf h4,
+.wf ol,
+.wf dl,
+.wf dd,
+.wf pre {
+  margin: 0;
+}
+
+.wf ol,
+.wf ul:not(.wf-markdown ul) {
+  padding: 0;
+  list-style: none;
+}
+
+.wf :is(button, vscode-button)[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.wf .icon-button[aria-pressed='true'] {
+  color: var(--vscode-inputOption-activeForeground, var(--vscode-foreground));
+  background: var(--vscode-inputOption-activeBackground);
+  outline: 1px solid
+    var(--vscode-contrastActiveBorder, var(--vscode-inputOption-activeBorder, transparent));
+  outline-offset: -1px;
+}
+
+.wf .icon-button:hover {
+  background: var(--vscode-toolbar-hoverBackground);
+}
+
+.wf .icon-button:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+}
+
+/* ---------- list ---------- */
+
+.wf-list {
+  display: flex;
+  flex: 0 0 215px;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-right: 1px solid var(--line);
+  background: var(--vscode-sideBar-background);
+}
+
+.wf-list-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 38px;
+  padding: 5px 10px;
+}
+
+.wf-list-head h2 {
+  font-size: 0.85em;
+  text-transform: uppercase;
+}
+
+.wf-rows {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.wf-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  width: 100%;
+  padding: 5px 10px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wf-row .codicon {
+  flex: none;
+  margin-top: 2px;
+}
+
+.wf-row-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A very long title must not fill the list or the head. The full text is in its "title". */
+.wf-row-title,
+.wf-head h2 {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.wf-row .dim {
+  font-size: 0.92em;
+}
+
+.wf-row .chip {
+  display: inline-block;
+  margin-top: 2px;
+  border-color: var(--vscode-contrastBorder, var(--vscode-editorWarning-foreground));
+}
+
+.wf-row:hover,
+.wf-run-steps button:hover {
+  background: var(--vscode-list-hoverBackground);
+  outline: 1px dashed var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+
+.wf-row[aria-current='true'],
+.wf-run-steps button[aria-current='true'] {
+  color: var(--vscode-list-activeSelectionForeground);
+  background: var(--vscode-list-activeSelectionBackground);
+  outline: 1px solid var(--vscode-contrastActiveBorder, transparent);
+  outline-offset: -1px;
+}
+
+/* The colors of the theme are not made for the selected row. */
+.wf [aria-current='true'] :is(.dim, .chip, .status, .wf-number) {
+  border-color: currentColor;
+  color: inherit;
+}
+
+.wf-row:focus-visible,
+.wf-run-steps button:focus-visible {
+  outline: 1px solid var(--vscode-list-focusOutline, var(--vscode-focusBorder));
+  outline-offset: -2px;
+}
+
+.wf-file {
+  margin-top: auto;
+  padding: 9px 12px;
+  border-top: 1px solid var(--line);
+  font-size: 0.92em;
+  overflow-wrap: anywhere;
+}
+
+.wf-new {
+  display: grid;
+  gap: 6px;
+  padding: 4px 10px 12px;
+}
+
+.wf-new-buttons {
+  display: flex;
+  gap: 6px;
+}
+
+/* ---------- workflow ---------- */
+
+.wf-work {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+.wf-main {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 10px;
+  align-items: stretch;
+  min-width: 0;
+  min-height: 0;
+  padding: 12px 18px 30px;
+  overflow: auto;
+}
+
+.wf-main > * {
+  flex: none;
+}
+
+.wf-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: center;
+}
+
+.wf-head h2 {
+  min-width: 0;
+  font-size: 1.25em;
+  overflow-wrap: anywhere;
+}
+
+.wf-head h2:focus-visible {
+  outline-offset: 2px;
+}
+
+.wf-head code {
+  overflow-wrap: anywhere;
+}
+
+.wf-server {
+  overflow-wrap: anywhere;
+}
+
+.wf-reason {
+  margin-top: -6px;
+}
+
+.wf-note {
+  border-radius: 2px;
+}
+
+.wf-empty {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  max-width: 480px;
+  padding: 24px 4px;
+}
+
+.wf-empty h2 {
+  font-size: 1.25em;
+}
+
+.wf-markdown {
+  overflow-wrap: anywhere;
+}
+
+.wf-markdown > * + * {
+  margin-top: 6px;
+}
+
+.wf-markdown pre {
+  padding: 6px 8px;
+  overflow: auto;
+  background: var(--vscode-textCodeBlock-background);
+}
+
+.wf-markdown ul,
+.wf-markdown ol {
+  padding-left: 20px;
+  list-style: revert;
+}
+
+.wf-link {
+  color: var(--vscode-textLink-foreground);
+}
+
+.wf .wf-inline {
+  display: inline-flex;
+  height: auto;
+  color: var(--vscode-textLink-foreground);
+  text-decoration: underline;
+}
+
+.wf-details {
+  display: grid;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr);
+  gap: 6px 10px;
+  align-items: start;
+}
+
+.wf-details > label:not(.wf-check) {
+  padding-top: 3px;
+}
+
+.wf-details :is(input[type='text'], textarea) {
+  display: block;
+  width: 100%;
+}
+
+.wf-details textarea {
+  resize: vertical;
+}
+
+.wf .is-code {
+  font-family: var(--mono);
+}
+
+.wf-check {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  justify-self: start;
+}
+
+.wf-check input {
+  margin: 0;
+  accent-color: var(--vscode-button-background);
+}
+
+.wf-fields {
+  max-height: none;
+  overflow: visible;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.wf-problems {
+  padding: 6px 14px 0;
+}
+
+.wf-problems li {
+  display: flex;
+  gap: 6px;
+  overflow-wrap: anywhere;
+}
+
+.wf-problems .codicon {
+  color: var(--vscode-editorError-foreground);
+}
+
+.wf-use-secret {
+  margin-top: 3px;
+  color: var(--vscode-textLink-foreground);
+}
+
+/* ---------- steps ---------- */
+
+.wf-steps {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+}
+
+.wf-step {
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.wf-step.is-open {
+  border-color: var(--vscode-contrastActiveBorder, var(--vscode-focusBorder));
+}
+
+.wf-step-head,
+.wf-run-steps button {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.wf-step-head {
+  flex-wrap: wrap;
+  padding: 7px 10px;
+  border-radius: 5px;
+}
+
+.wf-step-head:hover {
+  background: var(--vscode-list-hoverBackground);
+}
+
+.wf-number {
+  flex: none;
+  min-width: 14px;
+  color: var(--dim);
+}
+
+.wf-step-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.wf-step-head .wf-step-title {
+  font-weight: 600;
+}
+
+.wf-step-id {
+  overflow-wrap: anywhere;
+}
+
+.wf-state {
+  display: inline-flex;
+  flex: none;
+  gap: 4px;
+  align-items: center;
+}
+
+.wf-unsaved .codicon {
+  color: var(--vscode-editorWarning-foreground);
+}
+
+.wf-step-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.wf-step-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  padding: 2px 10px 10px;
+}
+
+/* The editor grows with its text. */
+.wf-editor {
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  overflow: hidden;
+}
+
+.wf-editor .code-editor,
+.wf-editor .cm-editor {
+  height: auto;
+}
+
+.wf-editor .cm-editor {
+  max-height: 420px;
+}
+
+.wf-hint {
+  font-size: 0.9em;
+}
+
+.wf-step .problems {
+  border: 0;
+  padding: 0;
+}
+
+.wf-add {
+  align-self: flex-start;
+}
+
+/* ---------- run ---------- */
+
+.wf-run {
+  position: relative;
+  flex: 0 0 calc(var(--share) * 1%);
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  background: var(--vscode-editor-background);
+}
+
+.wf-run .bar select {
+  text-overflow: ellipsis;
+}
+
+.wf-run-steps button {
+  padding: 4px 12px;
+}
+
+.wf-run-steps .wf-step-title {
+  flex: 1;
+}
+
+.wf-time {
+  flex: none;
+}
+
+.wf-result {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  margin-top: 8px;
+  padding: 10px 12px 24px;
+  border-top: 1px solid var(--line);
+}
+
+.wf-result h3 {
+  font-size: 0.85em;
+  text-transform: uppercase;
+}
+
+.wf-result * + h3 {
+  margin-top: 6px;
+}
+
+.wf-result-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  align-items: center;
+}
+
+.wf-error {
+  padding: 6px 12px;
+  border-left: 3px solid var(--vscode-editorError-foreground);
+  background: var(--vscode-textBlockQuote-background);
+}
+
+.wf-sent {
+  justify-self: start;
+}
+
+.wf-requests li {
+  overflow-wrap: anywhere;
+}
+
+.wf-debug > div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+}
+
+.wf-debug :is(dt, dd) {
+  font-family: var(--mono);
+  overflow-wrap: anywhere;
+}
+
+.wf-debug dt {
+  color: var(--dim);
+}
+
+.wf-debug dd,
+.wf-pre {
+  white-space: pre-wrap;
+}
+
+.wf-pre {
+  width: 100%;
+  max-height: 240px;
+  padding: 6px 8px;
+  overflow: auto;
+  background: var(--vscode-textCodeBlock-background);
+  font-size: var(--vscode-editor-font-size);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- small windows ---------- */
+
+/* List, steps and run below each other. The page scrolls, not its parts. */
+@media (max-width: 699px) {
+  .wf,
+  .wf-work {
+    flex-direction: column;
+  }
+
+  .wf {
+    overflow: auto;
+  }
+
+  .wf-list,
+  .wf-work,
+  .wf-main,
+  .wf-run {
+    flex: none;
+    overflow: visible;
+  }
+
+  .wf-list {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+  }
+
+  .wf-rows {
+    max-height: 180px;
+  }
+
+  .wf-main {
+    padding: 12px 12px 20px;
+  }
+
+  .wf-run {
+    border-top: 1px solid var(--line);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wf .codicon-modifier-spin {
+    animation: none;
+  }
+}

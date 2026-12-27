@@ -6,14 +6,20 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import type { ApiFromWebview } from '../../api/protocol';
+import type { WorkflowsFromWebview } from '../../workflows/protocol';
 import { getVsCodeApi } from '../vscodeApi';
 import { App, type PageState } from './App';
+import { WorkflowsApp, type WorkflowsPage } from './workflows/WorkflowsApp';
 
 const root = document.getElementById('root');
 if (root) {
   createRoot(root).render(
     <StrictMode>
-      <App api={getVsCodeApi<ApiFromWebview, PageState>()} />
+      {root.dataset['mode'] === 'workflows' ? (
+        <WorkflowsApp api={getVsCodeApi<WorkflowsFromWebview, WorkflowsPage>()} />
+      ) : (
+        <App api={getVsCodeApi<ApiFromWebview, PageState>()} />
+      )}
     </StrictMode>,
   );
 }

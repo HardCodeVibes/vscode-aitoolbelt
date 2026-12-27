@@ -20,7 +20,14 @@ interface Props {
   onEnvironment: (name: string) => void;
 }
 
-export function Header({ api, onServer, onEnvironment }: Props) {
+export type Mode = 'requests' | 'workflows';
+
+interface HeaderProps extends Props {
+  mode: Mode;
+  onMode: (mode: Mode) => void;
+}
+
+export function Header({ api, mode, onMode, onServer, onEnvironment }: HeaderProps) {
   const { info, trusted, stale } = api;
   return (
     <>
@@ -32,6 +39,20 @@ export function Header({ api, onServer, onEnvironment }: Props) {
             {[info.version, info.spec].filter(Boolean).join(' · ')}
           </span>
         </span>
+        <nav className="segments" aria-label={t('Requests or workflows')}>
+          {(['requests', 'workflows'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={mode === value}
+              onClick={() => {
+                onMode(value);
+              }}
+            >
+              {value === 'requests' ? t('Requests') : t('Workflows')}
+            </button>
+          ))}
+        </nav>
         <span className="choices">
           <ServerChoice api={api} onServer={onServer} />
           {api.environments.names.some((name) => name !== '') && (

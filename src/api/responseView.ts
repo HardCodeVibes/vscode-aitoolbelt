@@ -73,6 +73,19 @@ export function wholeText(headers: Headers, body: Uint8Array): string | undefine
     : decode(contentType, body, false);
 }
 
+/** The whole body as text, only when no byte gets lost. undefined: write the bytes and not a text. */
+export function exactText(headers: Headers, body: Uint8Array): string | undefined {
+  const contentType = headers.find(([name]) => name.toLowerCase() === 'content-type')?.[1] ?? '';
+  const charset = charsetOf(contentType, body) ?? 'utf-8';
+  try {
+    // With "ignoreBOM", the byte order mark is in the text.
+    const strict = new TextDecoder(charset, { fatal: true, ignoreBOM: true }).decode(body);
+    return strict.startsWith('\u{feff}') ? undefined : wholeText(headers, body);
+  } catch {
+    return undefined;
+  }
+}
+
 export function kindOf(contentType: string): Exclude<BodyKind, 'empty'> {
   const type = mediaType(contentType);
   if (JSON_TYPE.test(type)) {

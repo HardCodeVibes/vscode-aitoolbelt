@@ -33,6 +33,7 @@ import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } fro
 
 import { t } from '../strings';
 import { httpColors, httpLanguage, type HttpLanguage, sentAsBase64Lines } from './httpLanguage';
+import { type ScriptEditorLanguage, scriptLanguage, type ScriptNames } from './scriptLanguage';
 
 export interface CodeEditorHandle {
   /** One step for undo. It does not call "onChange". */
@@ -50,11 +51,13 @@ export interface EditorProblem {
 interface CodeEditorProps {
   /** The start text; later changes come through the handle. */
   text: string;
-  language: HttpLanguage;
+  language: HttpLanguage | ScriptEditorLanguage;
   readOnly?: boolean;
   /** For screen readers. */
   label: string;
   problems?: readonly EditorProblem[];
+  /** For the completion of a script. */
+  names?: ScriptNames;
   /** Only for changes of the user. */
   onChange?: (text: string) => void;
   /** Ctrl+Enter or Cmd+Enter. */
@@ -65,17 +68,18 @@ interface CodeEditorProps {
 }
 
 const NO_PROBLEMS: readonly EditorProblem[] = [];
+const NO_NAMES: ScriptNames = { steps: [], values: [], secrets: [] };
 
 export function CodeEditor(props: CodeEditorProps) {
-  const { problems = NO_PROBLEMS, onChange, onSubmit, onOpenList, ref } = props;
+  const { problems = NO_PROBLEMS, names = NO_NAMES, onChange, onSubmit, onOpenList, ref } = props;
   const parent = useRef<HTMLDivElement>(null);
   const editor = useRef<EditorView>(undefined);
   const start = useRef(props);
-  const handlers = useRef({ onChange, onSubmit, onOpenList });
+  const handlers = useRef({ names, onChange, onSubmit, onOpenList });
 
   useLayoutEffect(() => {
-    handlers.current = { onChange, onSubmit, onOpenList };
-  }, [onChange, onSubmit, onOpenList]);
+    handlers.current = { names, onChange, onSubmit, onOpenList };
+  }, [names, onChange, onSubmit, onOpenList]);
 
   // Before the effects of the parent: they can use the handle.
   useLayoutEffect(() => {
@@ -116,8 +120,9 @@ export function CodeEditor(props: CodeEditorProps) {
               handlers.current.onChange?.(update.state.doc.toString());
             }
           }),
-          httpLanguage(language),
-          httpColors,
+          language === 'http-request' || language === 'http-response'
+            ? [httpLanguage(language), httpColors]
+            : scriptLanguage(language, () => handlers.current.names),
           language === 'http-request' ? base64Hints : [],
           problemMarks,
           theme,

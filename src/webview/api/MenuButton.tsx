@@ -27,9 +27,10 @@ interface Props {
   disabled?: boolean;
   /** A group without a label has no heading. */
   groups: { label?: string; items: MenuItem[] }[];
+  onOpen?: () => void;
 }
 
-export function MenuButton({ label, icon, disabled = false, groups }: Props) {
+export function MenuButton({ label, icon, disabled = false, groups, onOpen }: Props) {
   const [isOpen, setIsOpen] = useState(false);
   const button = useRef<ComponentRef<typeof VscodeButton>>(null);
   const menu = useRef<HTMLDivElement>(null);
@@ -50,6 +51,14 @@ export function MenuButton({ label, icon, disabled = false, groups }: Props) {
       window.removeEventListener('resize', place);
     };
   }, [isOpen]);
+
+  // The items can come while the menu is open.
+  const count = groups.reduce((sum, { items }) => sum + items.length, 0);
+  useLayoutEffect(() => {
+    if (menu.current && button.current) {
+      placePopup(menu.current, button.current);
+    }
+  }, [count]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -103,8 +112,13 @@ export function MenuButton({ label, icon, disabled = false, groups }: Props) {
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={isOpen}
+        // The text is hidden when there is little space.
+        aria-label={label}
         title={label}
         onClick={() => {
+          if (!isOpen) {
+            onOpen?.();
+          }
           setIsOpen(!isOpen);
         }}
       >

@@ -356,3 +356,29 @@ it('drops the result of a run when the argument changes in the middle of it', as
   expect(changed).not.toHaveBeenCalled();
   expect(await viewOf(session)).toMatchObject({ status: 'needsApproval', value: '' });
 });
+
+it('uses a default until the user types a value, also an empty one', async () => {
+  writeFileSync(path.join(folders.prompts, 'note.txt'), 'hello');
+  const session = open([]);
+  session.setFields(
+    [
+      { name: 'user', type: 'text' },
+      { name: 'note', type: 'file' },
+      { name: 'AITOOLBELT_TEST_NOT_SET', type: 'env' },
+    ],
+    new Map([
+      ['user', 'me'],
+      ['note', './note.txt'],
+      ['AITOOLBELT_TEST_NOT_SET', 'eu'],
+    ]),
+  );
+  const { views, values } = await session.resolve(false);
+  expect(values).toMatchObject({ user: 'me', note: 'hello', AITOOLBELT_TEST_NOT_SET: 'eu' });
+  expect(views).toMatchObject([
+    { name: 'user', value: 'me', usedDefault: true },
+    { name: 'note', path: './note.txt', fixed: false, usedDefault: true },
+    { name: 'AITOOLBELT_TEST_NOT_SET', status: 'ok' },
+  ]);
+  await session.setValue('user', '');
+  expect((await session.resolve(false)).values['user']).toBe('');
+});

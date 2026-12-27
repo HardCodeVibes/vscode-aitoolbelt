@@ -5,17 +5,26 @@
 /** Messages between the extension and the WebView of the API client, and its texts. Pure module. */
 
 import type { FieldView } from '../prompts/protocol';
+import {
+  isWorkflowsMessage,
+  type WorkflowsFromWebview,
+  type WorkflowsToWebview,
+} from '../workflows/protocol';
 import { COPY_FORMATS, type CopyFormat } from './copyAs/formats';
+import {
+  isEntryId,
+  isName,
+  isSaveChoice,
+  isText,
+  MAX_NAME_LENGTH,
+  MAX_TEXT_LENGTH,
+} from './messageChecks';
 import type { ResponseText, SaveChoice } from './responseView';
-import { type ApiInfo, type ApiOperation, ENTRY_ID, type HistoryLine } from './types';
+import type { ApiInfo, ApiOperation, HistoryLine } from './types';
+
+export { MAX_TEXT_LENGTH } from './messageChecks';
 
 export const API_CLIENT_VIEW_TYPE = 'aitoolbelt.apiClient';
-
-/** A longer request text is ignored, so the view must not send one. */
-export const MAX_TEXT_LENGTH = 1_000_000;
-/** Names, addresses and ids of endpoints. */
-const MAX_NAME_LENGTH = 10_000;
-const SAVE_CHOICES: readonly unknown[] = ['all', 'headers', 'body'] satisfies SaveChoice[];
 
 export type ApiToWebview =
   | {
@@ -72,7 +81,9 @@ export type ApiToWebview =
       bodyEnding?: string;
       /** Translated, can have several lines. */
       error?: string;
-    };
+    }
+  /** For the mode "Workflows". */
+  | { type: 'workflows'; message: WorkflowsToWebview };
 
 export type ApiFromWebview =
   | { type: 'ready' | 'openText' | 'cancel' | 'clearHistory' | 'approveScripts' }
@@ -88,19 +99,8 @@ export type ApiFromWebview =
   | { type: 'choosePath' | 'runScript' | 'cancelScript'; name: string }
   | { type: 'send'; text: string; allowEmpty: boolean }
   | { type: 'openEntry' | 'deleteEntry' | 'useEntry' | 'openResponse'; id: string }
-  | { type: 'save'; id: string; choice: SaveChoice };
-
-function isText(value: unknown, max: number): value is string {
-  return typeof value === 'string' && value.length <= max;
-}
-
-function isName(value: unknown): value is string {
-  return isText(value, MAX_NAME_LENGTH) && value !== '';
-}
-
-function isEntryId(value: unknown): value is string {
-  return typeof value === 'string' && ENTRY_ID.test(value);
-}
+  | { type: 'save'; id: string; choice: SaveChoice }
+  | { type: 'workflows'; message: WorkflowsFromWebview };
 
 export function isApiMessage(value: unknown): value is ApiFromWebview {
   if (typeof value !== 'object' || value === null) {
@@ -142,7 +142,9 @@ export function isApiMessage(value: unknown): value is ApiFromWebview {
     case 'openResponse':
       return isEntryId(message['id']);
     case 'save':
-      return isEntryId(message['id']) && SAVE_CHOICES.includes(message['choice']);
+      return isEntryId(message['id']) && isSaveChoice(message['choice']);
+    case 'workflows':
+      return isWorkflowsMessage(message['message']);
     default:
       return false;
   }

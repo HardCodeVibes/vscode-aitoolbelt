@@ -442,9 +442,12 @@ describe('apply', () => {
       service.apply(at(link), [add('Two')], user),
     ]);
     expect([first.ok, second.ok]).toEqual([true, true]);
-    expect(await titles()).toEqual(['One', 'Two']);
-    // The first document does not know the change of the second one.
-    expect(errorOf(await service.apply(uri, [add('Three')], user))).toBe(CHANGED);
+    // Each call looks up its real path first, so the calls through two paths have no fixed order.
+    const order = await titles();
+    expect([...order].sort()).toEqual(['One', 'Two']);
+    // The document of the first change does not know the second one.
+    const older = order[0] === 'One' ? uri : at(link);
+    expect(errorOf(await service.apply(older, [add('Three')], user))).toBe(CHANGED);
     (await openDocument(uriOf(link))).type('{');
     expect(await service.read(uri)).toMatchObject({ ok: false, reason: 'typing' });
   });

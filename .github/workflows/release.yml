@@ -1,5 +1,5 @@
 # Builds the .vsix file for a version tag (vX.Y.Z), creates a GitHub release with it, and publishes
-# the same file to the Visual Studio Marketplace.
+# the same file to the Visual Studio Marketplace and to Open VSX.
 # The tag sets the version of the extension. The version in package.json does not matter here.
 # The release notes are the section of this version in CHANGELOG.md (default branch).
 #
@@ -9,8 +9,12 @@
 #   never publishes.
 # - Publishing failed: open the run and select "Re-run failed jobs".
 #
-# Publishing uses Trusted Publishing (OIDC): no token is stored in GitHub. The policy on the
-# Marketplace names this file, so do not rename it and do not move the job "publish".
+# The two publish jobs are independent: when one store fails, the other still gets the version.
+#
+# Marketplace: Trusted Publishing (OIDC), no token is stored in GitHub. The policy on the Marketplace
+# names this file, so do not rename it and do not move the job "publish".
+# Open VSX: "ovsx" uses the secret OVSX_PAT of the environment "open-vsx". Without this secret, it uses
+# Trusted Publishing by itself. So delete the secret when the trusted publisher is set up there.
 # One-time setup: see the wiki page "Development" (section "Publish a release").
 name: Release
 
@@ -63,7 +67,7 @@ jobs:
             exit 1
           fi
       # Only in this run: nothing is committed. The .vsix file gets this version, so the GitHub release
-      # and the Marketplace have it too.
+      # and both stores have it too.
       - name: Set the version from the tag
         run: npm version "${TAG#v}" --no-git-tag-version --allow-same-version
       - run: npm run build
@@ -138,3 +142,34 @@ jobs:
           gh release download "$TAG" --pattern "vscode-aitoolbelt-${TAG#v}.vsix" --dir dist
       # --skip-duplicate: a new try does not fail when the version is already there.
       - run: npx vsce publish --oidc --skip-duplicate --packagePath "dist/vscode-aitoolbelt-${TAG#v}.vsix"
+
+  publish-open-vsx:
+    needs: release
+    # The same rule as for the Marketplace: only a pushed tag without "-" publishes.
+    if: github.event_name == 'push' && !contains(github.ref_name, '-')
+    runs-on: ubuntu-latest
+    environment: open-vsx
+    permissions:
+      contents: read # download the .vsix file from the release
+      id-token: write # Trusted Publishing, when there is no OVSX_PAT
+    env:
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Open VSX gets exactly the file of the GitHub release.
+      - name: Download the .vsix file of the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          gh release download "$TAG" --pattern "vscode-aitoolbelt-${TAG#v}.vsix" --dir dist
+      # --skip-duplicate: a new try does not fail when the version is already there.
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: npx ovsx publish "dist/vscode-aitoolbelt-${TAG#v}.vsix" --skip-duplicate

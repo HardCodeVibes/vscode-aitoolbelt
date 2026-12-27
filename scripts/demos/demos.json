@@ -158,6 +158,19 @@
         "command:aitoolbelt.openApiFileAsText",
         "editor:aitoolbelt.apiClient"
       ]
+    },
+    {
+      "id": "api-workflows",
+      "title": "API workflows",
+      "alt": "Build a workflow from requests and a script, run it and see the result of each step",
+      "wikiPage": "API-Workflows",
+      "agent": false,
+      "poster": 26,
+      "covers": [
+        "command:aitoolbelt.openWorkflowsAsJson",
+        "command:aitoolbelt.createWorkflowsFile",
+        "editor:aitoolbelt.httpWorkflows"
+      ]
     }
   ],
   "exceptions": [
