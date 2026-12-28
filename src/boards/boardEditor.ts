@@ -10,12 +10,14 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 import { isInsideFolder } from '../bridge/tools';
+import { SHARE_SETTING } from '../openTabs/sharedFiles';
 import { findAgentTargets, pickAgentTarget, sendToTarget } from '../prompts/targets';
 import { isOnDisk } from '../utils/folders';
 import { isActiveCustomTab, UndoSteps, type UndoStepsHost } from '../utils/undoSteps';
 import { webviewHtml } from '../utils/webviewHtml';
 import { userName } from './author';
 import {
+  agentPlacesOfBoard,
   copyNextToBoard,
   imageType,
   isReallyInside,
@@ -223,6 +225,12 @@ class BoardTab {
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
         this.refresh();
       }),
+      // The switch for agents depends on it.
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration(`aitoolbelt.${SHARE_SETTING}`)) {
+          this.refresh();
+        }
+      }),
       ...this.watchFile(),
     ];
     panel.onDidDispose(() => {
@@ -331,9 +339,8 @@ class BoardTab {
         'This board is not a file on a disk, so it is read-only. Open the file itself to change it.',
       );
     }
-    const place = await placeOfBoard(this.document.uri);
-    const access =
-      place?.containerPath === undefined ? 'outside' : board.agentAccess ? 'on' : 'off';
+    const places = await agentPlacesOfBoard(this.document.uri);
+    const access = places.length === 0 ? 'outside' : board.agentAccess ? 'on' : 'off';
     const view = this.context.workspaceState.get(this.viewKey());
     return {
       type: 'board',
@@ -496,16 +503,16 @@ class BoardTab {
 
   /** The only text that a board sends to an agent. It needs a click each time. */
   private async sendToAgent(id: number): Promise<void> {
-    const place = await placeOfBoard(this.document.uri);
+    const [first, ...others] = await agentPlacesOfBoard(this.document.uri);
     if (
-      place?.containerPath === undefined ||
-      !place.environment ||
+      first === undefined ||
       this.shown?.agentAccess !== true ||
       !this.shown.cards.some((card) => card.id === id)
     ) {
       return;
     }
-    if (findAgentTargets(place.environment).length === 0) {
+    const folders = [first, ...others].map(({ folder }) => folder);
+    if (folders.every((folder) => findAgentTargets(folder).length === 0)) {
       void vscode.window.showInformationMessage(
         vscode.l10n.t(
           'No AI agent is open. Run "AI Tools: Open coding environment", then try it again.',
@@ -513,12 +520,14 @@ class BoardTab {
       );
       return;
     }
-    const target = await pickAgentTarget([place.environment], {
+    const target = await pickAgentTarget(folders, {
       title: vscode.l10n.t('Send to Agent'),
       placeHolder: vscode.l10n.t('Pick the AI agent that gets the card'),
     });
     if (target) {
-      await sendToTarget(target, sendText(place.containerPath, id), true);
+      // Each environment can have another path for the same board.
+      const place = others.find(({ folder }) => folder === target.folder) ?? first;
+      await sendToTarget(target, sendText(place.path, id), true);
     }
   }
 }

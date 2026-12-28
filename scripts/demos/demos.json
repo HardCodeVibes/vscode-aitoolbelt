@@ -140,11 +140,18 @@
         "command:aitoolbelt.openBoard",
         "command:aitoolbelt.openBoardAsJson",
         "editor:aitoolbelt.board",
-        "tool:vscode_list_boards",
         "tool:vscode_get_board",
-        "tool:vscode_get_board_cards",
-        "tool:vscode_update_board"
+        "tool:vscode_get_board_cards"
       ]
+    },
+    {
+      "id": "open-tabs",
+      "title": "Files of open tabs",
+      "alt": "Open a board from another folder, let the agent add a card, close the tab and open it again from the warning",
+      "wikiPage": "VS-Code-Bridge",
+      "agent": true,
+      "poster": 21.5,
+      "covers": ["tool:vscode_list_boards", "tool:vscode_update_board"]
     },
     {
       "id": "api-client",

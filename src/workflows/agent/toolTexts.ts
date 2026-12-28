@@ -36,7 +36,9 @@ const MAX_TITLE_LENGTH = 200;
 const MAX_PROBLEM_LENGTH = 500;
 const FILE_MB = WORKFLOW_LIMITS.fileBytes / (1024 * 1024);
 
-export const NO_WORKFLOWS_TEXT = `There are no workflows in ${AITOOLS_CONTAINER_FOLDER}. To suggest one, call vscode_get_workflow_documentation once. Else stop.`;
+/** "isSharing": agents can use the files of open tabs. */
+export const noWorkflowsText = (isSharing: boolean): string =>
+  `There are no workflows in ${AITOOLS_CONTAINER_FOLDER}${isSharing ? ' and in the open tabs of VS Code' : ''}. To suggest one, call vscode_get_workflow_documentation once. Else stop.`;
 export const UNTRUSTED_TEXT =
   'The user did not trust this folder in VS Code. Do not call this tool again. Tell the user.';
 export const FAILED_TEXT =

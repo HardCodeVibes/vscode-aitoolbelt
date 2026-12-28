@@ -2,8 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
-// Which OpenAPI files agents know, and where the workflows of an OpenAPI file go. Agents use workflows
-// only below .aitools, but OpenAPI files can be anywhere below /workspace.
+// Which OpenAPI files agents know, and where the workflows of an OpenAPI file go. Without an open tab, agents
+// use workflows only below .aitools, but OpenAPI files can be anywhere below /workspace.
 
 import path from 'node:path';
 
@@ -11,6 +11,8 @@ import * as vscode from 'vscode';
 
 import { type AgentFileKind, findAgentFiles, resolveAgentFile } from '../environment/agentFiles';
 import { AITOOLS_CONTAINER_FOLDER } from '../environment/agentPaths';
+import { parseTabAddress } from '../openTabs/address';
+import { sharedFiles } from '../openTabs/sharedFiles';
 import { toContainerPath } from '../prompts/paths';
 import { exists, fileKey } from '../utils/folders';
 import { WORKFLOW_FILES } from '../workflows/agent/workflowFiles';
@@ -35,16 +37,19 @@ export const workspaceOf = (environment: vscode.Uri): vscode.Uri =>
 export const uriOfContainerPath = (environment: vscode.Uri, containerPath: string): vscode.Uri =>
   vscode.Uri.joinPath(environment, ...containerPath.split('/'));
 
-/** The files in .aitools, then the ones that the user opened in the API client, each once. */
+/**
+ * The files in .aitools, then the ones that the user opened in the API client, then the open tabs, each
+ * once. "isTab": only there because of its tab.
+ */
 export async function* knownApiFiles(
   state: vscode.Memento,
   environment: vscode.Uri,
-): AsyncGenerator<{ uri: vscode.Uri; containerPath: string }> {
+): AsyncGenerator<{ uri: vscode.Uri; containerPath: string; isTab: boolean }> {
   const seen = new Set<string>();
   for (const kind of API_FILES) {
     for (const file of await findAgentFiles(environment, kind)) {
       seen.add(await fileKey(file.uri));
-      yield file;
+      yield { ...file, isTab: false };
     }
   }
   for (const text of [...openedFiles(state), ...draftFiles(state)]) {
@@ -56,7 +61,16 @@ export async function* knownApiFiles(
     const key = await fileKey(uri);
     if (containerPath !== undefined && !seen.has(key)) {
       seen.add(key);
-      yield { uri, containerPath };
+      yield { uri, containerPath, isTab: false };
+    }
+  }
+  const shared = sharedFiles();
+  for (const { uri } of (await shared?.files('api')) ?? []) {
+    const key = await fileKey(uri);
+    const containerPath = seen.has(key) ? undefined : await shared?.addressOf(environment, uri);
+    if (containerPath !== undefined) {
+      seen.add(key);
+      yield { uri, containerPath, isTab: true };
     }
   }
 }
@@ -96,7 +110,7 @@ export async function workflowPlaces(
   return places;
 }
 
-/** The place that the API client uses too. */
+/** The place that the API client uses too. For a tab address, an address with the same id. */
 const besideOf = (containerPath: string): string => neighborOf(vscode.Uri.file(containerPath)).path;
 
 /**
@@ -138,7 +152,8 @@ export async function workflowsPathFinder(
   const places = await workflowPlaces(environment);
   const known: string[] = [];
   for await (const { uri, containerPath } of knownApiFiles(state, environment)) {
-    if (await exists(uri)) {
+    // The workflows of a file with a tab address never go to .aitools/api, so it takes no name there.
+    if (!parseTabAddress(containerPath) && (await exists(uri))) {
       known.push(containerPath);
     }
   }
@@ -177,6 +192,12 @@ export async function workflowsPathFinder(
     if (givenPlace !== undefined && !linksToOther(givenPlace) && !isBesideOther(givenPlace)) {
       return givenPlace;
     }
+    const open = await sharedFiles()?.resolve(environment, beside, 'workflows', true);
+    if (open?.ok && (await exists(open.value))) {
+      // Also after the tab closes.
+      await rememberWorkflowPath(state, uri.toString(), beside);
+      return beside;
+    }
     const inEnvironment = environment.toString() + '/';
     const isGivenToOther = (place: string): boolean =>
       [...given].some(
@@ -206,12 +227,16 @@ export async function workflowsPathFinder(
     }
     return placeInApi(containerPath, levels);
   };
-  return (containerPath) => inOrder(state, () => choose(containerPath));
+  return async (containerPath) =>
+    parseTabAddress(containerPath)
+      ? besideOf(containerPath)
+      : inOrder(state, () => choose(containerPath));
 }
 
 /**
  * The container path of the workflow file for an OpenAPI file: the file that already links to it, else
- * the place beside it (only in .aitools), else a free name in .aitools/api. It can be missing.
+ * the place beside it (in .aitools, or when a file is there and shared by a tab), else a free name in
+ * .aitools/api. For a tab address, always the place beside it. The file can be missing.
  */
 export async function workflowsPathOf(
   state: vscode.Memento,

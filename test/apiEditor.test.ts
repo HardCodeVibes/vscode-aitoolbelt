@@ -49,6 +49,7 @@ import { API_CLIENT_VIEW_TYPE, type ApiFromWebview, type ApiToWebview } from '..
 import { SendError } from '../src/api/send';
 import type { ApiResponse } from '../src/api/types';
 import { openApiClient, openApiFileAsText } from '../src/commands/apiCommands';
+import { setSharedFiles } from '../src/openTabs/sharedFiles';
 import type { WorkflowsFromWebview, WorkflowsToWebview } from '../src/workflows/protocol';
 import { createWorkflowParts, type WorkflowParts } from '../src/workflows/workflowParts';
 import { api, resetApi } from './helpers/apiVscode';
@@ -1007,6 +1008,21 @@ paths:
     expect(problems).toHaveLength(3);
   });
 
+  it('reads a $ref beside a file in no window folder, and none above it', async () => {
+    folder = path.join(folders.outside, 'docs');
+    mkdirSync(folder);
+    writeFileSync(path.join(folder, 'item.yaml'), ITEM);
+    writeFileSync(path.join(folders.outside, 'item.yaml'), ITEM);
+    const tab = await openTab(`openapi: 3.1.0
+paths:
+  /beside: { $ref: './item.yaml' }
+  /above: { $ref: '../item.yaml' }
+`);
+    const { endpoints, problems } = tab.last('api')?.info ?? {};
+    expect(endpoints?.map(({ id }) => id)).toEqual(['GET /beside']);
+    expect(problems).toHaveLength(1);
+  });
+
   it('reads the document again when such a file changes', async () => {
     mkdirSync(path.join(folder, 'parts'));
     const file = path.join(folder, 'parts', 'inside.yaml');
@@ -1364,6 +1380,17 @@ describe('workflows', () => {
     });
   });
 
+  it('uses the OpenAPI file of the link also in no window folder', async () => {
+    folder = folders.outside;
+    writeFileSync(path.join(folder, 'other.yaml'), SPEC.replaceAll('shop.test', 'other.test'));
+    writeFileSync(path.join(folder, 'api.http-workflows'), linkTo('./other.yaml'));
+    const tab = await openTab();
+    send(tab, { type: 'ready' });
+    await until(() => {
+      expect(lastFile(tab)).toMatchObject({ server: 'https://api.other.test' });
+    });
+  });
+
   it.each(['missing.yaml', '../../../outside/api.yaml'])(
     'has no server with the link %s, and says what to add',
     async (link) => {
@@ -1461,6 +1488,30 @@ describe('workflows', () => {
       mkdirSync(place(''), { recursive: true });
       folder = place('');
       expect(linked(await openWorkflows())).toMatchObject([{ isVisibleToAgents: true }]);
+    });
+
+    it('says it again when the user turns the files of open tabs off or on', async () => {
+      let isOn = true;
+      setSharedFiles({ isShared: () => Promise.resolve(isOn) } as never);
+      try {
+        const tab = await openWorkflows();
+        expect(linked(tab)).toMatchObject([{ isVisibleToAgents: true }]);
+        const change = (name: string): void => {
+          api.settingsChanged.fire({ affectsConfiguration: (section: string) => section === name });
+        };
+        change('aitoolbelt.openTabs.warnOnClose');
+        await quiet(tab);
+        expect(linked(tab)).toHaveLength(1);
+
+        isOn = false;
+        change('aitoolbelt.openTabs.share');
+        await until(() => {
+          expect(linked(tab)).toHaveLength(2);
+        });
+        expect(linked(tab)[1]).toMatchObject({ isVisibleToAgents: false });
+      } finally {
+        setSharedFiles(undefined);
+      }
     });
 
     it('has none without a coding environment, and says nothing about agents', async () => {

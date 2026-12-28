@@ -6,6 +6,7 @@
 
 import { type Parsed, hasHiddenCharacters } from '../bridge/checks';
 import { AITOOLS_CONTAINER_FOLDER, MAX_PATH_LENGTH } from '../environment/agentPaths';
+import { parseTabAddress, toTabAddress } from '../openTabs/address';
 import {
   ArgumentError,
   choice,
@@ -31,8 +32,9 @@ import {
 
 export const MAX_CARD_IDS = 10;
 export const MAX_FILTER_TEXT = 200;
-/** Only boards below this folder are there for agents. */
+/** Agents can use the boards below this folder without an open tab. New boards are only here. */
 export const BOARD_ROOT = `${AITOOLS_CONTAINER_FOLDER}/`;
+const WORKSPACE_ROOT = '/workspace/';
 
 export interface GetBoardArgs {
   path: string;
@@ -61,16 +63,23 @@ export interface UpdateBoardArgs {
 }
 
 /** Only the form of the path. The file is checked on the disk later. */
-function readPath(value: unknown): string {
+function readPath(value: unknown, isNew = false): string {
+  const isPlace = (path: string): boolean =>
+    isNew
+      ? path.startsWith(BOARD_ROOT)
+      : path.startsWith(WORKSPACE_ROOT) || parseTabAddress(path) !== undefined;
   if (
     typeof value !== 'string' ||
     value.length > MAX_PATH_LENGTH ||
-    !value.startsWith(BOARD_ROOT) ||
+    !isPlace(value) ||
     !value.toLowerCase().endsWith(BOARD_EXTENSION) ||
     hasHiddenCharacters(value)
   ) {
+    const example = `"${BOARD_ROOT}boards/web-shop.ai-board"`;
     throw new ArgumentError(
-      `path must be the absolute path of a ${BOARD_EXTENSION} file below ${BOARD_ROOT}, for example "${BOARD_ROOT}boards/web-shop.ai-board".`,
+      isNew
+        ? `path must be the absolute path of a ${BOARD_EXTENSION} file below ${BOARD_ROOT}, for example ${example}.`
+        : `path must be the path of a ${BOARD_EXTENSION} file as vscode_list_boards shows it, for example ${example} or "${toTabAddress('a1b2c3d4', 'web-shop.ai-board')}".`,
     );
   }
   return value;
@@ -167,7 +176,7 @@ export function parseGetCardsArgs(args: unknown): Parsed<GetCardsArgs> {
 export function parseUpdateBoardArgs(args: unknown): Parsed<UpdateBoardArgs> {
   return parsed(() => {
     const a = readObject(args, 'The arguments', ['path', 'create', 'operations']);
-    const path = readPath(a['path']);
+    const path = readPath(a['path'], a['create'] === true);
     const create = optional(a, 'create', flag);
     const operations = list(1, LIMITS.operations, (value, where) => {
       // A new board has no revision yet: its "board" operation is checked without one.

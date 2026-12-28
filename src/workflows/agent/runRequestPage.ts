@@ -8,12 +8,12 @@
 
 import * as vscode from 'vscode';
 
-import { uriOfContainerPath, workspaceOf } from '../../api/agentApiFiles';
+import { workspaceOf } from '../../api/agentApiFiles';
 import { errorText, showError, warn } from '../../api/dialogs';
 import { emptyNames } from '../../api/requestFields';
 import { messageText } from '../../archives/visibleText';
 import { WorkQueue } from '../../archives/workQueue';
-import { resolveAgentFile } from '../../environment/agentFiles';
+import { uriOfAgentPath } from '../../openTabs/sharedFiles';
 import { hiddenCount, withMarks } from '../hiddenMarks';
 import { OpenApiFinder } from '../openApiSource';
 import type { ReviewRunRequest, ReviewRunStep } from '../reviewProtocol';
@@ -28,7 +28,7 @@ import type { ReviewTarget, WorkflowParts } from '../workflowParts';
 import type { TellAgent } from './agentUi';
 import type { RunDetail, RunRequest, RunRequestState } from './runRequestStore';
 import { deniedRunText, finishedRunText } from './toolTexts';
-import { shownPath, WORKFLOW_FILES } from './workflowFiles';
+import { resolveWorkflowFile, shownPath } from './workflowFiles';
 import { changeRunRequest, getRunRequests } from './workflowTools';
 
 /** A longer value of the agent is shown in full below its input. */
@@ -132,7 +132,8 @@ export class RunRequestPage {
     const { parts, finder } = host;
     this.values = request.values;
     this.environment = vscode.Uri.parse(request.environment, true);
-    this.uri = uriOfContainerPath(this.environment, request.path);
+    // Without a known id, there is no file. "load" refuses it then, so the folder is never used.
+    this.uri = uriOfAgentPath(this.environment, request.path) ?? this.environment;
     this.input = new WorkflowInput(
       parts.context,
       parts.secrets,
@@ -260,8 +261,11 @@ export class RunRequestPage {
   private async load(): Promise<Loaded> {
     const { path, workflowId } = this.request;
     // Again each time: an agent can write there, so the file can be a link now.
-    const place = await resolveAgentFile(this.environment, path, WORKFLOW_FILES, false);
-    if (!place.ok) {
+    const place = await resolveWorkflowFile(this.environment, path, {
+      ...{ mayBeNew: false, mustBeOpen: false },
+    });
+    // Another file after a rename: this page works only with the old one.
+    if (!place.ok || place.value.toString() !== this.uri.toString()) {
       return {
         problem: vscode.l10n.t('{0} does not exist, or it is a link.', shownPath(this.request)),
       };

@@ -15,6 +15,7 @@ import { environmentOfFile, readableRoot } from '../api/places';
 import { hiddenValuesOf, safeView } from '../api/requestFields';
 import type { SecretStore } from '../api/secretStore';
 import { findEnvironmentFolders } from '../environment/detection';
+import { possibleEnvironments } from '../openTabs/sharedFiles';
 import { FieldSession } from '../prompts/fieldSession';
 import type { DotenvInput } from '../prompts/resolver';
 import { API_PLACEHOLDER_TYPES, type FieldDefinition, parseTemplate } from '../prompts/template';
@@ -82,7 +83,7 @@ export class WorkflowInput implements vscode.Disposable {
     private readonly uri: vscode.Uri,
     changed: () => void,
     /** Only for a run that an agent asks for: "file" fields read nothing outside of this folder. */
-    agentFileRoot?: vscode.Uri,
+    private readonly agentFileRoot?: vscode.Uri,
   ) {
     this.secretKey = uri.toString();
     this.session = new FieldSession(context, {
@@ -104,7 +105,10 @@ export class WorkflowInput implements vscode.Disposable {
   async loadFolders(): Promise<void> {
     if (!this.areFoldersKnown) {
       this.areFoldersKnown = true;
-      this.environments = await findEnvironmentFolders();
+      // An agent can delete .aitools. Its run must not read more files then, see "root".
+      this.environments = await (this.agentFileRoot
+        ? possibleEnvironments()
+        : findEnvironmentFolders());
     }
   }
 

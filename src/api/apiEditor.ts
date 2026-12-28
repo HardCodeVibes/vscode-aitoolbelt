@@ -12,6 +12,7 @@ import * as vscode from 'vscode';
 
 import { WorkQueue } from '../archives/workQueue';
 import { findEnvironmentFolders } from '../environment/detection';
+import { SHARE_SETTING } from '../openTabs/sharedFiles';
 import { FieldSession } from '../prompts/fieldSession';
 import { getPromptValues, setPromptValue } from '../prompts/promptState';
 import type { DotenvInput } from '../prompts/resolver';
@@ -275,6 +276,12 @@ class ApiTab {
       }),
       vscode.workspace.onDidChangeWorkspaceFolders(() => {
         this.placesChanged();
+      }),
+      // The note that agents cannot see the workflows depends on it.
+      vscode.workspace.onDidChangeConfiguration((event) => {
+        if (event.affectsConfiguration(`aitoolbelt.${SHARE_SETTING}`)) {
+          this.linkedFiles.refresh();
+        }
       }),
       panel.onDidChangeViewState(() => {
         if (panel.visible) {

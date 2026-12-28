@@ -19,6 +19,7 @@ import { optional } from '../../boards/toolArgs';
 import type { Parsed } from '../../bridge/checks';
 import { CONTAINER_WORKSPACE, toWorkspaceParts } from '../../bridge/tools';
 import { MAX_PATH_LENGTH } from '../../environment/agentPaths';
+import { parseTabAddress, toTabAddress } from '../../openTabs/address';
 
 const MAX_ENDPOINT_IDS = 5;
 const MAX_FILTER_LENGTH = 200;
@@ -34,25 +35,25 @@ export const MAX_RUN_REASON_LENGTH = 1000;
 export const MAX_RUN_VALUE_LENGTH = 10_000;
 
 export interface WorkflowsArgs {
-  /** Container path as the agent wrote it. "resolveAgentFile" checks it. */
+  /** Container path or tab address as the agent wrote it. "resolveWorkflowFile" checks it. */
   path?: string;
   id?: string;
 }
 
 export interface SubmitWorkflowArgs {
-  /** Normalized container path. "resolveAgentFile" checks it. */
+  /** Normalized container path, or a tab address. "resolveWorkflowFile" checks it. */
   path: string;
   /** Not checked yet: "applySuggestion" does it. */
   workflow: Data;
   /** Of the workflow that the agent wants to change. undefined: a new workflow. */
   revision?: string;
-  /** Normalized container path. */
+  /** Normalized container path, or a tab address. */
   openapi?: string;
   message?: string;
 }
 
 export interface RunWorkflowArgs {
-  /** Normalized container path. "resolveAgentFile" checks it. */
+  /** Normalized container path, or a tab address. "resolveWorkflowFile" checks it. */
   path: string;
   id: string;
   reason: string;
@@ -69,7 +70,7 @@ export interface GetRunArgs {
 }
 
 export interface EndpointsArgs {
-  /** Normalized container path. */
+  /** Normalized container path, or a tab address. */
   path?: string;
   tag?: string;
   /** In capital letters. */
@@ -83,8 +84,11 @@ export interface EndpointsArgs {
 /** A name that an agent wrote, in one line. */
 const shownName = (name: string): string => JSON.stringify(cut(oneLine(name), MAX_FILTER_LENGTH));
 
-/** undefined: it is not below /workspace. */
+/** undefined: it is not below /workspace, and no tab address. A tab address stays as it is. */
 function normalizedPath(path: string): string | undefined {
+  if (parseTabAddress(path)) {
+    return path;
+  }
   const mapped = toWorkspaceParts(path);
   return mapped.ok ? [CONTAINER_WORKSPACE, ...mapped.parts].join('/') : undefined;
 }
@@ -94,7 +98,7 @@ function openApiPath(value: unknown, where: string): string {
   if (!/\.(?:json|ya?ml)$/i.test(path)) {
     throw new ArgumentError(
       where +
-        ' must be the absolute path of a .yaml, .yml or .json file below /workspace, for example "/workspace/docs/shop.yaml".',
+        ` must be the absolute path of a .yaml, .yml or .json file below /workspace, for example "/workspace/docs/shop.yaml", or a path like "${toTabAddress('a1b2c3d4', 'shop.yaml')}" as vscode_get_api_endpoints shows it.`,
     );
   }
   return path;

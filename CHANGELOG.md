@@ -4,6 +4,25 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.6.0] - 2026-12-28
+
+### Added
+
+- **Files of open tabs for agents:** your agents can use boards, OpenAPI files and API workflows that you have open as tabs, also
+  from folders outside of the coding environment. They have the same rights as before: a workflow is saved and runs only after
+  your click. It needs the VS Code bridge. See
+  [Files of open tabs](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/VS-Code-Bridge#files-of-open-tabs).
+- **A warning when agents lose a file:** when you close such a tab, VS Code tells you. **Open Again** brings the file back, and
+  **Don't Show Again** turns the warning off.
+- **Two settings:** `aitoolbelt.openTabs.share` turns off the files of open tabs, and `aitoolbelt.openTabs.warnOnClose` turns off
+  the warning. Both are on by default.
+- **Boards:** **Available to agents** and **Send to Agent** also work for boards outside of the coding environment.
+
+### Changed
+
+- **API client:** for an OpenAPI file outside of the folders of the window, `$ref` to other files now works in the folder of the
+  file and below.
+
 ## [1.5.0] - 2026-12-27
 
 ### Added

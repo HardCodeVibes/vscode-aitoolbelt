@@ -115,9 +115,11 @@ function AccessSwitch(props: {
       aria-disabled={isDisabled}
       title={
         access === 'outside'
-          ? t('Agents can use only boards in the ".aitools" folder of a coding environment.')
+          ? t(
+              'Agents cannot use this board. They can use boards in the ".aitools" folder of a coding environment, and boards that are open as tabs. Possible reasons: this window has no coding environment, the setting "aitoolbelt.openTabs.share" is off, the window is not trusted, or the path has a symbolic link.',
+            )
           : t(
-              'Agents find and change this board with the VS Code bridge. This is no protection: an agent can still read and change the file in the container.',
+              'Agents find and change this board with the VS Code bridge. This is no protection for a file in the container: an agent can still read and change it there.',
             )
       }
       onClick={() => {

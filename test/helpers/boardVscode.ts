@@ -274,6 +274,8 @@ export function fakeVscode(): Record<string, unknown> {
       getWorkspaceFolder: (uri: FakeUri) =>
         progressHost.folders.find((folder) => uri.path.startsWith(folder.uri.path + '/')),
       openTextDocument: openDocument,
+      // All settings have their defaults.
+      getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }),
       applyEdit: (edit: WorkspaceEdit) => host.applyEdit(edit),
       onDidChangeTextDocument: progressHost.changeDocument.event,
       onDidSaveTextDocument: host.saved.event,

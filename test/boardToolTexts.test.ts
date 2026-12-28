@@ -476,11 +476,13 @@ describe('other answers', () => {
       boardListText([
         { path, board: b },
         { path: '/workspace/.aitools/x.ai-board', board: undefined },
+        { path: '/vscode-tabs/a1b2c3d4/x.ai-board', board: undefined, isTab: true },
       ]),
     ).toBe(
       [
         `${path} "Web shop" 11 cards: 4 todo, 3 in-progress, 2 in-review, 2 done`,
         '/workspace/.aitools/x.ai-board cannot be read',
+        '/vscode-tabs/a1b2c3d4/x.ai-board cannot be read (open tab)',
       ].join('\n'),
     );
   });

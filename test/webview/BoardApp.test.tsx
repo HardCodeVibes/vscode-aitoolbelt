@@ -463,7 +463,7 @@ describe('switch for agents', () => {
     expect(access.getAttribute('aria-disabled')).toBe('true');
     expect(access.getAttribute('aria-checked')).toBe('false');
     expect(access.title).toBe(
-      'Agents can use only boards in the ".aitools" folder of a coding environment.',
+      'Agents cannot use this board. They can use boards in the ".aitools" folder of a coding environment, and boards that are open as tabs. Possible reasons: this window has no coding environment, the setting "aitoolbelt.openTabs.share" is off, the window is not trusted, or the path has a symbolic link.',
     );
     await userEvent.click(access);
     expect(applies()).toEqual([]);

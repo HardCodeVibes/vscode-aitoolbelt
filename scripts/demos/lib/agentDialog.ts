@@ -8,7 +8,10 @@ export type AgentStep =
   /** Waits until the user sends a text that has these words. An empty text: any input. */
   | { waitFor: string }
   | { say: string }
-  /** A call of a real MCP tool. The text "$id" becomes the last id that a tool returned. */
+  /**
+   * A call of a real MCP tool. The text "$id" becomes the last id that a tool returned, and "$tab" the last
+   * path of an open tab.
+   */
   | { call: string; arguments: Record<string, unknown> }
   | { pause: number };
 
@@ -24,18 +27,26 @@ export interface AgentIo {
   ) => Promise<{ text: string; isError: boolean }>;
 }
 
+const TAB_PATH = /\/vscode-tabs\/[0-9a-f]{8}\/\S+/;
 const UUID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/;
 
-export function fillIn(args: Record<string, unknown>, id: string): Record<string, unknown> {
-  return JSON.parse(JSON.stringify(args).replaceAll('"$id"', JSON.stringify(id))) as Record<
-    string,
-    unknown
-  >;
+function replaceText(
+  args: Record<string, unknown>,
+  text: string,
+  value: string,
+): Record<string, unknown> {
+  // A function: "$" has a meaning in a replacement text.
+  const filled = JSON.stringify(args).replaceAll(JSON.stringify(text), () => JSON.stringify(value));
+  return JSON.parse(filled) as Record<string, unknown>;
 }
+
+export const fillIn = (args: Record<string, unknown>, id: string): Record<string, unknown> =>
+  replaceText(args, '$id', id);
 
 /** Plays all steps. Throws when something is not as the scene expects it. */
 export async function runDialog(steps: readonly AgentStep[], io: AgentIo): Promise<void> {
   let id = '';
+  let tab = '';
   for (const step of steps) {
     if ('waitFor' in step) {
       const input = await io.input();
@@ -47,12 +58,15 @@ export async function runDialog(steps: readonly AgentStep[], io: AgentIo): Promi
     } else if ('pause' in step) {
       await io.pause(step.pause);
     } else {
-      await io.showCall(step.call, step.arguments);
-      const result = await io.callTool(step.call, fillIn(step.arguments, id));
+      // The path is shown, the id is not.
+      const args = replaceText(step.arguments, '$tab', tab);
+      await io.showCall(step.call, args);
+      const result = await io.callTool(step.call, fillIn(args, id));
       if (result.isError) {
         throw new Error(`${step.call} failed: ${result.text}`);
       }
       id = UUID.exec(result.text)?.[0] ?? id;
+      tab = TAB_PATH.exec(result.text)?.[0] ?? tab;
     }
   }
 }

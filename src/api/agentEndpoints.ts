@@ -2,13 +2,22 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
-// Finds and reads the OpenAPI files for the tool vscode_get_api_endpoints. Nothing outside of
-// <environment>/workspace is read, and errors never have a path of the host: agents read them.
+// Finds and reads the OpenAPI files for the tool vscode_get_api_endpoints. Outside of
+// <environment>/workspace, only files of open tabs and what their "$ref" name are read (readableRoot).
+// Errors never have a path of the host: agents read them.
 
 import * as vscode from 'vscode';
 
 import type { Parsed } from '../bridge/checks';
 import type { CallResponse } from '../bridge/protocol';
+import { parseTabAddress } from '../openTabs/address';
+import {
+  closedTabText,
+  isSharingOn,
+  possibleEnvironments,
+  sharedFiles,
+  uriOfAgentPath,
+} from '../openTabs/sharedFiles';
 import { exists, isOnDisk } from '../utils/folders';
 import { UNTIL_CHANGED } from '../workflows/agent/limitedRead';
 import type { EndpointsArgs } from '../workflows/agent/toolArgs';
@@ -22,6 +31,7 @@ import {
 import { looksLikeOpenApi } from './detect';
 import { apiHead, detailsText, endpointsPage } from './endpointText';
 import { type ApiDocument, readOpenApi } from './openapi';
+import { environmentOfFile, readableRoot } from './places';
 import { readInside } from './realFiles';
 import { refUri } from './refSources';
 import { oneLine } from './schemaText';
@@ -29,16 +39,43 @@ import { MAX_OPENAPI_BYTES } from './types';
 
 /** Each of them is read in full. */
 const MAX_LISTED_FILES = 50;
-const NO_FILES =
-  'No OpenAPI file is known. If the project has one, call this tool once with its "path" (.yaml, .yml or .json below /workspace). Else stop.';
+/** When the files of tabs are not shared, a tab would not help. */
+const noFilesText = (isSharing: boolean): string =>
+  `No OpenAPI file is known.${isSharing ? ' The user can open one as a tab in VS Code.' : ''} If the project has one, call this tool once with its "path" (.yaml, .yml or .json below /workspace). Else stop.`;
 const MORE_FILES =
-  'There are more files. If you need another one, call this tool once with its "path", then stop.';
+  'There are more files. Files of open tabs can be missing here. If you need another one, the user can name it. Call this tool once with its "path", then stop.';
 const FAILED = 'The OpenAPI file could not be read. Do not call this tool again. Tell the user.';
 
 const answerOf = (result: Parsed<string>): CallResponse =>
   result.ok ? { isError: false, text: result.value } : { isError: true, text: result.error };
 
-async function readText(root: vscode.Uri, uri: vscode.Uri): Promise<Parsed<string>> {
+interface ApiFile {
+  uri: vscode.Uri;
+  /** Nothing outside of this folder is read. */
+  root: vscode.Uri;
+}
+
+/** A tab address needs its open tab. A file below /workspace needs none, and is not checked here. */
+async function findFile(environment: vscode.Uri, containerPath: string): Promise<Parsed<ApiFile>> {
+  if (!parseTabAddress(containerPath)) {
+    const uri = uriOfContainerPath(environment, containerPath);
+    return { ok: true, value: { uri, root: workspaceOf(environment) } };
+  }
+  const file = await sharedFiles()?.resolve(environment, containerPath, 'api', true);
+  if (file?.ok) {
+    const uri = file.value;
+    const root = readableRoot(environmentOfFile(await possibleEnvironments(), uri), uri);
+    if (root) {
+      return { ok: true, value: { uri, root } };
+    }
+  }
+  const closed = closedTabText(containerPath);
+  return file?.ok === false && file.error === closed
+    ? file
+    : { ok: false, error: containerPath + ' does not exist.' + UNTIL_CHANGED };
+}
+
+async function readText({ root, uri }: ApiFile, containerPath: string): Promise<Parsed<string>> {
   if (!isOnDisk(uri)) {
     return { ok: false, error: 'is not on a disk that this window can check.' };
   }
@@ -47,7 +84,12 @@ async function readText(root: vscode.Uri, uri: vscode.Uri): Promise<Parsed<strin
     case 'read':
       return { ok: true, value: read.text };
     case 'outside':
-      return { ok: false, error: 'points to a file outside /workspace.' };
+      return {
+        ok: false,
+        error: parseTabAddress(containerPath)
+          ? 'leads to another place, for example through a link.'
+          : 'points to a file outside /workspace.',
+      };
     case 'tooBig':
       return { ok: false, error: 'is bigger than 20 MB.' };
     case 'missing':
@@ -55,11 +97,7 @@ async function readText(root: vscode.Uri, uri: vscode.Uri): Promise<Parsed<strin
   }
 }
 
-async function readDocument(
-  root: vscode.Uri,
-  uri: vscode.Uri,
-  text: string,
-): Promise<Parsed<ApiDocument>> {
+async function readDocument({ root, uri }: ApiFile, text: string): Promise<Parsed<ApiDocument>> {
   const api = await readOpenApi(text, uri.path, async (relativePath) => {
     const file = refUri(uri, root, relativePath);
     const read = file && (await readInside(root, file, MAX_OPENAPI_BYTES));
@@ -74,18 +112,22 @@ async function readDocument(
 
 /** For the first line of a file: where its workflows are, or where they can go. */
 async function workflowsText(environment: vscode.Uri, place: string): Promise<string> {
-  const isThere = await exists(uriOfContainerPath(environment, place));
+  const uri = uriOfAgentPath(environment, place);
+  const isThere = uri !== undefined && (await exists(uri));
   return ', workflows: ' + oneLine(place) + (isThere ? '' : ' (missing)');
 }
 
 async function listText(state: vscode.Memento, environment: vscode.Uri): Promise<string> {
-  const root = workspaceOf(environment);
   const lines: string[] = [];
   const workflowsPath = await workflowsPathFinder(state, environment);
   // One after the other: big files must not be in memory at once.
-  for await (const { uri, containerPath } of knownApiFiles(state, environment)) {
-    // The file can be deleted or replaced in the meantime.
-    const text = await readText(root, uri).catch(() => undefined);
+  for await (const { containerPath, isTab } of knownApiFiles(state, environment)) {
+    // The file can be deleted or replaced in the meantime, and its tab can close.
+    const file = await findFile(environment, containerPath);
+    if (!file.ok) {
+      continue;
+    }
+    const text = await readText(file.value, containerPath).catch(() => undefined);
     if (!text?.ok || !looksLikeOpenApi(text.value)) {
       continue;
     }
@@ -93,29 +135,31 @@ async function listText(state: vscode.Memento, environment: vscode.Uri): Promise
       lines.push(MORE_FILES);
       break;
     }
-    const api = await readDocument(root, uri, text.value);
-    lines.push(
+    const api = await readDocument(file.value, text.value);
+    const line =
       oneLine(containerPath) +
-        ' ' +
-        (api.ok
-          ? apiHead(api.value.info) +
-            (await workflowsText(environment, await workflowsPath(containerPath)))
-          : api.error + UNTIL_CHANGED),
-    );
+      ' ' +
+      (api.ok
+        ? apiHead(api.value.info) +
+          (await workflowsText(environment, await workflowsPath(containerPath)))
+        : api.error + UNTIL_CHANGED) +
+      (isTab ? ' (open tab)' : '');
+    if ((await findFile(environment, containerPath)).ok) {
+      lines.push(line);
+    }
   }
-  return lines.length > 0 ? lines.join('\n') : NO_FILES;
+  return lines.length > 0 ? lines.join('\n') : noFilesText(isSharingOn());
 }
 
 async function fileText(
   state: vscode.Memento,
   environment: vscode.Uri,
   containerPath: string,
+  file: ApiFile,
   args: EndpointsArgs,
 ): Promise<Parsed<string>> {
-  const root = workspaceOf(environment);
-  const uri = uriOfContainerPath(environment, containerPath);
-  const text = await readText(root, uri);
-  const api = text.ok ? await readDocument(root, uri, text.value) : text;
+  const text = await readText(file, containerPath);
+  const api = text.ok ? await readDocument(file, text.value) : text;
   if (!api.ok) {
     return { ok: false, error: containerPath + ' ' + api.error + UNTIL_CHANGED };
   }
@@ -124,6 +168,22 @@ async function fileText(
   }
   const place = await workflowsPathOf(state, environment, containerPath);
   return endpointsPage(api.value, args, await workflowsText(environment, place));
+}
+
+async function checkedFileText(
+  state: vscode.Memento,
+  environment: vscode.Uri,
+  containerPath: string,
+  args: EndpointsArgs,
+): Promise<Parsed<string>> {
+  const file = await findFile(environment, containerPath);
+  if (!file.ok) {
+    return file;
+  }
+  const answer = await fileText(state, environment, containerPath, file.value, args);
+  // During the read, the tab can close, and another file can take the place of this one.
+  const now = await findFile(environment, containerPath);
+  return now.ok ? answer : now;
 }
 
 /** The tool vscode_get_api_endpoints. The caller counts the calls. */
@@ -136,7 +196,7 @@ export async function endpointsTool(
     return answerOf(
       args.path === undefined
         ? { ok: true, value: await listText(state, environment) }
-        : await fileText(state, environment, args.path, args),
+        : await checkedFileText(state, environment, args.path, args),
     );
   } catch {
     // The text of an unknown error can have a path of the host.

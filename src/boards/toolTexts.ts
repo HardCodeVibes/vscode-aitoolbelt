@@ -73,18 +73,19 @@ function counts(board: Board): string {
 }
 
 export function boardListText(
-  boards: readonly { path: string; board: Board | undefined }[],
+  boards: readonly { path: string; board: Board | undefined; isTab?: boolean }[],
 ): string {
   if (boards.length === 0) {
     return `There are no boards in ${AITOOLS_CONTAINER_FOLDER}. To create one, call vscode_update_board with "create": true, a path like "${AITOOLS_CONTAINER_FOLDER}/boards/my-project.ai-board" and at least one operation, for example an "add".`;
   }
   const lines: string[] = [];
   let length = 0;
-  for (const { path, board } of boards) {
-    const line =
+  for (const { path, board, isTab } of boards) {
+    const text =
       board === undefined
         ? `${oneLine(path)} cannot be read`
         : `${oneLine(path)} ${JSON.stringify(board.title ?? '')} ${counts(board)}`;
+    const line = isTab === true ? `${text} (open tab)` : text;
     length += line.length + 1;
     if (length > MAX_ANSWER_LENGTH) {
       const left = boards.length - lines.length;

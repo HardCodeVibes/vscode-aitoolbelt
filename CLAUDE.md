@@ -318,6 +318,11 @@ src/
     boardTools.ts              runs the tools for the bridge
     boardEditor.ts             custom editor
     author.ts                  name of the user for cards (Git, else login)
+  openTabs/                    files of open tabs for agents (boards, OpenAPI files, workflows)
+    address.ts, tabIds.ts      pure: addresses (/vscode-tabs/<id>/<name>), kinds and ids of files
+    sharedFiles.ts             open tabs, path checks, from an address to a file and back
+    closedTabs.ts              pure: which tabs were closed between two looks
+    closeWarning.ts            warning when agents lose a file
   handovers/                   handover files (.ai-handover)
     types.ts, format.ts        pure: file format, checks, file names
     protocol.ts                pure: messages and texts of the view, text for the agent
@@ -558,7 +563,7 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   cannot handle a change.
 - The window server MUST check the token on every request, refuse requests with an `Origin`
   header, and NEVER listen on all interfaces. Tools that use files MUST stay inside
-  `<environment>/workspace` (also after resolving symbolic links).
+  `<environment>/workspace` (also after resolving symbolic links). Exception: files of open tabs (`src/openTabs/`).
 - The agent setup asks once per environment. The entries stay when the bridge is turned off;
   only **AI Tools: Remove VS Code bridge** removes them.
 - **No endless loops between an agent and VS Code.** The communication between an AI agent
@@ -771,10 +776,13 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-28 | Open tabs: agents can use boards, OpenAPI files and workflows of open tabs, with the same rights as before.                                                                                                                             |
+| 2026-12-28 | Open tabs: the address of a file outside of `workspace` is `/vscode-tabs/<id>/<name>`.                                                                                                                                                  |
+| 2026-12-28 | Open tabs: files behind symbolic links are not shared, because path checks use only `realpath` and `stat`.                                                                                                                              |
 | 2026-12-28 | Workflows for agents: a run that an agent asks for reads `file` fields only inside of `workspace`, also after links. Runs of the user keep the old rule.                                                                                |
 | 2026-12-28 | Workflows for agents: a suggestion is compared only with a version that the user approved. The page warns when the file has another one.                                                                                                |
 | 2026-12-27 | Workflows for agents: an agent only suggests and asks. Saving never runs anything. Every run needs a click on **Run Once**, there is no "always allow".                                                                                 |
-| 2026-12-27 | Workflows for agents: only `.http-workflows` files below `workspace/.aitools`, and OpenAPI files below `workspace`.                                                                                                                     |
+| 2026-12-27 | Workflows for agents: only `.http-workflows` files below `workspace/.aitools`, and OpenAPI files below `workspace`. Since 2026-12-28 also open tabs, see above.                                                                         |
 | 2026-12-27 | Workflows for agents: limits per environment are 3 open suggestions, 20 rounds, 7 days, 1 open run request, 20 per hour, 30 minutes, and 10 minutes pause after **Deny**.                                                               |
 | 2026-12-27 | Workflows for agents: the user picks for each run what the agent gets: the steps (first choice) or only passed or failed. The choice is not remembered.                                                                                 |
 | 2026-12-27 | Workflows for agents: agents read a masked copy of the run. Results of `ctx.hmac` with a secret key are hidden under every name.                                                                                                        |

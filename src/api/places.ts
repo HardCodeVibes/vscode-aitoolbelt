@@ -7,6 +7,7 @@
 import * as vscode from 'vscode';
 
 import { isInsideFolder } from '../bridge/tools';
+import { isOnDisk } from '../utils/folders';
 
 /** The coding environment that has the file (the innermost one). */
 export function environmentOfFile(
@@ -23,7 +24,10 @@ export function environmentOfFile(
     .sort((a, b) => b.uri.fsPath.length - a.uri.fsPath.length)[0];
 }
 
-/** "workspace" of the coding environment, or the workspace folder. Links to other files stay in it. */
+/**
+ * "workspace" of the coding environment, or the workspace folder. Without both, the own folder of a file on
+ * the disk. Links to other files stay in it.
+ */
 export function readableRoot(
   environment: vscode.WorkspaceFolder | undefined,
   uri: vscode.Uri,
@@ -34,5 +38,6 @@ export function readableRoot(
       return workspace;
     }
   }
-  return vscode.workspace.getWorkspaceFolder(uri)?.uri;
+  const folder = vscode.workspace.getWorkspaceFolder(uri)?.uri;
+  return folder ?? (isOnDisk(uri) ? vscode.Uri.joinPath(uri, '..') : undefined);
 }

@@ -19,7 +19,14 @@ import {
   resolveAgentFile,
 } from '../environment/agentFiles';
 import { findEnvironmentFolders } from '../environment/detection';
-import { ensureEnvironmentFolder, isOnDisk, statType, writeNewFile } from '../utils/folders';
+import { sharedFiles } from '../openTabs/sharedFiles';
+import {
+  ensureEnvironmentFolder,
+  fileKey,
+  isOnDisk,
+  statType,
+  writeNewFile,
+} from '../utils/folders';
 import { linkKind } from './linkKind';
 import { cleanFileName, freeName, relativeLink } from './links';
 import { BOARD_EXTENSION, LIMITS } from './types';
@@ -30,7 +37,8 @@ export { exists, fileKey, writeNewFile } from '../utils/folders';
 export const BOARDS_FOLDER = ['workspace', '.aitools', 'boards'] as const;
 const [WORKSPACE, , BOARDS] = BOARDS_FOLDER;
 
-const BOARD_FILES: AgentFileKind = {
+/** The boards below .aitools. */
+export const BOARD_FILES: AgentFileKind = {
   extension: BOARD_EXTENSION,
   firstFolder: BOARDS,
   maxFiles: LIMITS.boards,
@@ -41,20 +49,46 @@ export function isBoardFile(name: string): boolean {
   return name.toLowerCase().endsWith(BOARD_EXTENSION);
 }
 
-/** All boards that agents can have, at most LIMITS.boards. Follows no links. */
+/** All boards below .aitools, at most LIMITS.boards. Follows no links. */
 export function findBoards(
   environment: vscode.Uri,
 ): Promise<{ uri: vscode.Uri; containerPath: string }[]> {
   return findAgentFiles(environment, BOARD_FILES);
 }
 
-/** The file of a board that an agent names, see resolveAgentFile. */
-export function resolveBoard(
+/** Boards of .aitools, then the shared ones. "isTab": only there because of its tab. */
+export async function findAgentBoards(
+  environment: vscode.Uri,
+): Promise<{ uri: vscode.Uri; containerPath: string; isTab: boolean }[]> {
+  const boards = (await findBoards(environment)).map((board) => ({ ...board, isTab: false }));
+  const shared = sharedFiles();
+  // Not the text of the URI: one file can have more than one.
+  const known = new Set(await Promise.all(boards.map(({ uri }) => fileKey(uri))));
+  for (const { uri } of (await shared?.files('board')) ?? []) {
+    const key = await fileKey(uri);
+    const containerPath = known.has(key) ? undefined : await shared?.addressOf(environment, uri);
+    if (containerPath !== undefined) {
+      known.add(key);
+      boards.push({ uri, containerPath, isTab: true });
+    }
+  }
+  return boards;
+}
+
+/**
+ * The file of a board that an agent names: below .aitools (see resolveAgentFile), or open as a tab.
+ * A new board can only be below .aitools.
+ */
+export async function resolveBoard(
   environment: vscode.Uri,
   containerPath: string,
   mayBeNew: boolean,
 ): Promise<Parsed<vscode.Uri>> {
-  return resolveAgentFile(environment, containerPath, BOARD_FILES, mayBeNew);
+  const file = await resolveAgentFile(environment, containerPath, BOARD_FILES, mayBeNew);
+  if (file.ok || mayBeNew) {
+    return file;
+  }
+  return (await sharedFiles()?.resolve(environment, containerPath, 'board', true)) ?? file;
 }
 
 /** Where a board is, and how far its links may lead: they stay inside of "root". */
@@ -62,7 +96,7 @@ export interface BoardPlace {
   root: vscode.Uri;
   /** Only for boards in the workspace folder of a coding environment. */
   environment?: vscode.WorkspaceFolder;
-  /** Only for boards that agents can use. */
+  /** Only for boards below .aitools, which agents can use without a tab. */
   containerPath?: string;
 }
 
@@ -87,6 +121,24 @@ export async function placeOfBoard(uri: vscode.Uri): Promise<BoardPlace | undefi
   const containerPath = `${CONTAINER_WORKSPACE}/${below}`;
   const board = await resolveBoard(environment.uri, containerPath, true);
   return { root, environment, ...(board.ok ? { containerPath } : {}) };
+}
+
+/** The environments of the window whose agents can use the board, with the path that they use. */
+export async function agentPlacesOfBoard(
+  uri: vscode.Uri,
+): Promise<{ folder: vscode.WorkspaceFolder; path: string }[]> {
+  const place = await placeOfBoard(uri);
+  if (place?.environment && place.containerPath !== undefined) {
+    return [{ folder: place.environment, path: place.containerPath }];
+  }
+  const places: { folder: vscode.WorkspaceFolder; path: string }[] = [];
+  for (const folder of await findEnvironmentFolders()) {
+    const address = await sharedFiles()?.addressOf(folder.uri, uri);
+    if (address !== undefined) {
+      places.push({ folder, path: address });
+    }
+  }
+  return places;
 }
 
 /** The file of a link in a board, with "folders" also a folder. The errors are for the user. */

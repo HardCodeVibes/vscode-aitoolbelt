@@ -93,12 +93,15 @@ import {
 import { registerEnvironmentContext } from './environment/detection';
 import { setBeforeAgentStarts } from './environment/openFlow';
 import { resumePendingSetup } from './environment/setupFlow';
+import { registerCloseWarning } from './openTabs/closeWarning';
+import { setSharedFiles, SharedFiles } from './openTabs/sharedFiles';
 import { registerProgressView } from './progress/progressView';
 import { ProgressStore } from './progress/store';
 import { registerPromptLanguageFeatures } from './prompts/languageFeatures';
 import { registerPromptEditor } from './prompts/promptEditor';
 import { registerTableEditors } from './tables/tableEditor';
 import { registerAgentUi, showAgentReviews } from './workflows/agent/agentUi';
+import { getRunRequests, getSuggestions } from './workflows/agent/workflowTools';
 import { createShowReview } from './workflows/reviewPanel';
 import { registerWorkflowEditor } from './workflows/workflowEditor';
 import { createWorkflowParts } from './workflows/workflowParts';
@@ -113,6 +116,20 @@ export function activate(context: vscode.ExtensionContext): void {
   const boards = new BoardService();
   // Its service is the only writer of .http-workflows files.
   const workflows = createWorkflowParts(context, createShowReview(context));
+  // Files of open tabs that agents can use. The tools of the bridge need it.
+  const shared = new SharedFiles(context.workspaceState, () =>
+    [...Object.values(getSuggestions(context)), ...Object.values(getRunRequests(context))].map(
+      ({ path }) => path,
+    ),
+  );
+  setSharedFiles(shared);
+  context.subscriptions.push(shared, {
+    dispose: () => {
+      setSharedFiles(undefined);
+    },
+  });
+  // Tells the user when agents lose a file because its tab is closed.
+  registerCloseWarning(context, shared);
   const bridge = new BridgeManager(context, progress, boards, workflows);
   context.subscriptions.push(progress, bridge, boards, workflows.service);
   const progressView = registerProgressView(context, progress);

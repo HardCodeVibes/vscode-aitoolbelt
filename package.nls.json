@@ -13,6 +13,8 @@
   "command.removeBridge.title": "Remove VS Code bridge",
   "configuration.apps.hotReload.description": "Reload an open AI app when its files change (`view.tsx`, `editor.ts`, the `.ai-app` file and all other app files). Apps that an AI agent can change (below `workspace/` of a coding environment) are not reloaded on their own: the app shows **Review and Reload**. Off by default. Running an open app again always loads its newest version.",
   "configuration.bridge.enabled.description": "Start the VS Code bridge in windows with a coding environment. With the bridge, AI agents in the container can open files in this window (MCP server `vscode`). Turning it off keeps the agent settings; use **AI Tools: Remove VS Code bridge** to remove them.",
+  "configuration.openTabs.share.description": "Let AI agents use boards, OpenAPI files and API workflows that are open as tabs in this window, also from outside of the coding environment.",
+  "configuration.openTabs.warnOnClose.description": "Show a warning when you close a tab and AI agents cannot use its file any more.",
   "command.openPromptForm.title": "Open prompt form",
   "command.openPromptText.title": "Open prompt text",
   "customEditor.promptForm.displayName": "AI Prompt Form",

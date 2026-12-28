@@ -36,6 +36,7 @@ vi.mock('vscode', async () => {
   });
   Object.assign(base.workspace, {
     asRelativePath: (uri: { path: string }) => uri.path.split('/workspace/').at(-1),
+    onDidRenameFiles: () => ({ dispose: () => undefined }),
   });
   return base;
 });
@@ -49,6 +50,8 @@ vi.mock('../src/workflows/agent/workflowDocumentation.md', () => ({ default: '# 
 import type { Data } from '../src/api/data';
 import { ToolCallLimits } from '../src/bridge/callLimits';
 import { SERVICE_NAME } from '../src/environment/compose';
+import { setSharedFiles, SharedFiles } from '../src/openTabs/sharedFiles';
+import { TAB_IDS_KEY } from '../src/openTabs/tabIds';
 import { PASTE_END, PASTE_START } from '../src/prompts/send';
 import { fileKey } from '../src/utils/folders';
 import { registerAgentUi, showAgentReviews } from '../src/workflows/agent/agentUi';
@@ -1196,6 +1199,37 @@ describe('the end after 30 minutes', () => {
     });
     expect(mocks.send).not.toHaveBeenCalled();
     expect(terminal.sent).toEqual([]);
+  });
+});
+
+describe('a file outside whose tab is closed', () => {
+  const ADDRESS = '/vscode-tabs/a1b2c3d4/shop.http-workflows';
+
+  beforeEach(async () => {
+    const stem = (uriOf(folders.outside, 'shop') as unknown as vscode.Uri).toString();
+    state.data.set(TAB_IDS_KEY, { a1b2c3d4: { stem, at: 1 } });
+    setSharedFiles(new SharedFiles(state as never, () => []));
+    await ask();
+    changeStored({ path: ADDRESS });
+    writeFileSync(path.join(folders.outside, 'shop.http-workflows'), JSON.stringify(shop()));
+  });
+  afterEach(() => {
+    setSharedFiles(undefined);
+  });
+
+  it('has its real path in the review', async () => {
+    const page = await openPage();
+    expect(shown(page).content.file).toBe(path.join(folders.outside, 'shop.http-workflows'));
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
+  it('can only be denied when its id is not known any more', async () => {
+    const terminal = addTerminal();
+    state.data.delete(TAB_IDS_KEY);
+    click('Deny');
+    await command();
+    expect(await pasted(terminal)).toContain('denied');
+    expect(pages).toEqual([]);
   });
 });
 

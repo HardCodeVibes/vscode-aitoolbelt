@@ -13,6 +13,7 @@ import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
+import { sharedFiles } from '../openTabs/sharedFiles';
 import { ensureEnvironmentFolder, fileKey, isOnDisk } from '../utils/folders';
 import {
   asInDocument,
@@ -112,7 +113,7 @@ export function untrusted(): BoardProblem | undefined {
  * A board with "agentAccess": false is like a missing file for agents. Also a file that breaks a
  * rule: only the JSON must be readable.
  */
-function hiddenFromAgents(text: string): BoardProblem | undefined {
+export function hiddenFromAgents(text: string): BoardProblem | undefined {
   try {
     if ((JSON.parse(text) as { agentAccess?: unknown } | null)?.agentAccess === false) {
       return missing();
@@ -348,9 +349,16 @@ export class BoardService extends SavedDocuments {
     return this.authors.get(hashOfText(after) + hashOfText(before));
   }
 
-  /** The tools check the path too, but an agent can make a link while the call waits. */
+  /**
+   * The tools check the path too, but while the call waits, an agent can make a link, and the user can
+   * close the tab.
+   */
   private async mayUse(uri: vscode.Uri, kind: Actor['kind']): Promise<boolean> {
-    return kind === 'user' || (await placeOfBoard(uri))?.containerPath !== undefined;
+    return (
+      kind === 'user' ||
+      (await placeOfBoard(uri))?.containerPath !== undefined ||
+      (await sharedFiles()?.isShared(uri)) === true
+    );
   }
 
   private rememberAuthor(before: string, after: string, actor: Actor): void {

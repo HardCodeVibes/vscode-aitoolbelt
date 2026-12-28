@@ -46,9 +46,21 @@ describe('parseGetBoardArgs', () => {
     expect(parseGetBoardArgs({ path: '/workspace/.aitools/A.AI-Board' }).ok).toBe(true);
   });
 
+  it.each(['/workspace/src/a.ai-board', '/vscode-tabs/a1b2c3d4/shop.ai-board'])(
+    'takes the path of an open tab: %s',
+    (tabPath) => {
+      expect(parseGetBoardArgs({ path: tabPath }).ok).toBe(true);
+      expect(parseGetCardsArgs({ path: tabPath, ids: [1] }).ok).toBe(true);
+      expect(parseUpdateBoardArgs({ path: tabPath, operations: [add] }).ok).toBe(true);
+    },
+  );
+
   it.each([
     [{}],
-    [{ path: '/workspace/src/a.ai-board' }],
+    [{ path: '/etc/a.ai-board' }],
+    [{ path: '/vscode-tabs/a1b2c3d4/a.json' }],
+    [{ path: '/vscode-tabs/wrong/a.ai-board' }],
+    [{ path: '/vscode-tabs/a1b2c3d4/../a.ai-board' }],
     [{ path: '/workspace/.aitools/a.json' }],
     [{ path: '/workspace/.aitools/a\n.ai-board' }],
     [{ path: `/workspace/.aitools/${'a'.repeat(1000)}.ai-board` }],
@@ -124,6 +136,16 @@ describe('parseUpdateBoardArgs', () => {
       value: { path, operations },
     });
   });
+
+  it.each(['/workspace/src/a.ai-board', '/vscode-tabs/a1b2c3d4/shop.ai-board'])(
+    'makes a new board only below .aitools, not at %s',
+    (tabPath) => {
+      const result = parseUpdateBoardArgs({ path: tabPath, create: true, operations: [add] });
+      expect(errorOf(result)).toBe(
+        'path must be the absolute path of a .ai-board file below /workspace/.aitools/, for example "/workspace/.aitools/boards/web-shop.ai-board".',
+      );
+    },
+  );
 
   it('needs no rev for the board of a new board', () => {
     const operations = [{ op: 'board', title: 'New' }];
@@ -256,6 +278,19 @@ describe('definitions', () => {
     ]) {
       expect(text).toContain(part);
     }
+  });
+
+  it('explains the address of an open tab', () => {
+    for (const tool of [GET_BOARD_TOOL, GET_BOARD_CARDS_TOOL, UPDATE_BOARD_TOOL]) {
+      expect(tool.inputSchema.properties['path']?.description).toBe(
+        'Absolute path of the .ai-board file as vscode_list_boards shows it, for example "/workspace/.aitools/boards/shop.ai-board", or "/vscode-tabs/a1b2c3d4/shop.ai-board" for a file that is open in VS Code (it is not a file in the container).',
+      );
+    }
+    const [first, ...others] = LIST_BOARDS_TOOL.description.split('\n');
+    expect(first).toContain('not a file in the container');
+    expect(others.at(-1)).toMatch(
+      /^[/]vscode-tabs[/]a1b2c3d4[/]shop[.]ai-board .* [(]open tab[)]$/,
+    );
   });
 
   it('says when to use the tools and what a card line and a call mean', () => {

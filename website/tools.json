@@ -34,6 +34,15 @@
       "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M10 10h12v44H10zM26 10h12v30H26zM42 10h12v20H42z\"/>"
     },
     {
+      "id": "open-tabs",
+      "name": "Files of open tabs",
+      "section": "agents",
+      "text": "Agents can use boards and API files of other folders while you have them open as tabs. A warning tells you when they lose a file.",
+      "color": "#ff7a59",
+      "crop": [480, 220, 480],
+      "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M8 22h48v32H8z\"/><path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M8 10h20v12H8zM28 10h20v12H28z\"/><path fill=\"none\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M20 38h24M37 31l7 7-7 7\"/>"
+    },
+    {
       "id": "design-mockups",
       "name": "Design mockups",
       "section": "agents",

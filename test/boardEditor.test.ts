@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('vscode', async () =>
   (
-    await vi.importActual<typeof import('./helpers/boardUiVscode')>('./helpers/boardUiVscode')
+    await vi.importActual<typeof import('./helpers/tabsVscode')>('./helpers/tabsVscode')
   ).fakeVscode(),
 );
 vi.mock('../src/prompts/targets', () => ({
@@ -33,10 +33,12 @@ import { BoardService } from '../src/boards/boardService';
 import { emptyBoard, writeBoard } from '../src/boards/format';
 import { type BoardFromWebview, type BoardToWebview, sendText } from '../src/boards/protocol';
 import type { Actor, Board, BoardOperation } from '../src/boards/types';
-import { TabInputCustom, TabInputText, resetUi, ui } from './helpers/boardUiVscode';
-import { type FakeDocument, host, openDocument, resetHost, uriOf } from './helpers/boardVscode';
+import { setSharedFiles, SharedFiles } from '../src/openTabs/sharedFiles';
+import { TabInputCustom, TabInputText, ui } from './helpers/boardUiVscode';
+import { type FakeDocument, host, openDocument, uriOf } from './helpers/boardVscode';
 import type { FakeUri } from './helpers/fakeUri';
 import { FakeEmitter } from './helpers/progressVscode';
+import { changeSetting, closeTab, memento, openTab, resetTabs } from './helpers/tabsVscode';
 
 const agent: Actor = { kind: 'agent', name: 'Claude Code' };
 const add = (title: string): BoardOperation => ({ op: 'add', type: 'task', title });
@@ -144,8 +146,7 @@ async function ready(boardFile: string | FakeUri = file, viewColumn = 1): Promis
 }
 
 beforeEach(async () => {
-  resetHost();
-  resetUi();
+  resetTabs();
   mocks.targets = [{}];
   mocks.pick.mockReset().mockResolvedValue('target');
   mocks.send.mockReset().mockResolvedValue(undefined);
@@ -1031,6 +1032,105 @@ describe('send to agent', () => {
       expect(host.progress.message).toHaveBeenCalledWith('info', expect.stringContaining('agent'));
     });
     expect(mocks.pick).not.toHaveBeenCalled();
+  });
+});
+
+describe('a board that is shared as a tab', () => {
+  let shared: SharedFiles;
+  let outside: vscode.Uri;
+
+  beforeEach(async () => {
+    shared = new SharedFiles(memento(), () => []);
+    setSharedFiles(shared);
+    outside = uriOf(root, 'outside', 'plan.ai-board') as unknown as vscode.Uri;
+    await openBoard(outside);
+  });
+
+  afterEach(() => {
+    shared.dispose();
+    setSharedFiles(undefined);
+  });
+
+  async function openBoard(uri: vscode.Uri): Promise<void> {
+    await fs.mkdir(path.dirname(uri.fsPath), { recursive: true });
+    await fs.writeFile(uri.fsPath, writeBoard(emptyBoard('Plan'), ''));
+    await service.apply(uri, [add('One')], { kind: 'user', name: 'Sam' });
+    openTab(uri, { viewType: 'aitoolbelt.board' });
+  }
+
+  async function addEnvironment(name: string): Promise<{ uri: FakeUri; name: string }> {
+    await fs.mkdir(path.join(root, name, 'workspace', '.aitools'), { recursive: true });
+    await fs.writeFile(path.join(root, name, 'docker-compose.yaml'), '');
+    const folder = { uri: uriOf(root, name), name };
+    host.progress.folders.push(folder);
+    return folder;
+  }
+
+  it('has the switch for agents and can send its cards', async () => {
+    const view = await ready(outside.fsPath);
+    expect(boards(view)[0]).toMatchObject({ access: 'on', canSend: true });
+    await service.apply(outside, [{ op: 'access', value: false }], { kind: 'user', name: 'Sam' });
+    await vi.waitFor(() => {
+      expect(last(view, 'board')).toMatchObject({ access: 'off', canSend: false });
+    });
+  });
+
+  it('changes the switch when the user turns sharing off or on', async () => {
+    const view = await ready(outside.fsPath);
+    changeSetting('aitoolbelt.openTabs.share', false);
+    await vi.waitFor(() => {
+      expect(last(view, 'board')).toMatchObject({ access: 'outside', canSend: false });
+    });
+    changeSetting('aitoolbelt.openTabs.share', true);
+    await vi.waitFor(() => {
+      expect(last(view, 'board')).toMatchObject({ access: 'on', canSend: true });
+    });
+  });
+
+  it('is outside when the window has no environment', async () => {
+    host.progress.folders = [];
+    const view = await ready(outside.fsPath);
+    expect(boards(view)[0]).toMatchObject({ access: 'outside', canSend: false });
+  });
+
+  it('sends the address of the tab', async () => {
+    const view = await ready(outside.fsPath);
+    view.send({ type: 'sendToAgent', id: 1 });
+    await vi.waitFor(() => {
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+    });
+    const environment = uriOf(root, 'env') as unknown as vscode.Uri;
+    const address = (await shared.addressOf(environment, outside)) ?? '';
+    expect(address).toMatch(/^[/]vscode-tabs[/][0-9a-f]{8}[/]plan[.]ai-board$/);
+    expect(mocks.send).toHaveBeenCalledWith('target', sendText(address, 1), true);
+  });
+
+  it('sends the path that the environment of the picked agent uses', async () => {
+    const other = await addEnvironment('other');
+    const plan = uriOf(root, 'other', 'workspace', 'docs', 'plan.ai-board');
+    await openBoard(plan as unknown as vscode.Uri);
+    const target = { folder: other };
+    mocks.pick.mockResolvedValue(target);
+    const view = await ready(plan);
+    view.send({ type: 'sendToAgent', id: 1 });
+    await vi.waitFor(() => {
+      expect(mocks.send).toHaveBeenCalledTimes(1);
+    });
+    expect(mocks.pick.mock.calls[0]?.[0]).toEqual(host.progress.folders);
+    expect(mocks.send).toHaveBeenCalledWith(
+      target,
+      sendText('/workspace/docs/plan.ai-board', 1),
+      true,
+    );
+  });
+
+  it('sends nothing after the tab closed', async () => {
+    const view = await ready(outside.fsPath);
+    closeTab(outside);
+    view.send({ type: 'sendToAgent', id: 1 });
+    await settle();
+    expect(mocks.pick).not.toHaveBeenCalled();
+    expect(mocks.send).not.toHaveBeenCalled();
   });
 });
 

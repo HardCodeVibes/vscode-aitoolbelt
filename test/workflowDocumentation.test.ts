@@ -711,11 +711,16 @@ describe('the text is complete', () => {
       value: { part: 1 },
     });
     // A run shows the placeholder of a secret: the agent must not take it for an error.
-    expect(sentences).toContain('In all answers they are `(hidden)` or their placeholder');
+    expect(sentences).toContain('In answers they are `(hidden)` or their placeholder');
     // The same for a token in the answer of a server.
     expect(sentences).toContain('Credentials in answers of servers are hidden too');
     expect(sentences).toContain('read the failed step only until you know the reason');
     expect(description).toContain('or their placeholder');
+  });
+
+  it('says when a workflow is not needed, and which address "openapi" can have', () => {
+    expect(sentences).toContain('for a single request that you need only once');
+    expect(sentences).toContain('or its tab address when `path` has the same id');
   });
 
   it('names all tools, and says when to stop', () => {

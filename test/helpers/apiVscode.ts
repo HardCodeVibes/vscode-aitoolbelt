@@ -18,6 +18,7 @@ export const api = {
   activeEditor: undefined as { document: unknown } | undefined,
   activeEditorChanged: new FakeEmitter(),
   foldersChanged: new FakeEmitter(),
+  settingsChanged: new FakeEmitter(),
 };
 
 export function resetApi(): void {
@@ -27,6 +28,7 @@ export function resetApi(): void {
   api.activeEditor = undefined;
   api.activeEditorChanged.dispose();
   api.foldersChanged.dispose();
+  api.settingsChanged.dispose();
 }
 
 export function fakeVscode(): Record<string, unknown> {
@@ -40,6 +42,7 @@ export function fakeVscode(): Record<string, unknown> {
   });
   Object.assign(base.workspace, {
     onDidChangeWorkspaceFolders: api.foldersChanged.event,
+    onDidChangeConfiguration: api.settingsChanged.event,
     createFileSystemWatcher: () => {
       const listeners: { dispose: () => void }[] = [];
       const on = (listener: (value: unknown) => void): { dispose: () => void } => {

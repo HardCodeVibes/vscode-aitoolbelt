@@ -289,6 +289,20 @@ describe('dialog of the replayed agent', () => {
     expect(shown).toEqual(['Done.']);
   });
 
+  it('calls the tools with the path of the last open tab', async () => {
+    const tab = '/vscode-tabs/3f9a1c2e/shop.ai-board';
+    const { done, calls } = play(
+      [
+        { call: 'vscode_list_boards', arguments: {} },
+        { call: 'vscode_get_board', arguments: { path: '$tab' } },
+      ],
+      [],
+      [`${tab} "Shop" 0 cards (open tab)`],
+    );
+    await done;
+    expect(calls[1]).toEqual({ name: 'vscode_get_board', args: { path: tab } });
+  });
+
   it('fails when the user text is another one, or a tool fails', async () => {
     await expect(play([{ waitFor: 'login' }], ['checkout']).done).rejects.toThrow('login');
     const call = { call: 'vscode_open_file', arguments: {} };

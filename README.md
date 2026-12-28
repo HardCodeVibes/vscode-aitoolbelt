@@ -57,8 +57,22 @@ or close the window. Your agents can read and change the board too, and they nee
 it. Say for example _"Plan the checkout as cards on the board"_. The switch **Available to agents**
 hides a board from their tools.
 
-> The switch is no protection: an agent can still read and change the file in the container. See
+> The switch is no protection: when the board is in the workspace folder, an agent can still read and change the file there. See
 > [Boards](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Boards).
+
+### Files of open tabs
+
+![Open a board from another folder, let the agent add a card, close the tab and open it again from the warning](media/demos/open-tabs.gif)
+
+Your agents can also use boards, OpenAPI files and API workflows of other folders, while you have them open as tabs. You do
+not need to copy these files into the environment. The rights stay the same: a run of a workflow still needs your
+click. The agent gets an address, not the place of the file on your computer.
+
+When you close such a tab, a warning says that agents lost the file, and **Open Again** brings it back. To turn this off,
+set `aitoolbelt.openTabs.share` to false. Then agents can use only the files of the environment, and there is no warning.
+
+> An open OpenAPI file also shares the files that its `$ref` name, and the workflow file beside it. See
+> [Files of open tabs](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/VS-Code-Bridge#files-of-open-tabs) for the limits.
 
 ### Design mockups
 
@@ -192,7 +206,7 @@ data of each step.
 
 ![Review and save a workflow that the agent suggests, allow one run, and the agent reads the result](media/demos/api-agent.gif)
 
-Your agent can read the endpoints of an OpenAPI file with few tokens, suggest a workflow and ask you for a run. Say for
+Your agent can read the endpoints of an OpenAPI file in the workspace folder or in an open tab with few tokens, suggest a workflow and ask you for a run. Say for
 example _"Read /workspace/docs/shop-api.yaml and suggest a workflow in VS Code that fills a cart"_. You read each suggestion,
 then save it, ask for changes or reject it. A run starts only when you click **Run Once**, each time.
 
@@ -200,8 +214,8 @@ You choose if the agent gets the steps of the run, or only if it passed. AI Tool
 what the agent gets. Missed the message? **AI Tools: Show workflows from agents** lists all that waits for you.
 
 > Hiding has limits, for example for a changed form of a token or an unknown name. When you share the steps, the agent can
-> also read the text of files that the workflow uses, so look at the secrets and files on the page before you approve. A run
-> of an agent uses only files in the workspace folder, and the agent can read all files there itself. See [API Workflows](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Workflows#workflows-from-agents).
+> also read the text of files that the workflow uses, so look at the secrets and files on the page before you approve. In a run
+> of an agent, `file` fields read only files in the workspace folder, and the agent can read all files there itself. See [API Workflows](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Workflows#workflows-from-agents).
 
 ## Getting started
 

@@ -17,11 +17,18 @@ import { placeOf } from '../../api/realFiles';
 import type { ToolCallLimits } from '../../bridge/callLimits';
 import type { Parsed } from '../../bridge/checks';
 import type { CallResponse } from '../../bridge/protocol';
-import { findAgentFiles, resolveAgentFile } from '../../environment/agentFiles';
 import { agentNameOfClient } from '../../environment/agents';
+import { parseTabAddress } from '../../openTabs/address';
+import {
+  closedTabText,
+  isSharingOn,
+  sharedFiles,
+  uriOfAgentPath,
+} from '../../openTabs/sharedFiles';
 import { fileKey } from '../../utils/folders';
 import { applySuggestion } from '../operations';
 import type { WorkflowParts } from '../workflowParts';
+import type { WorkflowState } from '../workflowService';
 import { READ_LIMIT_TEXT, UNTIL_CHANGED } from './limitedRead';
 import { runLines, stepPart } from './runText';
 import {
@@ -51,7 +58,7 @@ import {
   FAILED_TEXT,
   fileText,
   GET_RUN_FAILED_TEXT,
-  NO_WORKFLOWS_TEXT,
+  noWorkflowsText,
   problemText,
   refusedRunText,
   refusedSuggestionText,
@@ -69,36 +76,65 @@ import {
   wrongValueText,
 } from './toolTexts';
 import documentation from './workflowDocumentation.md';
-import { WORKFLOW_FILES } from './workflowFiles';
+import { findWorkflowFiles, resolveWorkflowFile } from './workflowFiles';
 
 const succeed = (text: string): CallResponse => ({ isError: false, text });
 const fail = (text: string): CallResponse => ({ isError: true, text });
 
-async function listAll({ service }: WorkflowParts, environment: vscode.Uri): Promise<CallResponse> {
+/** The answer for a path that cannot be used. When its tab is closed, the agent must not try it again. */
+const refuse = (filePath: string, error: string, next: string): CallResponse =>
+  fail(error === closedTabText(filePath) ? error : error + next);
+
+/**
+ * Reads the file that an agent names. During the read, the tab can close, and a link can take the place of
+ * the file. Then nothing of the file may get into an answer.
+ */
+async function readFor(
+  { service }: WorkflowParts,
+  environment: vscode.Uri,
+  filePath: string,
+  mayBeNew: boolean,
+): Promise<Parsed<WorkflowState>> {
+  const options = { mayBeNew, mustBeOpen: true };
+  const file = await resolveWorkflowFile(environment, filePath, options);
+  if (!file.ok) {
+    return file;
+  }
+  const state = await service.read(file.value);
+  const now = await resolveWorkflowFile(environment, filePath, options);
+  return now.ok ? { ok: true, value: state } : now;
+}
+
+async function listAll(parts: WorkflowParts, environment: vscode.Uri): Promise<CallResponse> {
   const files: string[] = [];
   // One after the other: 200 files of 5 MB must not be in memory at once.
-  for (const { uri, containerPath } of await findAgentFiles(environment, WORKFLOW_FILES)) {
-    const state = await service.read(uri);
+  for (const { containerPath, isTab } of await findWorkflowFiles(environment)) {
+    const read = await readFor(parts, environment, containerPath, false);
+    const shown = containerPath + (isTab ? ' (open tab)' : '');
+    if (!read.ok) {
+      continue;
+    }
+    const state = read.value;
     if (state.ok) {
-      files.push(fileText(containerPath, state.file));
+      files.push(fileText(shown, state.file));
     } else if (state.reason !== 'missing') {
-      files.push(problemText(containerPath, state));
+      files.push(problemText(shown, state));
     }
   }
-  return succeed(files.length > 0 ? files.join('\n\n') : NO_WORKFLOWS_TEXT);
+  return succeed(files.length > 0 ? files.join('\n\n') : noWorkflowsText(isSharingOn()));
 }
 
 async function readFile(
-  { service }: WorkflowParts,
+  parts: WorkflowParts,
   environment: vscode.Uri,
   containerPath: string,
   id: string | undefined,
 ): Promise<CallResponse> {
-  const file = await resolveAgentFile(environment, containerPath, WORKFLOW_FILES, false);
-  if (!file.ok) {
-    return fail(file.error + UNTIL_CHANGED);
+  const read = await readFor(parts, environment, containerPath, false);
+  if (!read.ok) {
+    return refuse(containerPath, read.error, UNTIL_CHANGED);
   }
-  const state = await service.read(file.value);
+  const state = read.value;
   if (!state.ok) {
     return fail(problemText(containerPath, state) + UNTIL_CHANGED);
   }
@@ -200,27 +236,44 @@ async function openApiLink(
   file: string,
   openapi: string,
 ): Promise<Parsed<string>> {
+  // The same text for all: the answer must not tell if a file outside is there.
+  const outside = {
+    ok: false,
+    error: `${openapi} does not exist, or it is outside of /workspace.`,
+  } as const;
+  const [fileTab, openapiTab] = [parseTabAddress(file), parseTabAddress(openapi)];
+  if (fileTab || openapiTab) {
+    // Only files with the same id are in the same folder.
+    const api =
+      fileTab?.id === openapiTab?.id
+        ? await sharedFiles()?.resolve(environment, openapi, 'api', true)
+        : undefined;
+    if (api?.ok) {
+      // The name on the disk: macOS can write it in another way than the address.
+      return { ok: true, value: path.posix.basename(api.value.path) };
+    }
+    return api && api.error === closedTabText(openapi) ? api : outside;
+  }
   const { status } = await placeOf(
     workspaceOf(environment),
     uriOfContainerPath(environment, openapi),
   );
   return status === 'inside'
     ? { ok: true, value: path.posix.relative(path.posix.dirname(file), openapi) }
-    : // The same text for both: the answer must not tell if a file outside is there.
-      { ok: false, error: `${openapi} does not exist, or it is outside of /workspace.` };
+    : outside;
 }
 
 async function submit(
-  { context, service }: WorkflowParts,
+  parts: WorkflowParts,
   environment: vscode.Uri,
   { path: file, workflow, revision, openapi, message }: SubmitWorkflowArgs,
   agent: string,
 ): Promise<CallResponse> {
-  const place = await resolveAgentFile(environment, file, WORKFLOW_FILES, true);
-  if (!place.ok) {
-    return fail(place.error + CORRECT_AND_RETRY);
+  const read = await readFor(parts, environment, file, true);
+  if (!read.ok) {
+    return refuse(file, read.error, CORRECT_AND_RETRY);
   }
-  const state = await service.read(place.value);
+  const state = read.value;
   if (!state.ok && state.reason !== 'missing') {
     return fail(problemText(file, state) + UNTIL_CHANGED);
   }
@@ -230,7 +283,7 @@ async function submit(
   }
   const link = openapi === undefined ? undefined : await openApiLink(environment, file, openapi);
   if (link?.ok === false) {
-    return fail(link.error + CORRECT_AND_RETRY);
+    return refuse(openapi ?? file, link.error, CORRECT_AND_RETRY);
   }
   const text = state.ok ? state.text : '';
   const result = applySuggestion(text, workflow, revision ?? null, link?.value);
@@ -247,7 +300,7 @@ async function submit(
   };
   let answer = fail(SUBMIT_FAILED_TEXT);
   let forUser: Suggestion | undefined;
-  await updateSuggestions(context, (suggestions) => {
+  await updateSuggestions(parts.context, (suggestions) => {
     const submitted = submitSuggestion(suggestions, next, Date.now(), randomUUID);
     if (submitted.ok) {
       answer = succeed(submittedText(submitted.suggestion));
@@ -266,16 +319,16 @@ async function submit(
 }
 
 async function askForRun(
-  { context, service }: WorkflowParts,
+  parts: WorkflowParts,
   environment: vscode.Uri,
   { path: file, id, reason, values = {} }: RunWorkflowArgs,
   agent: string,
 ): Promise<CallResponse> {
-  const place = await resolveAgentFile(environment, file, WORKFLOW_FILES, false);
-  if (!place.ok) {
-    return fail(place.error + CORRECT_AND_RETRY);
+  const read = await readFor(parts, environment, file, false);
+  if (!read.ok) {
+    return refuse(file, read.error, CORRECT_AND_RETRY);
   }
-  const state = await service.read(place.value);
+  const state = read.value;
   if (!state.ok) {
     return fail(problemText(file, state) + UNTIL_CHANGED);
   }
@@ -293,7 +346,7 @@ async function askForRun(
   };
   let answer = fail(RUN_FAILED_TEXT);
   let forUser: RunRequest | undefined;
-  await updateRunRequests(context, (all) => {
+  await updateRunRequests(parts.context, (all) => {
     const asked = askRun(all, next, Date.now(), randomUUID);
     if (!asked.ok) {
       answer = fail(refusedRunText(asked.reason, asked.request));
@@ -381,8 +434,12 @@ export async function workflowRunTool(
     return succeed(stateText);
   }
   try {
-    const key = await fileKey(uriOfContainerPath(environment, request.path));
-    const run = await agentRuns.read(key, request.runId ?? '');
+    // Without a check of the tab: the agent asked for this run, and the user shared it.
+    const uri = uriOfAgentPath(environment, request.path);
+    if (!uri) {
+      return fail(GET_RUN_FAILED_TEXT);
+    }
+    const run = await agentRuns.read(await fileKey(uri), request.runId ?? '');
     if (!run) {
       return succeed(deletedRunText(request));
     }

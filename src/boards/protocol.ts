@@ -39,7 +39,7 @@ export type BoardToWebview =
       boardRevision: string;
       /** Why the board cannot be changed now, for the user. */
       readOnly?: string;
-      /** "outside": agents can never use this board. */
+      /** "outside": agents cannot use this board. It is not in .aitools, and its tab is not shared. */
       access: 'on' | 'off' | 'outside';
       canSend: boolean;
       view: BoardViewState;
@@ -169,8 +169,8 @@ export const BOARD_STRINGS = [
   'Open as JSON',
   // Header.
   'Available to agents',
-  'Agents find and change this board with the VS Code bridge. This is no protection: an agent can still read and change the file in the container.',
-  'Agents can use only boards in the ".aitools" folder of a coding environment.',
+  'Agents find and change this board with the VS Code bridge. This is no protection for a file in the container: an agent can still read and change it there.',
+  'Agents cannot use this board. They can use boards in the ".aitools" folder of a coding environment, and boards that are open as tabs. Possible reasons: this window has no coding environment, the setting "aitoolbelt.openTabs.share" is off, the window is not trusted, or the path has a symbolic link.',
   'New Card',
   'Search cards',
   'Hide {0} cards',

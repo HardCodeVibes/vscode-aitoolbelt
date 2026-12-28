@@ -9,7 +9,6 @@ import * as vscode from 'vscode';
 
 import { showError, warn } from '../../api/dialogs';
 import { itemText, messageText } from '../../archives/visibleText';
-import { resolveAgentFile } from '../../environment/agentFiles';
 import { ensureTrusted } from '../../utils/trust';
 import { type ReadWorkflows, readWorkflows } from '../format';
 import { withMarks } from '../hiddenMarks';
@@ -34,7 +33,7 @@ import {
   unblockSuggestion,
 } from './suggestionStore';
 import { decidedText } from './toolTexts';
-import { shownPath, WORKFLOW_FILES } from './workflowFiles';
+import { resolveWorkflowFile, shownPath } from './workflowFiles';
 import { getSuggestions, onSuggestionNeedsUser, updateSuggestions } from './workflowTools';
 
 type ReadFile = Extract<ReadWorkflows, { ok: true }>;
@@ -92,10 +91,16 @@ function viewOf(target: SuggestionTarget) {
   };
 }
 
-/** All that the page shows, and all that a save covers. */
+/**
+ * All that the page shows, and all that a save covers. The place too: after a rename of the folder, a save
+ * to the old one would be refused each time.
+ */
 const isSame = (a: SuggestionTarget, b: SuggestionTarget): boolean => {
   const [first, second] = [a, b].map((target) =>
-    JSON.stringify([viewOf(target), target.hash, target.base, [...target.hosts].sort()]),
+    JSON.stringify([
+      ...[viewOf(target), target.uri.toString(), target.hash, target.base],
+      [...target.hosts].sort(),
+    ]),
   );
   return first === second;
 };
@@ -321,7 +326,9 @@ export class SuggestionPages implements AgentReviews, vscode.Disposable {
     const { path, workflow: data, workflowId } = suggestion;
     const file = shownPath(suggestion);
     const environment = vscode.Uri.parse(suggestion.environment, true);
-    const place = await resolveAgentFile(environment, path, WORKFLOW_FILES, true);
+    const place = await resolveWorkflowFile(environment, path, {
+      ...{ mayBeNew: true, mustBeOpen: false },
+    });
     if (!place.ok) {
       return {
         ok: false,

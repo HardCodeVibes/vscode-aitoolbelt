@@ -28,6 +28,7 @@ vi.mock('vscode', async () => {
   });
   Object.assign(base.workspace, {
     asRelativePath: (uri: { path: string }) => uri.path.split('/workspace/').at(-1),
+    onDidRenameFiles: () => ({ dispose: () => undefined }),
   });
   return base;
 });
@@ -41,6 +42,8 @@ vi.mock('../src/workflows/agent/workflowDocumentation.md', () => ({ default: '# 
 import type { Data } from '../src/api/data';
 import { ToolCallLimits } from '../src/bridge/callLimits';
 import { SERVICE_NAME } from '../src/environment/compose';
+import { setSharedFiles, SharedFiles } from '../src/openTabs/sharedFiles';
+import { TAB_IDS_KEY } from '../src/openTabs/tabIds';
 import { PASTE_END, PASTE_START } from '../src/prompts/send';
 import { fileKey } from '../src/utils/folders';
 import { registerAgentUi, showAgentReviews } from '../src/workflows/agent/agentUi';
@@ -1005,6 +1008,66 @@ describe('Request Changes and Reject', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(suggestion().state).toBe('pending');
     expect(page.isClosed).toBe(false);
+  });
+});
+
+describe('a file outside whose tab is closed', () => {
+  const ADDRESS = '/vscode-tabs/a1b2c3d4/shop.http-workflows';
+  const outsideFile = (): string => path.join(folders.outside, 'shop.http-workflows');
+
+  beforeEach(async () => {
+    const stem = (uriOf(folders.outside, 'shop') as unknown as vscode.Uri).toString();
+    state.data.set(TAB_IDS_KEY, { a1b2c3d4: { stem, at: 1 } });
+    setSharedFiles(new SharedFiles(state as never, () => []));
+    await submit(workflowWith('buy'));
+    changeStored({ path: ADDRESS });
+    host.progress.message.mockClear();
+  });
+  afterEach(() => {
+    setSharedFiles(undefined);
+  });
+
+  it('has its real path on the page, and is saved there', async () => {
+    const terminal = addTerminal();
+    const page = await openPage();
+    expect(shown(page).content.file).toBe(outsideFile());
+    decide(page, 'save');
+    const text = await pasted(terminal);
+    expect(text).toContain('saved it in ' + ADDRESS);
+    expect(text).not.toContain(folders.root);
+    expect(messages('info').flat().join('\n')).toContain(outsideFile());
+    expect(JSON.parse(readFileSync(outsideFile(), 'utf8'))).toMatchObject({
+      workflows: [{ id: 'buy' }],
+    });
+  });
+
+  it('shows the new path after a rename of the folder, and the next click saves there', async () => {
+    const terminal = addTerminal();
+    const page = await openPage();
+    const renamed = path.join(folders.outside, 'renamed');
+    mkdirSync(renamed);
+    const stem = (uriOf(renamed, 'shop') as unknown as vscode.Uri).toString();
+    state.data.set(TAB_IDS_KEY, { a1b2c3d4: { stem, at: 1 } });
+    decide(page, 'save');
+    await until(() => {
+      expect(shown(page).notice).toBe('changed');
+    });
+    const newFile = path.join(renamed, 'shop.http-workflows');
+    expect(shown(page).content.file).toBe(newFile);
+    await pause();
+    decide(page, 'save');
+    await pasted(terminal);
+    expect(JSON.parse(readFileSync(newFile, 'utf8'))).toMatchObject({ workflows: [{ id: 'buy' }] });
+  });
+
+  it('can only be rejected when its id is not known any more', async () => {
+    const terminal = addTerminal();
+    state.data.delete(TAB_IDS_KEY);
+    click('Reject');
+    pickFirst();
+    await showAgentReviews();
+    expect(await pasted(terminal)).toContain('rejected');
+    expect(pages).toEqual([]);
   });
 });
 

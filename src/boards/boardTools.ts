@@ -12,11 +12,13 @@ import * as vscode from 'vscode';
 import type { ToolCallLimits } from '../bridge/callLimits';
 import type { CallResponse } from '../bridge/protocol';
 import { agentNameOfClient } from '../environment/agents';
-import { findBoards, resolveBoard } from './boardFiles';
+import { closedTabText } from '../openTabs/sharedFiles';
+import { findAgentBoards, resolveBoard } from './boardFiles';
 import { type BoardService, type BoardState, NOTHING_WRITTEN, untrusted } from './boardService';
 import { emptyBoard } from './format';
 import { boardRevision } from './revision';
 import {
+  BOARD_ROOT,
   parseGetBoardArgs,
   parseGetCardsArgs,
   parseListBoardsArgs,
@@ -38,6 +40,9 @@ export type BoardToolName = 'list' | 'get' | 'cards' | 'update';
 
 const FAILED = 'The board tool failed. Do not call it again. Tell the user.';
 
+/** After the text of a closed tab, which takes the place of the error of the save. */
+const MAY_BE_THERE = ' The file may have a part of this change.';
+
 const succeed = (text: string): CallResponse => ({ isError: false, text });
 const fail = (text: string): CallResponse => ({ isError: true, text });
 /** The same text for a missing and for a hidden board. */
@@ -47,6 +52,22 @@ interface Call {
   service: BoardService;
   environment: vscode.Uri;
   args: Record<string, unknown>;
+}
+
+/**
+ * Why the agent cannot use the board any more. While a call runs, the tab can close, and an agent can
+ * put a link in the place of the file, so each call asks this again before it answers.
+ */
+async function lostAccess(
+  environment: vscode.Uri,
+  containerPath: string,
+): Promise<string | undefined> {
+  const file = await resolveBoard(environment, containerPath, false);
+  if (file.ok) {
+    return undefined;
+  }
+  // Only the boards of open tabs have more to say.
+  return containerPath.startsWith(BOARD_ROOT) ? missingText(containerPath) : file.error;
 }
 
 /** The board of a read tool, or the answer that says why there is none. */
@@ -59,6 +80,10 @@ async function readFor(
     return { ok: false, answer: fail(file.error) };
   }
   const state: BoardState = await service.read(file.value, 'agent');
+  const lost = await lostAccess(environment, containerPath);
+  if (lost !== undefined) {
+    return { ok: false, answer: fail(lost) };
+  }
   if (state.ok) {
     return state;
   }
@@ -67,12 +92,13 @@ async function readFor(
 }
 
 async function list({ service, environment }: Call): Promise<CallResponse> {
-  const boards: { path: string; board: Board | undefined }[] = [];
+  const boards: { path: string; board: Board | undefined; isTab: boolean }[] = [];
   // One after the other: 200 boards of 5 MB must not be in memory at once.
-  for (const { uri, containerPath } of await findBoards(environment)) {
+  for (const { uri, containerPath, isTab } of await findAgentBoards(environment)) {
     const state = await service.read(uri, 'agent');
-    if (state.ok || state.reason !== 'missing') {
-      boards.push({ path: containerPath, board: state.ok ? state.board : undefined });
+    const isUsable = state.ok || state.reason !== 'missing';
+    if (isUsable && (await lostAccess(environment, containerPath)) === undefined) {
+      boards.push({ path: containerPath, board: state.ok ? state.board : undefined, isTab });
     }
   }
   return succeed(boardListText(boards));
@@ -195,9 +221,20 @@ async function update(
   const result = create
     ? await call.service.create(file.value, undefined, withRevisionOfNewBoard(operations), actor)
     : await call.service.apply(file.value, operations, actor);
-  return result.ok
-    ? { answer: succeed(updatedText(result.board, result)), changed: !('unchanged' in result) }
-    : { answer: await refused(call, file.value, path, result) };
+  if (result.ok) {
+    return {
+      answer: succeed(updatedText(result.board, result)),
+      changed: !('unchanged' in result),
+    };
+  }
+  const answer = await refused(call, file.value, path, result);
+  // A new board is not there after a refusal.
+  const lost = create ? undefined : await lostAccess(call.environment, path);
+  if (lost === undefined) {
+    return { answer };
+  }
+  const isClosed = lost === closedTabText(path);
+  return { answer: fail(isClosed && UNCERTAIN.includes(result.code) ? lost + MAY_BE_THERE : lost) };
 }
 
 export async function boardTool(

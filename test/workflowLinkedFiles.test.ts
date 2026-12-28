@@ -11,13 +11,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as vscode from 'vscode';
 
 vi.mock('vscode', async () =>
-  (await vi.importActual<typeof import('./helpers/apiVscode')>('./helpers/apiVscode')).fakeVscode(),
+  (
+    await vi.importActual<typeof import('./helpers/tabsVscode')>('./helpers/tabsVscode')
+  ).fakeVscode(),
 );
 
-import { linkedFiles } from '../src/workflows/linkedFiles';
+import { setSharedFiles, SharedFiles } from '../src/openTabs/sharedFiles';
+import { LinkedFileList, linkedFiles } from '../src/workflows/linkedFiles';
 import { isWorkflowsMessage } from '../src/workflows/protocol';
-import { resetHost, uriOf } from './helpers/boardVscode';
+import { host, uriOf } from './helpers/boardVscode';
 import { makeFolders, type PromptFolders } from './helpers/promptVscode';
+import { closeTab, memento, openTab, resetTabs } from './helpers/tabsVscode';
 
 const noLinks = process.platform === 'win32';
 
@@ -46,7 +50,7 @@ const names = async (file = openApi): Promise<string[]> =>
   (await listed(file)).map(({ name }) => name);
 
 beforeEach(() => {
-  resetHost();
+  resetTabs();
   folders = makeFolders();
   aitools = path.join(folders.env, 'workspace', '.aitools');
   writeFileSync(path.join(folders.prompts, 'api.yaml'), 'openapi: 3.1.0\n');
@@ -118,6 +122,26 @@ describe('linkedFiles', () => {
   it('is empty without .aitools/api', async () => {
     expect(await names()).toEqual([]);
   });
+});
+
+it('says that agents can use the workflows of a file outside of .aitools while it is open', async () => {
+  host.progress.folders = [{ uri: uriOf(folders.env), name: 'env' }];
+  const shared = new SharedFiles(memento(), () => []);
+  setSharedFiles(shared);
+  const post = vi.fn();
+  const list = new LinkedFileList(openApi, post);
+  try {
+    openTab(openApi, { viewType: 'aitoolbelt.apiClient' });
+    await list.start();
+    expect(post).toHaveBeenLastCalledWith({ type: 'linked', files: [], isVisibleToAgents: true });
+    closeTab(openApi);
+    await list.start();
+    expect(post).toHaveBeenLastCalledWith({ type: 'linked', files: [], isVisibleToAgents: false });
+  } finally {
+    list.dispose();
+    shared.dispose();
+    setSharedFiles(undefined);
+  }
 });
 
 it('checks the place and the name of the file in the message', () => {

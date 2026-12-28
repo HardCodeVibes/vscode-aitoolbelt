@@ -331,7 +331,8 @@ export class WorkflowService extends SavedDocuments {
       return file.ok ? partsOf(file, String(workflow['id']), undefined) : undefined;
     };
     return this.changeFile(uri, async () => {
-      const place = await agentPlaceOf(uri);
+      // The user clicked, so the tab can be closed by now.
+      const place = await agentPlaceOf(uri, false);
       return (
         place && {
           createFolder: place.createFolder,
