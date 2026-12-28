@@ -37,7 +37,7 @@ import {
   parseSubmitWorkflowArgs,
 } from '../src/workflows/agent/toolArgs';
 import { host, uriOf } from './helpers/boardVscode';
-import { closeTab, memento, openTab, resetTabs, settings } from './helpers/tabsVscode';
+import { closeTab, memento, openTab, resetTabs, settings, storedUri } from './helpers/tabsVscode';
 
 const API = '/workspace/.aitools/api/';
 const ITEM = 'properties: { size: { type: string } }';
@@ -51,7 +51,7 @@ let outside: vscode.Uri;
 /** Of the file outside. */
 let address: string;
 
-const at = (...parts: string[]): vscode.Uri => uriOf(root, ...parts) as unknown as vscode.Uri;
+const at = (...parts: string[]): vscode.Uri => storedUri(root, ...parts);
 const inWorkspace = (file: string): vscode.Uri => at('env', 'workspace', ...file.split('/'));
 const api = (title: string, more = ''): string =>
   `openapi: 3.1.0\ninfo: { title: ${title}, version: 1.10 }\npaths:\n  /a: { get: {} }\n${more}`;
@@ -65,7 +65,7 @@ async function put(uri: vscode.Uri, text: string): Promise<void> {
 
 const call = async (args: Partial<EndpointsArgs> = {}) => {
   const answer = await endpointsTool(state, environment, { page: 1, ...args });
-  expect(answer.text).not.toContain(root);
+  expect(answer.text.toLowerCase()).not.toContain(root.toLowerCase());
   return answer;
 };
 const list = async (): Promise<string> => (await call()).text;

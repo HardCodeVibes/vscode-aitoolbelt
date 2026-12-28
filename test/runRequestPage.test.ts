@@ -35,7 +35,9 @@ vi.mock('vscode', async () => {
     tabGroups: { all: [] },
   });
   Object.assign(base.workspace, {
-    asRelativePath: (uri: { path: string }) => uri.path.split('/workspace/').at(-1),
+    // The real one gives the full path for a file that is in no folder of the window.
+    asRelativePath: ({ path, fsPath }: { path: string; fsPath: string }) =>
+      path.includes('/workspace/') ? path.split('/workspace/').at(-1) : fsPath,
     onDidRenameFiles: () => ({ dispose: () => undefined }),
   });
   return base;
@@ -1219,7 +1221,7 @@ describe('a file outside whose tab is closed', () => {
 
   it('has its real path in the review', async () => {
     const page = await openPage();
-    expect(shown(page).content.file).toBe(path.join(folders.outside, 'shop.http-workflows'));
+    expect(shown(page).content.file).toBe(uriOf(folders.outside, 'shop.http-workflows').fsPath);
     expect(mocks.send).not.toHaveBeenCalled();
   });
 

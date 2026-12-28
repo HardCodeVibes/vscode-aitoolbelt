@@ -164,7 +164,7 @@ beforeEach(async () => {
 
 afterEach(() => {
   // Each test: nothing that the agent got has a path of the host.
-  expect(forAgent.join('\n')).not.toContain(folders.root);
+  expect(forAgent.join('\n').toLowerCase()).not.toContain(folders.root.toLowerCase());
   vi.restoreAllMocks();
   pages.forEach((page) => {
     page.close();
@@ -397,7 +397,7 @@ describe('a suggestion', () => {
     const page = await openPage();
     expect(shown(page).content.file).toBe(outsideWorkflows.fsPath);
     const [item] = ui.quickPick.mock.calls.at(-1)?.[0] as vscode.QuickPickItem[];
-    expect(item?.detail).toContain(outsideFolder);
+    expect(item?.detail).toContain(outsideWorkflows.fsPath);
     await clickSave(page);
     await until(() => {
       expect(forAgent.at(-1)).toBe('\r');

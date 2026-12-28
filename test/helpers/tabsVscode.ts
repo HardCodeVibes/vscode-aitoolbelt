@@ -12,8 +12,8 @@ import {
   TabInputCustom,
   TabInputText,
 } from './boardUiVscode';
-import { resetHost } from './boardVscode';
-import type { FakeUri } from './fakeUri';
+import { resetHost, uriOf } from './boardVscode';
+import { FakeUri } from './fakeUri';
 import { FakeEmitter } from './progressVscode';
 
 export class TabInputTextDiff {
@@ -27,6 +27,14 @@ interface FakeTab {
   input: unknown;
   isPreview: boolean;
   isDirty: boolean;
+}
+
+/**
+ * The URI of a file as the code gives it after it was stored as text: on Windows with "c:", also when the
+ * temp folder starts with "C:".
+ */
+export function storedUri(...parts: Parameters<typeof uriOf>): vscode.Uri {
+  return FakeUri.parse(uriOf(...parts).toString()) as unknown as vscode.Uri;
 }
 
 /** The same array for the whole test file: the code can keep it. */

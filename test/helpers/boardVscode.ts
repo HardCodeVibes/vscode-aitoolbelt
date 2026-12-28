@@ -272,7 +272,10 @@ export function fakeVscode(): Record<string, unknown> {
         return [...host.documents.values()];
       },
       getWorkspaceFolder: (uri: FakeUri) =>
-        progressHost.folders.find((folder) => uri.path.startsWith(folder.uri.path + '/')),
+        // The text has the drive of Windows in lower case, so "C:" and "c:" are the same, as in VS Code.
+        progressHost.folders.find((folder) =>
+          uri.toString().startsWith(folder.uri.toString() + '/'),
+        ),
       openTextDocument: openDocument,
       // All settings have their defaults.
       getConfiguration: () => ({ get: (_key: string, fallback: unknown) => fallback }),

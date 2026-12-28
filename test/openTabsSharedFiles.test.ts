@@ -32,6 +32,7 @@ import {
   openTab,
   resetTabs,
   settings,
+  storedUri,
   tabEvents,
   TabInputTextDiff,
 } from './helpers/tabsVscode';
@@ -45,7 +46,7 @@ let state: vscode.Memento;
 let used: string[];
 let shared: SharedFiles;
 
-const at = (...parts: string[]): vscode.Uri => uriOf(root, ...parts) as unknown as vscode.Uri;
+const at = (...parts: string[]): vscode.Uri => storedUri(root, ...parts);
 const outside = (...parts: string[]): vscode.Uri => at('outside', ...parts);
 const inWorkspace = (...parts: string[]): vscode.Uri => at('env', 'workspace', ...parts);
 
@@ -197,7 +198,7 @@ describe('a file outside', () => {
     closeTab(outside('shop.ai-board'));
     const closed = await shared.resolve(environment, address, 'board', true);
     expect(closed).toEqual({ ok: false, error: closedTabText(address) });
-    expect(JSON.stringify(closed)).not.toContain(root);
+    expect(JSON.stringify(closed).toLowerCase()).not.toContain(root.toLowerCase());
     expect(await shared.resolve(environment, address, 'board', false)).toMatchObject({ ok: true });
   });
 
@@ -427,7 +428,9 @@ describe('a file below workspace', () => {
       for (const mustBeOpen of [true, false]) {
         const result = await shared.resolve(environment, address, 'board', mustBeOpen);
         expect(result?.ok).toBe(false);
-        expect(JSON.stringify(result)).not.toContain(root);
+        expect(result?.ok === false && result.error.toLowerCase()).not.toContain(
+          root.toLowerCase(),
+        );
       }
     }
   });

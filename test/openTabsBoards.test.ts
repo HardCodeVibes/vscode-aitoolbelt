@@ -25,7 +25,7 @@ import { ToolCallLimits } from '../src/bridge/callLimits';
 import type { CallResponse } from '../src/bridge/protocol';
 import { closedTabText, setSharedFiles, SharedFiles } from '../src/openTabs/sharedFiles';
 import { host, uriOf } from './helpers/boardVscode';
-import { closeTab, memento, openTab, resetTabs, settings } from './helpers/tabsVscode';
+import { closeTab, memento, openTab, resetTabs, settings, storedUri } from './helpers/tabsVscode';
 
 const WEB = '/workspace/.aitools/boards/web.ai-board';
 const noLinks = process.platform === 'win32';
@@ -40,7 +40,7 @@ let service: BoardService;
 let limits: ToolCallLimits;
 let shared: SharedFiles;
 
-const at = (...parts: string[]): vscode.Uri => uriOf(root, ...parts) as unknown as vscode.Uri;
+const at = (...parts: string[]): vscode.Uri => storedUri(root, ...parts);
 const inWorkspace = (...parts: string[]): vscode.Uri => at('env', 'workspace', ...parts);
 
 async function putBoard(uri: vscode.Uri, title: string, agentAccess = true): Promise<void> {
@@ -68,7 +68,7 @@ const call = async (
   from = environment,
 ): Promise<CallResponse> => {
   const answer = await boardTool(service, limits, from, tool, args, 'claude-code');
-  expect(answer.text).not.toContain(root);
+  expect(answer.text.toLowerCase()).not.toContain(root.toLowerCase());
   return answer;
 };
 const add = (title: string) => ({ op: 'add', type: 'task', title });

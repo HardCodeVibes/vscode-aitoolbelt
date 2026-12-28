@@ -1013,7 +1013,8 @@ describe('Request Changes and Reject', () => {
 
 describe('a file outside whose tab is closed', () => {
   const ADDRESS = '/vscode-tabs/a1b2c3d4/shop.http-workflows';
-  const outsideFile = (): string => path.join(folders.outside, 'shop.http-workflows');
+  /** As VS Code shows it: on Windows with "c:". */
+  const outsideFile = (): string => uriOf(folders.outside, 'shop.http-workflows').fsPath;
 
   beforeEach(async () => {
     const stem = (uriOf(folders.outside, 'shop') as unknown as vscode.Uri).toString();
@@ -1034,7 +1035,7 @@ describe('a file outside whose tab is closed', () => {
     decide(page, 'save');
     const text = await pasted(terminal);
     expect(text).toContain('saved it in ' + ADDRESS);
-    expect(text).not.toContain(folders.root);
+    expect(text.toLowerCase()).not.toContain(folders.root.toLowerCase());
     expect(messages('info').flat().join('\n')).toContain(outsideFile());
     expect(JSON.parse(readFileSync(outsideFile(), 'utf8'))).toMatchObject({
       workflows: [{ id: 'buy' }],
@@ -1052,7 +1053,7 @@ describe('a file outside whose tab is closed', () => {
     await until(() => {
       expect(shown(page).notice).toBe('changed');
     });
-    const newFile = path.join(renamed, 'shop.http-workflows');
+    const newFile = uriOf(renamed, 'shop.http-workflows').fsPath;
     expect(shown(page).content.file).toBe(newFile);
     await pause();
     decide(page, 'save');

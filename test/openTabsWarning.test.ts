@@ -33,6 +33,7 @@ import {
   resetTabs,
   settings,
   settingUpdates,
+  storedUri,
   tabEvents,
 } from './helpers/tabsVscode';
 
@@ -49,7 +50,7 @@ let shared: SharedFiles;
 let files: MockInstance<SharedFiles['files']>;
 let subscriptions: vscode.Disposable[];
 
-const at = (...parts: string[]): vscode.Uri => uriOf(root, ...parts) as unknown as vscode.Uri;
+const at = (...parts: string[]): vscode.Uri => storedUri(root, ...parts);
 const outside = (name: string): vscode.Uri => at('outside', name);
 const inWorkspace = (...parts: string[]): vscode.Uri => at('env', 'workspace', ...parts);
 const board = (more: object = {}): string => writeBoard({ ...emptyBoard('Shop'), ...more }, '');
