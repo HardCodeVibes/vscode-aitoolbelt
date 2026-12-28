@@ -12,23 +12,10 @@ import { mkdirSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import * as path from 'node:path';
 
 import { parseCatalog } from '../demos/lib/catalog.ts';
+import { findImageMagick } from '../demos/lib/imageMagick.ts';
 import { cropHeight, pageTools, parseTools } from './lib/tools.ts';
 
 const STILLS = path.join('website', 'stills');
-
-function findImageMagick(): string {
-  for (const program of ['magick', 'convert']) {
-    try {
-      // On Windows, "convert" is another program. Only ImageMagick knows "-version" like this.
-      if (execFileSync(program, ['-version'], { encoding: 'utf8' }).includes('ImageMagick')) {
-        return program;
-      }
-    } catch {
-      // Not there. Try the next one.
-    }
-  }
-  throw new Error('ImageMagick is missing. Install it first.');
-}
 
 function main(): void {
   const program = findImageMagick();

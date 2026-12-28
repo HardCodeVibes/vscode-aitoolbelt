@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 
 import { catalogProblems, extensionItems, parseCatalog } from '../scripts/demos/lib/catalog.ts';
 import { readGif } from '../scripts/demos/lib/gifInfo.ts';
+import { cutFrames, MAX_OVERVIEW_MS, OVERVIEW } from '../scripts/demos/lib/overview.ts';
 import { BRIDGE_TOOLS } from '../src/bridge/tools';
 
 const ROOT = path.join(__dirname, '..');
@@ -128,6 +129,31 @@ describe('readGif', () => {
   });
 });
 
+describe('cutFrames', () => {
+  const frames = [
+    { file: 'a', ms: 1000 },
+    { file: 'b', ms: 2000 },
+    { file: 'c', ms: 1000 },
+  ];
+
+  it('keeps only the ranges and holds the last picture', () => {
+    const ranges = [
+      [0.5, 1.5],
+      [2.5, 3.5],
+    ] as const;
+    expect(cutFrames(frames, { id: 'one', ranges, hold: 700 })).toEqual([
+      { file: 'a', ms: 500 },
+      { file: 'b', ms: 500 },
+      { file: 'b', ms: 500 },
+      { file: 'c', ms: 1200 },
+    ]);
+  });
+
+  it('refuses a range after the end of the recording', () => {
+    expect(() => cutFrames(frames, { id: 'one', ranges: [[3, 6]] })).toThrow('one has only 4 s');
+  });
+});
+
 describe('demos of this repository', () => {
   const read = (...parts: string[]): string => readFileSync(path.join(ROOT, ...parts), 'utf8');
   const catalog = parseCatalog(read('scripts', 'demos', 'demos.json'));
@@ -146,7 +172,9 @@ describe('demos of this repository', () => {
   });
 
   it('has a good GIF for each recorded demo, and no other GIFs', () => {
-    expect([...gifs].sort()).toEqual(recorded.map((demo) => `${demo.id}.gif`).sort());
+    expect([...gifs].sort()).toEqual(
+      ['overview.gif', ...recorded.map((demo) => `${demo.id}.gif`)].sort(),
+    );
     let all = 0;
     for (const name of gifs) {
       const bytes = readFileSync(path.join(GIF_FOLDER, name));
@@ -155,6 +183,13 @@ describe('demos of this repository', () => {
       all += bytes.length;
     }
     expect(all).toBeLessThanOrEqual(MAX_ALL_BYTES);
+  });
+
+  it('has an overview of at most 2 minutes with demos of the catalog', () => {
+    const { durationMs } = readGif(readFileSync(path.join(GIF_FOLDER, 'overview.gif')));
+    expect(durationMs).toBeLessThanOrEqual(MAX_OVERVIEW_MS);
+    const ids = catalog.demos.map((demo) => demo.id);
+    expect(ids).toEqual(expect.arrayContaining(OVERVIEW.map((part) => part.id)));
   });
 
   it('shows each GIF in the README', () => {

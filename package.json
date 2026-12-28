@@ -809,6 +809,7 @@
     "icons": "bash scripts/generate-icons.sh",
     "demos": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/demos/main.ts",
     "demos:setup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/demos/main.ts setup",
+    "demos:overview": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/demos/overview.ts",
     "website": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/website/main.ts",
     "website:stills": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/website/stills.ts"
   },
