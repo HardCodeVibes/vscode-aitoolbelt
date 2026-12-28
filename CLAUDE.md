@@ -171,6 +171,7 @@ Useful tools that are not always there:
 | Make the still pictures of the website       | `npm run website:stills` |
 | Install the tools for the demo GIFs          | `npm run demos:setup`    |
 | Record demo GIFs (all, or `-- <id> ...`)     | `npm run demos`          |
+| Make the overview GIF from the recordings    | `npm run demos:overview` |
 | Debug in VS Code                             | F5 ("Run Extension")     |
 
 Definition of done for every change:
@@ -468,6 +469,7 @@ scripts/                       build helper scripts
   build/notices.ts             makes the text of dist/THIRD-PARTY-NOTICES.txt
   build/scriptWorker.ts        packages and files of both script engines
   demos/                       records the demo GIFs (see section 8, "Demo GIFs")
+    overview.ts                makes overview.gif from the last recordings
     demos.json                 list of the demos and what they cover, exceptions, pending recordings
     scenes/                    one file per demo: what happens in the GIF
     fixtures/                  sample files of the demos
@@ -750,6 +752,10 @@ in `scripts/demos/`. How to record: wiki page Development.
   repository into the wiki: the project can move to another owner.
 - Keep the GIFs small: a window of 960 x 540, shown 1:1, about 10 to 30 seconds, at most 3 MB each and
   20 MB together.
+- Exception: `overview.gif` shows the most important features for pages outside of this project. It is
+  960 x 580 (the window and a line with a caption below it) and at most 2 minutes long. It has no entry in
+  `demos.json`, no poster, and is not in `README.md`, the wiki or the website. `npm run demos:overview`
+  makes it from the last recordings. Its parts are in `scripts/demos/lib/overview.ts`.
 
 ### The website
 
@@ -776,6 +782,7 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-28 | Demo GIFs: `overview.gif` may be 960 x 580 and up to 2 minutes long (exception to the size rule).                                                                                                                                       |
 | 2026-12-28 | Open tabs: agents can use boards, OpenAPI files and workflows of open tabs, with the same rights as before.                                                                                                                             |
 | 2026-12-28 | Open tabs: the address of a file outside of `workspace` is `/vscode-tabs/<id>/<name>`.                                                                                                                                                  |
 | 2026-12-28 | Open tabs: files behind symbolic links are not shared, because path checks use only `realpath` and `stat`.                                                                                                                              |
