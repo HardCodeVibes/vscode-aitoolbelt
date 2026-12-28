@@ -9,11 +9,11 @@
 
 import * as vscode from 'vscode';
 
+import type { ToolCallLimits } from '../bridge/callLimits';
 import type { CallResponse } from '../bridge/protocol';
-import { agentLabel, agentOfClient } from '../environment/agents';
+import { agentNameOfClient } from '../environment/agents';
 import { findBoards, resolveBoard } from './boardFiles';
 import { type BoardService, type BoardState, NOTHING_WRITTEN, untrusted } from './boardService';
-import type { BoardCallLimits } from './callLimits';
 import { emptyBoard } from './format';
 import { boardRevision } from './revision';
 import {
@@ -122,7 +122,7 @@ async function read(
 /** Counts the call before the work, and checks the answer for repeats after it. */
 async function limitedRead(
   call: Call,
-  limits: BoardCallLimits,
+  limits: ToolCallLimits,
   tool: Exclude<BoardToolName, 'update'>,
 ): Promise<CallResponse> {
   const environment = call.environment.toString();
@@ -191,9 +191,7 @@ async function update(
   if (!file.ok) {
     return { answer: fail(file.error) };
   }
-  // Only a fixed name of an agent that we know: the name of the client does not go into the file.
-  const agent = agentOfClient(client);
-  const actor: Actor = { kind: 'agent', name: agent === undefined ? 'Agent' : agentLabel(agent) };
+  const actor: Actor = { kind: 'agent', name: agentNameOfClient(client) };
   const result = create
     ? await call.service.create(file.value, undefined, withRevisionOfNewBoard(operations), actor)
     : await call.service.apply(file.value, operations, actor);
@@ -204,7 +202,7 @@ async function update(
 
 export async function boardTool(
   service: BoardService,
-  limits: BoardCallLimits,
+  limits: ToolCallLimits,
   environment: vscode.Uri,
   tool: BoardToolName,
   args: Record<string, unknown>,
@@ -222,7 +220,7 @@ export async function boardTool(
     }
     const { answer, changed } = await update(call, client);
     if (changed) {
-      limits.boardChanged(key);
+      limits.changed(key);
     }
     return answer;
   } catch {

@@ -25,11 +25,14 @@ import type {
   ApiParameter,
   ApiSecurity,
   ApiServer,
+  Schema,
 } from './types';
 
 export interface ApiDocument {
   info: ApiInfo;
   operation(endpointId: string): Promise<ApiOperation | undefined>;
+  /** The name of a schema of an operation, if it came from a $ref. */
+  nameOf: (schema: Schema) => string | undefined;
 }
 
 export type ReadApiResult =
@@ -109,6 +112,7 @@ export async function readOpenApi(
         const entry = entries.get(endpointId);
         return entry && readOperation(entry, files, isSwagger);
       },
+      nameOf: (schema) => files.schemaNames.get(schema),
     },
   };
 }
@@ -238,6 +242,8 @@ async function readOperation(
   isSwagger: boolean,
 ): Promise<ApiOperation> {
   const refs = new RefReader(files);
+  // First, so that its problems are the first ones.
+  const login = await readSecurity(operation.value, files.main, refs, isSwagger);
   const parts = await readParts(pathItem, operation, refs);
   const shape = isSwagger ? swaggerParts(parts, operation.value, files.main) : parts;
 
@@ -264,14 +270,20 @@ async function readOperation(
       ...(content?.hasSchema ? { schema: content.body.schema } : {}),
     });
   }
-  const security = await readSecurity(operation.value, files.main, refs, isSwagger);
   return {
     endpoint,
     description: textAt(operation.value, 'description'),
     parameters,
-    ...(body ? { body: body.body } : {}),
+    ...(body
+      ? {
+          body: {
+            ...body.body,
+            ...(own(shape.body?.value, 'required') === true ? { required: true } : {}),
+          },
+        }
+      : {}),
     responses,
-    security,
+    ...login,
     problems: refs.problems,
   };
 }
@@ -327,7 +339,7 @@ function swaggerParts(parts: OperationParts, operation: Data, main: SourceFile):
       const content = Object.fromEntries(
         (types.length > 0 ? types : ['application/json']).map((type) => [type, media]),
       );
-      body = { value: { content }, file };
+      body = { value: { content, required: isRequired }, file };
     } else if (place === 'formData') {
       const isFile = own(value, 'type') === 'file';
       hasFile ||= isFile;
@@ -354,7 +366,8 @@ function swaggerParts(parts: OperationParts, operation: Data, main: SourceFile):
       ...(required.length > 0 ? { required } : {}),
       properties: Object.fromEntries(fields),
     };
-    body = { value: { content: { [type]: { schema } } }, file: main };
+    const content = { [type]: { schema } };
+    body = { value: { content, required: required.length > 0 }, file: main };
   }
   const produced = typesOf('produces');
   // Without "produces", the type is not known. An empty name keeps the schema.
@@ -447,13 +460,14 @@ async function readSecurity(
   main: SourceFile,
   refs: RefReader,
   isSwagger: boolean,
-): Promise<ApiSecurity[]> {
+): Promise<Pick<ApiOperation, 'security' | 'hasUnsupportedLogin'>> {
   const alternatives = listOf(own(operation, 'security') ?? own(main.root, 'security'));
   const schemes = isSwagger
     ? own(main.root, 'securityDefinitions')
     : own(own(main.root, 'components'), 'securitySchemes');
   const security: ApiSecurity[] = [];
-  for (const [name] of entriesOf(alternatives[0])) {
+  const names = entriesOf(alternatives[0]);
+  for (const [name] of names) {
     const node = own(schemes, name);
     if (node === undefined) {
       refs.addProblem(`This security scheme is not found: ${name}`);
@@ -467,7 +481,7 @@ async function readSecurity(
       refs.addProblem(`This security scheme is not supported: ${name}`);
     }
   }
-  return security;
+  return { security, ...(security.length < names.length ? { hasUnsupportedLogin: true } : {}) };
 }
 
 function readScheme(scheme: Data): ApiSecurity | undefined {

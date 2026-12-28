@@ -7,16 +7,7 @@
 /* API client WebView. Only VS Code theme variables (light, dark, high contrast). */
 
 @import './workflows/workflows.css';
-
-:root {
-  --line: var(--vscode-contrastBorder, var(--vscode-panel-border, var(--vscode-widget-border)));
-  --input-line: var(
-    --vscode-contrastBorder,
-    var(--vscode-input-border, var(--vscode-widget-border, transparent))
-  );
-  --dim: var(--vscode-descriptionForeground);
-  --mono: var(--vscode-editor-font-family);
-}
+@import './fields.css';
 
 * {
   box-sizing: border-box;
@@ -45,14 +36,6 @@ h2,
 h3 {
   font-size: 1em;
   font-weight: 600;
-}
-
-button,
-input,
-select,
-textarea {
-  color: inherit;
-  font: inherit;
 }
 
 code,
@@ -110,17 +93,6 @@ code {
 
 /* ---------- controls ---------- */
 
-.api-app input,
-.api-app textarea,
-.api-app select {
-  min-width: 0;
-  padding: 3px 6px;
-  border: 1px solid var(--input-line);
-  border-radius: 2px;
-  color: var(--vscode-input-foreground);
-  background: var(--vscode-input-background);
-}
-
 .api-app select {
   height: 26px;
   border-color: var(--vscode-contrastBorder, var(--vscode-dropdown-border, transparent));
@@ -130,50 +102,6 @@ code {
 
 .api-app option {
   background: var(--vscode-dropdown-listBackground, var(--vscode-dropdown-background));
-}
-
-.api-app ::placeholder {
-  color: var(--vscode-input-placeholderForeground);
-  opacity: 1;
-}
-
-.icon-button,
-.text-button {
-  display: inline-flex;
-  flex: none;
-  gap: 4px;
-  align-items: center;
-  justify-content: center;
-  min-width: 24px;
-  height: 24px;
-  padding: 0 4px;
-  border: 0;
-  border-radius: 4px;
-  color: var(--vscode-icon-foreground, inherit);
-  background: transparent;
-  cursor: pointer;
-}
-
-.text-button {
-  color: inherit;
-}
-
-.icon-button:hover:enabled,
-.text-button:hover,
-.icon-button[aria-expanded='true'] {
-  background: var(--vscode-toolbar-hoverBackground);
-  outline: 1px dashed var(--vscode-contrastActiveBorder, transparent);
-  outline-offset: -1px;
-}
-
-.icon-button:focus-visible,
-.text-button:focus-visible {
-  outline: 1px solid var(--vscode-focusBorder);
-}
-
-.icon-button:disabled {
-  opacity: 0.4;
-  cursor: default;
 }
 
 .chip {
@@ -242,18 +170,6 @@ code {
 }
 
 .method.is-delete {
-  color: var(--vscode-errorForeground);
-}
-
-.status {
-  font-weight: 600;
-}
-
-.status.is-ok {
-  color: var(--vscode-gitDecoration-addedResourceForeground, var(--vscode-foreground));
-}
-
-.status.is-error {
   color: var(--vscode-errorForeground);
 }
 
@@ -779,108 +695,6 @@ vscode-button .codicon:last-child {
   max-height: 45%;
   overflow: auto;
   border-top: 1px solid var(--line);
-}
-
-.field-grid {
-  display: grid;
-  grid-template-columns: fit-content(40%) minmax(0, 1fr);
-  gap: 6px 10px;
-  padding: 8px 14px;
-}
-
-.field-line {
-  display: contents;
-}
-
-.field-label {
-  min-width: 0;
-  padding-top: 3px;
-  overflow: hidden;
-  color: var(--vscode-gitDecoration-modifiedResourceForeground, inherit);
-  font-family: var(--mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.field-control {
-  min-width: 0;
-}
-
-.field-control :is(input, textarea) {
-  display: block;
-  width: 100%;
-}
-
-.field-control input {
-  height: 26px;
-}
-
-.field-control textarea {
-  resize: vertical;
-}
-
-.api-app [aria-invalid='true'] {
-  border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
-}
-
-/* The mark of the focus is around the mark of the error. */
-.api-app [aria-invalid='true']:focus-visible {
-  outline-offset: 1px;
-}
-
-.is-empty .path-value {
-  border-color: var(--vscode-inputValidation-errorBorder, var(--vscode-errorForeground));
-}
-
-.field-state {
-  padding: 4px 0;
-  color: var(--dim);
-  overflow-wrap: anywhere;
-}
-
-.field-message {
-  margin: 3px 0 0;
-  color: var(--dim);
-  font-size: 0.9em;
-  overflow-wrap: anywhere;
-}
-
-.field-state.error,
-.field-message.error {
-  color: var(--vscode-errorForeground);
-}
-
-.secret-row,
-.path-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  align-items: center;
-}
-
-.secret-row {
-  flex-wrap: nowrap;
-}
-
-.path-value {
-  flex: 1 1 100px;
-  min-width: 0;
-  padding: 3px 6px;
-  overflow: hidden;
-  border: 1px solid var(--input-line);
-  background: var(--vscode-input-background);
-  font-family: var(--mono);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.path-value.empty {
-  color: var(--vscode-input-placeholderForeground);
-  font-family: inherit;
-}
-
-.fixed-icon {
-  color: var(--dim);
 }
 
 .script-result {

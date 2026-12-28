@@ -30,6 +30,11 @@ const TYPES = {
 export const stepKind = ({ language }: ReviewStep): string =>
   t(language === undefined ? 'Request' : LANGUAGES[language]);
 
+/** Only on a page with a comparison. */
+export function ChangeChip({ step: { change } }: { step: ReviewStep }) {
+  return change && <span className={'chip is-' + change}>{t(change)}</span>;
+}
+
 // A heading would look like a section of this page.
 const Heading = ({ children }: { children?: ReactNode }) => (
   <p>
@@ -115,36 +120,61 @@ const scriptsOf = ({ scripts }: WorkflowReviewContent): string =>
   scripts.map(({ language, count }) => String(count) + ' ' + t(LANGUAGES[language])).join(', ') ||
   t('None');
 
+interface FactsProps {
+  content: WorkflowReviewContent;
+  /** For a page without the list of the hosts: the approval does not always cover the path of the server. */
+  showsServer?: boolean;
+}
+
+export function Facts({ content, showsServer = false }: FactsProps) {
+  const { hosts, open, values, server } = content;
+  const names = [...hosts, ...open.map(({ text }) => ({ text, isNew: false }))];
+  return (
+    <dl>
+      <dt>{t('Hosts')}</dt>
+      <dd>
+        {names.length === 0
+          ? t('None')
+          : names.map(({ text, isNew }, index) => (
+              <bdi key={index}>
+                {text} {isNew && <span className="chip is-new">{t('new')}</span>}
+              </bdi>
+            ))}
+      </dd>
+      {showsServer && server && (
+        <>
+          <dt>{t('Server')}</dt>
+          <dd>
+            <HostText {...server} />
+            <div className="dim">{t(SOURCES[server.source])}</div>
+          </dd>
+        </>
+      )}
+      <dt>{t('Requests that change data')}</dt>
+      <dd>{methodsOf(content)}</dd>
+      <dt>{t('Secrets and files')}</dt>
+      <dd>
+        {values.length === 0
+          ? t('None')
+          : values.map(({ name }, index) => <bdi key={index}>{name}</bdi>)}
+      </dd>
+      <dt>{t('Scripts')}</dt>
+      <dd>{scriptsOf(content)}</dd>
+    </dl>
+  );
+}
+
 /** The short form beside each part of the page. */
 export function WhatItDoes({ content }: { content: WorkflowReviewContent }) {
-  const { hosts, open, values } = content;
-  const names = [...hosts, ...open].map(({ text }) => text);
   return (
     <section className="what" aria-label={t('What It Does')}>
       <h2>{t('What It Does')}</h2>
-      <dl>
-        <dt>{t('Hosts')}</dt>
-        <dd>
-          {names.length === 0
-            ? t('None')
-            : names.map((name, index) => <bdi key={index}>{name}</bdi>)}
-        </dd>
-        <dt>{t('Requests that change data')}</dt>
-        <dd>{methodsOf(content)}</dd>
-        <dt>{t('Secrets and files')}</dt>
-        <dd>
-          {values.length === 0
-            ? t('None')
-            : values.map(({ name }, index) => <bdi key={index}>{name}</bdi>)}
-        </dd>
-        <dt>{t('Scripts')}</dt>
-        <dd>{scriptsOf(content)}</dd>
-      </dl>
+      <Facts content={content} />
     </section>
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+export function Section({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
     <section aria-labelledby={id}>
@@ -207,8 +237,17 @@ function usageText({ steps, namedIn, signedIn, isForScripts }: ReviewValue): str
   return texts.length === 0 ? t('No step sends it.') : texts.join(' ');
 }
 
-export function Overview(props: { content: WorkflowReviewContent; onShowHost: () => void }) {
-  const { content, onShowHost } = props;
+interface OverviewProps {
+  content: WorkflowReviewContent;
+  onShowHost: () => void;
+  /** Other texts for a page that is not about a workflow of the file. */
+  note?: string;
+  approval?: string;
+  /** Below the title. */
+  children?: ReactNode;
+}
+
+export function Overview({ content, onShowHost, note, approval, children }: OverviewProps) {
   const {
     title,
     description,
@@ -226,12 +265,13 @@ export function Overview(props: { content: WorkflowReviewContent; onShowHost: ()
   return (
     <div className="overview">
       <div className={'note' + (content.state === 'approved' ? '' : ' is-warning')}>
-        <bdi>{stateText(content)}</bdi>
+        <bdi>{note ?? stateText(content)}</bdi>
       </div>
       {hidden > 0 && <div className="note is-warning">{hiddenText(hidden)}</div>}
       <h1>
         <bdi>{title}</bdi>
       </h1>
+      {children}
 
       <Section title={t('Hosts')}>
         {hosts.length === 0 && <p>{t('This workflow calls no host.')}</p>}
@@ -297,9 +337,10 @@ export function Overview(props: { content: WorkflowReviewContent; onShowHost: ()
 
       <Section title={t('What the Approval Covers')}>
         <p>
-          {t(
-            'Approve covers exactly this content and these hosts. After another change from outside, or with a new host, this page opens again.',
-          )}
+          {approval ??
+            t(
+              'Approve covers exactly this content and these hosts. After another change from outside, or with a new host, this page opens again.',
+            )}
         </p>
         {server && (
           <p>
@@ -417,9 +458,12 @@ export function Overview(props: { content: WorkflowReviewContent; onShowHost: ()
           {steps.map((step, index) => (
             <li key={index}>
               <span className="dim">{index + 1}</span>
-              <bdi>
-                <b>{step.title ?? step.id}</b>
-              </bdi>
+              <div>
+                <ChangeChip step={step} />
+                <bdi>
+                  <b>{step.title ?? step.id}</b>
+                </bdi>
+              </div>
               <span>{stepKind(step)}</span>
               <code>
                 <bdi>{lineOf(step)}</bdi>

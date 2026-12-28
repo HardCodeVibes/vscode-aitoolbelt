@@ -11,7 +11,12 @@ import { API_STRINGS } from '../api/protocol';
 import { isActiveCustomTab, UndoSteps } from '../utils/undoSteps';
 import { webviewHtml } from '../utils/webviewHtml';
 import { OpenApiFinder } from './openApiSource';
-import { isWorkflowsMessage, WORKFLOW_STRINGS, WORKFLOWS_VIEW_TYPE } from './protocol';
+import {
+  type GoToRun,
+  isWorkflowsMessage,
+  WORKFLOW_STRINGS,
+  WORKFLOWS_VIEW_TYPE,
+} from './protocol';
 import type { WorkflowParts } from './workflowParts';
 import { WorkflowSession } from './workflowSession';
 
@@ -47,6 +52,16 @@ function openTab(
     openApi: (link, root) => finder.find(document.uri, link, root),
     viewColumn: () => panel.viewColumn,
   });
+  /** The page has the workflows, and VS Code did not remove it. */
+  let isPageReady = false;
+  const goToRun = (): void => {
+    const wanted = isPageReady ? parts.runOpener.take(document.uri) : undefined;
+    if (wanted) {
+      const { workflow, run: id } = wanted;
+      const message: GoToRun = { type: 'goToRun', workflow, ...(id === '' ? {} : { id }) };
+      void Promise.resolve(webview.postMessage(message)).catch(() => undefined);
+    }
+  };
   webview.options = {
     enableScripts: true,
     localResourceRoots: [vscode.Uri.joinPath(context.extensionUri, 'dist')],
@@ -55,7 +70,14 @@ function openTab(
     webview.onDidReceiveMessage((message: unknown) => {
       // Messages from the WebView are not trusted: check the shape first.
       if (isWorkflowsMessage(message)) {
-        run(session.receive(message));
+        run(
+          session.receive(message).then(() => {
+            if (message.type === 'ready') {
+              isPageReady = true;
+              goToRun();
+            }
+          }),
+        );
       }
     }),
     vscode.workspace.onDidChangeTextDocument((event) => {
@@ -67,8 +89,11 @@ function openTab(
       if (panel.visible) {
         // The server can be another one: the client of the OpenAPI file has no event for it.
         session.refresh();
+      } else {
+        isPageReady = false;
       }
     }),
+    parts.runOpener.onOpened(goToRun),
   ];
   panel.onDidDispose(() => {
     isDisposed = true;

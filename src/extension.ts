@@ -55,6 +55,7 @@ import { SEND_TEXT_COMMAND_ID, SUBMIT_TEXT_COMMAND_ID, sendTextCommand } from '.
 import {
   CREATE_WORKFLOWS_FILE_COMMAND_ID,
   OPEN_WORKFLOWS_AS_JSON_COMMAND_ID,
+  SHOW_WORKFLOW_REVIEWS_COMMAND_ID,
   createWorkflowsFile,
   openWorkflowsAsJson,
 } from './commands/workflowCommands';
@@ -97,6 +98,7 @@ import { ProgressStore } from './progress/store';
 import { registerPromptLanguageFeatures } from './prompts/languageFeatures';
 import { registerPromptEditor } from './prompts/promptEditor';
 import { registerTableEditors } from './tables/tableEditor';
+import { registerAgentUi, showAgentReviews } from './workflows/agent/agentUi';
 import { createShowReview } from './workflows/reviewPanel';
 import { registerWorkflowEditor } from './workflows/workflowEditor';
 import { createWorkflowParts } from './workflows/workflowParts';
@@ -109,8 +111,10 @@ export function activate(context: vscode.ExtensionContext): void {
   void progress.prune(Date.now()).catch(() => undefined);
   // The only writer of .ai-board files.
   const boards = new BoardService();
-  const bridge = new BridgeManager(context, progress, boards);
-  context.subscriptions.push(progress, bridge, boards);
+  // Its service is the only writer of .http-workflows files.
+  const workflows = createWorkflowParts(context, createShowReview(context));
+  const bridge = new BridgeManager(context, progress, boards, workflows);
+  context.subscriptions.push(progress, bridge, boards, workflows.service);
   const progressView = registerProgressView(context, progress);
   setBeforeAgentStarts((folder) => bridgeOnOpen(context, bridge, folder));
 
@@ -204,6 +208,9 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(CREATE_WORKFLOWS_FILE_COMMAND_ID, () =>
       runSafely(createWorkflowsFile),
     ),
+    vscode.commands.registerCommand(SHOW_WORKFLOW_REVIEWS_COMMAND_ID, () =>
+      runSafely(showAgentReviews),
+    ),
     // The bundler Worker of AI apps stops with the extension.
     { dispose: disposeBundler },
   );
@@ -238,9 +245,9 @@ export function activate(context: vscode.ExtensionContext): void {
   registerBoardEditor(context, boards);
 
   // .http-workflows files: requests and scripts that run one after the other.
-  const workflows = createWorkflowParts(context, createShowReview(context));
-  context.subscriptions.push(workflows.service);
   registerWorkflowEditor(workflows);
+  // Workflows that agents suggest: the notification and the page.
+  registerAgentUi(workflows);
 
   // OpenAPI files (.json, .yaml): the API client, and its button in the text editor.
   registerApiEditor(context, workflows);

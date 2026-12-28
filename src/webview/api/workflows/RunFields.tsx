@@ -5,8 +5,8 @@
 import { VscodeButton } from '@vscode-elements/react-elements';
 
 import { t } from '../../strings';
-import { FieldLine } from '../Fields';
 import { stillEmpty } from '../viewState';
+import { ValueFields } from './ValueFields';
 import type { WorkflowController } from './workflowController';
 import { shownFields, type WorkflowsState } from './workflowState';
 
@@ -17,8 +17,6 @@ interface Props {
   dotenvFile: string;
   onRun: (options: { upTo?: string | undefined; allowEmpty: boolean }) => void;
 }
-
-const nothing = (): void => undefined;
 
 /** The values that a run needs, above the steps. */
 export function RunFields({ controller, state, dotenvFile, onRun }: Props) {
@@ -61,40 +59,21 @@ export function RunFields({ controller, state, dotenvFile, onRun }: Props) {
           </VscodeButton>
         </div>
       )}
-      <div className="field-grid">
-        {fields.fields.map((field) => (
-          <FieldLine
-            key={[fields.workflow, field.type, field.name].join(' ')}
-            field={field}
-            isEmpty={empty.includes(field.name)}
-            dotenvFile={dotenvFile}
-            trusted={state.file?.trusted === true}
-            onValue={(name, value) => {
-              controller.post({ type: 'setValue', name, value });
-            }}
-            onChoose={(name) => {
-              controller.post({ type: 'choosePath', name });
-            }}
-            onRun={nothing}
-            onCancel={nothing}
-          >
-            {field.description !== undefined && (
-              <p className="field-message">{field.description}</p>
-            )}
-            {field.sameSecret !== undefined && (
-              <button
-                type="button"
-                className="text-button wf-use-secret"
-                onClick={() => {
-                  controller.post({ type: 'useSecret', name: field.name });
-                }}
-              >
-                {t('Use Value from {0}', field.sameSecret)}
-              </button>
-            )}
-          </FieldLine>
-        ))}
-      </div>
+      <ValueFields
+        key={fields.workflow}
+        {...{ empty, dotenvFile }}
+        fields={fields.fields}
+        trusted={state.file?.trusted === true}
+        onValue={(name, value) => {
+          controller.post({ type: 'setValue', name, value });
+        }}
+        onChoose={(name) => {
+          controller.post({ type: 'choosePath', name });
+        }}
+        onUseSecret={(name) => {
+          controller.post({ type: 'useSecret', name });
+        }}
+      />
     </section>
   );
 }

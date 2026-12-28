@@ -188,6 +188,21 @@ data of each step.
 > An approved script can also change and delete data on the allowed hosts. See
 > [API Workflows](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Workflows) for the limits.
 
+### API tools for agents
+
+![Review and save a workflow that the agent suggests, allow one run, and the agent reads the result](media/demos/api-agent.gif)
+
+Your agent can read the endpoints of an OpenAPI file with few tokens, suggest a workflow and ask you for a run. Say for
+example _"Read /workspace/docs/shop-api.yaml and suggest a workflow in VS Code that fills a cart"_. You read each suggestion,
+then save it, ask for changes or reject it. A run starts only when you click **Run Once**, each time.
+
+You choose if the agent gets the steps of the run, or only if it passed. AI ToolBelt hides known secrets, logins and tokens in
+what the agent gets. Missed the message? **AI Tools: Show workflows from agents** lists all that waits for you.
+
+> Hiding has limits, for example for a changed form of a token or an unknown name. When you share the steps, the agent can
+> also read the text of files that the workflow uses, so look at the secrets and files on the page before you approve. A run
+> of an agent uses only files in the workspace folder, and the agent can read all files there itself. See [API Workflows](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Workflows#workflows-from-agents).
+
 ## Getting started
 
 Requirements:
@@ -212,26 +227,27 @@ Containers). In a remote window, Docker must run on the remote machine.
 
 ## Main commands
 
-| Command                             | What it does                                   |
-| ----------------------------------- | ---------------------------------------------- |
-| AI Tools: Create coding environment | Creates and builds a new environment           |
-| AI Tools: Open coding environment   | Starts the container and opens an agent        |
-| AI Tools: Open coding sessions      | Lists and resumes sessions of all agents       |
-| AI Tools: Update coding environment | Updates the installed agents                   |
-| AI Tools: Show AI progress          | Shows the tasks of all agents                  |
-| AI Tools: Create board              | Creates a new Kanban board                     |
-| AI Tools: Open board                | Opens a board of a coding environment          |
-| AI Tools: Open board as JSON        | Shows a board as text                          |
-| AI Tools: Open prompt form          | Fills the placeholders of an `.ai-prompt` file |
-| AI Tools: Create app                | Creates an AI app from a working example       |
-| AI Tools: Run app                   | Runs an AI app in a VS Code panel              |
-| AI Tools: Show app reviews          | Opens the reviews of apps that agents sent     |
-| AI Tools: Open as table             | Shows a CSV or TSV file as a table             |
-| AI Tools: Open as text              | Goes back from the table to the text           |
-| AI Tools: Open as API client        | Opens an OpenAPI file as an API client         |
-| AI Tools: Open API file as text     | Goes back from the API client to the text      |
-| AI Tools: Create workflows file     | Creates a file for API workflows               |
-| AI Tools: Open workflows as JSON    | Shows a workflows file as text                 |
+| Command                              | What it does                                   |
+| ------------------------------------ | ---------------------------------------------- |
+| AI Tools: Create coding environment  | Creates and builds a new environment           |
+| AI Tools: Open coding environment    | Starts the container and opens an agent        |
+| AI Tools: Open coding sessions       | Lists and resumes sessions of all agents       |
+| AI Tools: Update coding environment  | Updates the installed agents                   |
+| AI Tools: Show AI progress           | Shows the tasks of all agents                  |
+| AI Tools: Create board               | Creates a new Kanban board                     |
+| AI Tools: Open board                 | Opens a board of a coding environment          |
+| AI Tools: Open board as JSON         | Shows a board as text                          |
+| AI Tools: Open prompt form           | Fills the placeholders of an `.ai-prompt` file |
+| AI Tools: Create app                 | Creates an AI app from a working example       |
+| AI Tools: Run app                    | Runs an AI app in a VS Code panel              |
+| AI Tools: Show app reviews           | Opens the reviews of apps that agents sent     |
+| AI Tools: Open as table              | Shows a CSV or TSV file as a table             |
+| AI Tools: Open as text               | Goes back from the table to the text           |
+| AI Tools: Open as API client         | Opens an OpenAPI file as an API client         |
+| AI Tools: Open API file as text      | Goes back from the API client to the text      |
+| AI Tools: Create workflows file      | Creates a file for API workflows               |
+| AI Tools: Open workflows as JSON     | Shows a workflows file as text                 |
+| AI Tools: Show workflows from agents | Opens suggestions and run requests of agents   |
 
 Also: send text from the editor menu (**AI Tools**), run an app from the Explorer menu
 (**Run AI app**), set up or remove the VS Code bridge, and show the changelog.

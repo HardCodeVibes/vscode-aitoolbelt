@@ -4,7 +4,11 @@
 
 import { useEffect, useEffectEvent, useState } from 'react';
 
-import type { WorkflowsFromWebview, WorkflowsToWebview } from '../../../workflows/protocol';
+import type {
+  GoToRun,
+  WorkflowsFromWebview,
+  WorkflowsToWebview,
+} from '../../../workflows/protocol';
 import { t } from '../../strings';
 import type { VsCodeApi } from '../../vscodeApi';
 import { isInCodeEditor, pageKey } from '../pageKeys';
@@ -54,8 +58,12 @@ export function WorkflowsApp({ api }: { api: VsCodeApi<WorkflowsFromWebview, Wor
   });
 
   useEffect(() => {
-    const listener = ({ data }: MessageEvent<WorkflowsToWebview>): void => {
-      controller.receive(data);
+    const listener = ({ data }: MessageEvent<WorkflowsToWebview | GoToRun>): void => {
+      if (data.type === 'goToRun') {
+        controller.goToRun(data);
+      } else {
+        controller.receive(data);
+      }
     };
     const keyListener = (event: KeyboardEvent): void => {
       onKeyDown(event);

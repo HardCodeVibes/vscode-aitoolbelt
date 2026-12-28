@@ -9,7 +9,13 @@ import * as path from 'node:path';
 import { Worker } from 'node:worker_threads';
 
 import { type Json, SCRIPT_LIMITS, type ScriptLanguage } from '../types';
-import { type CallAnswer, readWorkerMessage, type ScriptCall, type WorkerInput } from './protocol';
+import {
+  type CallAnswer,
+  ENGINE_STOPPED,
+  readWorkerMessage,
+  type ScriptCall,
+  type WorkerInput,
+} from './protocol';
 import { RequestQueue } from './requestQueue';
 
 export type { ScriptCall } from './protocol';
@@ -48,6 +54,8 @@ export type ScriptResult =
       reason: 'failed' | 'broken' | 'tooBig' | 'cancelled';
       message: string;
       line?: number;
+      /** The text comes from Node.js or the engine. It can have a path of the host. */
+      internal?: true;
     };
 
 /**
@@ -114,6 +122,12 @@ export function runScript(
 ): Promise<ScriptResult> {
   const cancelled: ScriptResult = { ok: false, reason: 'cancelled', message: 'Cancelled.' };
   const broken = (message: string): ScriptResult => ({ ok: false, reason: 'broken', message });
+  const internal = (message: string): ScriptResult => ({
+    ok: false,
+    reason: 'broken',
+    message,
+    internal: true,
+  });
   return new Promise((resolve) => {
     if (signal.aborted) {
       resolve(cancelled);
@@ -127,7 +141,7 @@ export function runScript(
     try {
       worker = startWorker(workerFile, job);
     } catch (error) {
-      resolve(broken(`The script engine did not start: ${String(error)}`));
+      resolve(internal(`The script engine did not start: ${String(error)}`));
       return;
     }
     const send = (answer: CallAnswer): void => {
@@ -189,7 +203,12 @@ export function runScript(
           end({ ok: false, reason: 'tooBig', message: TOO_BIG });
           break;
         case 'broken':
-          end(broken(message.message));
+          // See "stopped" of the outbox.
+          end(
+            message.message.startsWith(ENGINE_STOPPED)
+              ? internal(message.message)
+              : broken(message.message),
+          );
           break;
         case undefined:
           end(broken('The script engine sent a message that is not valid.'));
@@ -203,11 +222,9 @@ export function runScript(
     });
     worker.on('error', (error: Error & { code?: string }) => {
       end(
-        broken(
-          error.code === 'ERR_WORKER_OUT_OF_MEMORY'
-            ? 'The script needs too much memory.'
-            : `The script engine stopped: ${error.message}`,
-        ),
+        error.code === 'ERR_WORKER_OUT_OF_MEMORY'
+          ? broken('The script needs too much memory.')
+          : internal(`${ENGINE_STOPPED} ${error.message}`),
       );
     });
     worker.on('exit', () => {

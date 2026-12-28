@@ -81,6 +81,11 @@ export interface ResolveInput {
   platform: NodeJS.Platform;
   /** Host path of the workspace folder. "file" fields use it when there is no environment. */
   fileRoot?: string;
+  /**
+   * Host path of the folder "workspace" for a run that an AI agent asks for. Then "file" fields read only
+   * files that are really in it: the agent can read the text, and it can write the path and make links.
+   */
+  agentFileRoot?: string;
   /** Names of the secrets that have a stored value. */
   secrets?: ReadonlySet<string>;
   /** For "dotenv" fields. Without it they are an error. */
@@ -363,7 +368,9 @@ async function resolveField(
 
   // file, path, script
   const environment = input.environment;
-  const root = environment?.dir ?? (field.type === 'file' ? input.fileRoot : undefined);
+  const agentRoot = field.type === 'file' ? input.agentFileRoot : undefined;
+  const root =
+    agentRoot ?? environment?.dir ?? (field.type === 'file' ? input.fileRoot : undefined);
   if (root === undefined) {
     return {
       view: { ...base, status: 'error', message: input.translate('noEnvironment') },
@@ -388,7 +395,12 @@ async function resolveField(
     return { view: { ...withPath, value: containerPath }, value: containerPath };
   }
 
-  const outside = environment ? 'outsideEnvironment' : 'outsideFolder';
+  const outside =
+    agentRoot !== undefined
+      ? 'outsideWorkspace'
+      : environment
+        ? 'outsideEnvironment'
+        : 'outsideFolder';
   const check = await checkPlace(input, io, root, hostPath, outside);
   if (!check.ok) {
     return { view: { ...withPath, status: 'error', message: check.message }, value: '' };

@@ -14,7 +14,7 @@
 import { parentPort } from 'node:worker_threads';
 
 import { SCRIPT_LIMITS } from '../types';
-import type { EndMessage, WorkerMessage } from './protocol';
+import { type EndMessage, ENGINE_STOPPED, type WorkerMessage } from './protocol';
 
 /** The name of the script in the stack of an error, for example "step.ts:3" or "step.py", line 3. */
 const LINE = /step\.(?:ts:|py", line )(\d+)/g;
@@ -103,7 +103,7 @@ export class Outbox {
     const text = (error instanceof Error && error.message) || 'Unknown reason.';
     this.end({
       type: 'broken',
-      message: `The script engine stopped: ${text.slice(0, SCRIPT_LIMITS.errorLength)}`,
+      message: `${ENGINE_STOPPED} ${text.slice(0, SCRIPT_LIMITS.errorLength)}`,
     });
   }
 

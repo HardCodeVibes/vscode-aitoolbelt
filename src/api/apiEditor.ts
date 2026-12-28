@@ -19,7 +19,8 @@ import { fileKey, isOnDisk } from '../utils/folders';
 import { ensureTrusted } from '../utils/trust';
 import { webviewHtml } from '../utils/webviewHtml';
 import { OpenApiFinder, type OpenApiSource } from '../workflows/openApiSource';
-import { WORKFLOW_STRINGS } from '../workflows/protocol';
+import { LinkedFileList } from '../workflows/linkedFiles';
+import { WORKFLOW_STRINGS, type WorkflowsFromWebview } from '../workflows/protocol';
 import { neighborOf } from '../workflows/workflowService';
 import type { WorkflowParts } from '../workflows/workflowParts';
 import { WorkflowSession } from '../workflows/workflowSession';
@@ -28,6 +29,7 @@ import {
   type Draft,
   getCopyFormat,
   getDraft,
+  rememberOpenedFile,
   selectedEnvironment,
   setCopyFormat,
   setDraft,
@@ -131,6 +133,8 @@ class ApiEditorProvider implements vscode.CustomTextEditorProvider {
   }
 
   resolveCustomTextEditor(document: vscode.TextDocument, panel: vscode.WebviewPanel): void {
+    // Agents can find the file then.
+    void rememberOpenedFile(this.context.workspaceState, document.uri.toString());
     // It lives until the panel is closed (it disposes itself then).
     new ApiTab(this.context, this.stores, this.workflows, document, panel);
   }
@@ -152,6 +156,7 @@ class ApiTab {
   private readonly entries: EntryActions;
   /** The mode "Workflows": the file beside the OpenAPI file. */
   private readonly workflows: WorkflowSession;
+  private readonly linkedFiles: LinkedFileList;
   private readonly queue = new WorkQueue();
 
   private environments: vscode.WorkspaceFolder[] = [];
@@ -234,6 +239,9 @@ class ApiTab {
       },
       viewColumn: () => panel.viewColumn,
     });
+    this.linkedFiles = new LinkedFileList(document.uri, (message) => {
+      this.post({ type: 'workflows', message });
+    });
     this.refs = new RefSources(
       document.uri,
       () => this.refRoot(),
@@ -271,6 +279,7 @@ class ApiTab {
       panel.onDidChangeViewState(() => {
         if (panel.visible) {
           this.workflows.refresh();
+          this.linkedFiles.refresh();
           this.scheduleFields();
         }
       }),
@@ -307,6 +316,7 @@ class ApiTab {
     this.sending?.abort();
     this.session.dispose();
     this.workflows.dispose();
+    this.linkedFiles.dispose();
     this.refs.dispose();
     this.disposables.forEach((item) => {
       item.dispose();
@@ -332,7 +342,7 @@ class ApiTab {
 
   private async receive(message: ApiFromWebview): Promise<void> {
     if (message.type === 'workflows') {
-      await this.workflows.receive(message.message);
+      await this.receiveWorkflows(message.message);
       return;
     }
     // Only for a change before the message. A later one does not count for it.
@@ -353,6 +363,17 @@ class ApiTab {
     }
     await this.queue.idle();
     await this.handle(message);
+  }
+
+  private async receiveWorkflows(message: WorkflowsFromWebview): Promise<void> {
+    if (message.type === 'openLinked') {
+      await this.linkedFiles.open(message.index, message.name, this.panel.viewColumn);
+      return;
+    }
+    await Promise.all([
+      this.workflows.receive(message),
+      ...(message.type === 'ready' ? [this.linkedFiles.start()] : []),
+    ]);
   }
 
   private async handle(message: ApiFromWebview): Promise<void> {
@@ -468,6 +489,7 @@ class ApiTab {
   }
 
   private placesChanged(): void {
+    this.linkedFiles.refresh();
     this.run(
       this.queue.change(async () => {
         await Promise.all([this.loadFolders(), this.loadDotenvNames()]);

@@ -39,7 +39,8 @@ export function RunPane({ controller, state, isRaw, onRaw }: Props) {
       : []),
     ...lines.map((line) => ({
       value: line.id,
-      label: formatWhen(line.at) + ' · ' + endText(line),
+      // With the agent that asked for the run.
+      label: [formatWhen(line.at), endText(line), ...(line.agent ? [line.agent] : [])].join(' · '),
     })),
   ];
 

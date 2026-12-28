@@ -12,6 +12,22 @@ import { readInside } from './realFiles';
 import type { ReadRef } from './refs';
 import { MAX_OPENAPI_BYTES } from './types';
 
+/**
+ * The file of a "$ref". The path is relative to the folder of the file and can have "../". undefined: it
+ * is outside of "root", or no real path can be checked.
+ */
+export function refUri(
+  file: vscode.Uri,
+  root: vscode.Uri,
+  relativePath: string,
+): vscode.Uri | undefined {
+  if (!isOnDisk(file) || relativePath.includes('\0')) {
+    return undefined;
+  }
+  const uri = vscode.Uri.joinPath(file, '..', ...relativePath.split('/'));
+  return isInsideFolder(root.fsPath, uri.fsPath) ? uri : undefined;
+}
+
 export class RefSources implements vscode.Disposable {
   /** All files that were asked for, also missing ones. */
   private readonly files = new Set<string>();
@@ -33,14 +49,10 @@ export class RefSources implements vscode.Disposable {
     this.watchers.clear();
   }
 
-  /** The path is relative to the folder of the file and can have "../". */
   readonly read: ReadRef = async (relativePath) => {
     const root = this.root();
-    if (!root || !isOnDisk(this.file) || relativePath.includes('\0')) {
-      return undefined;
-    }
-    const uri = vscode.Uri.joinPath(this.file, '..', ...relativePath.split('/'));
-    if (!isInsideFolder(root.fsPath, uri.fsPath)) {
+    const uri = root && refUri(this.file, root, relativePath);
+    if (!uri) {
       return undefined;
     }
     this.watch(uri);

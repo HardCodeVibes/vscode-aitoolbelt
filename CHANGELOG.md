@@ -4,6 +4,25 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.5.0] - 2026-12-27
+
+### Added
+
+- **API tools for agents:** your agent can read the endpoints of an OpenAPI file in short form, suggest API workflows and
+  ask you for a run. It needs the VS Code bridge. See
+  [API Workflows](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Workflows#workflows-from-agents).
+- **Suggestions:** read each step first. Then click **Approve and Save**, **Request Changes** (with comments, also for single
+  steps) or **Reject**. Saving never runs a workflow. The comparison warns you when you never approved the version in the file.
+- **Run requests:** the page shows the reason, the hosts, the server and all values. The workflow runs only when you click **Run Once**.
+  You choose if the agent gets the steps, or only if the run passed or failed.
+- AI ToolBelt hides known secrets, logins and tokens in what the agent gets. This has limits, for example for a changed form of
+  a token or an unknown name. The text of files that the workflow uses is not hidden: look at the
+  secrets and files on the page before you approve. The wiki has more about this.
+- A run that an agent asks for reads only files inside of the `workspace` folder.
+- **AI Tools: Show workflows from agents** lists all suggestions and run requests that wait for you.
+- **API client:** workflow files in `.aitools/api` that belong to the open OpenAPI file are below **Linked Files**.
+- The list of runs shows which agent asked for a run.
+
 ## [1.4.1] - 2026-12-27
 
 ### Fixed

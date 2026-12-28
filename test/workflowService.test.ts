@@ -16,11 +16,12 @@ vi.mock('vscode', async () =>
   ).fakeVscode(),
 );
 
+import type { Data } from '../src/api/data';
 import { fileKey } from '../src/utils/folders';
 import { Approvals, workflowHash } from '../src/workflows/approval';
 import { readWorkflows } from '../src/workflows/format';
 import { hostsOfWorkflow } from '../src/workflows/hosts';
-import { baseRevision } from '../src/workflows/revision';
+import { baseRevision, workflowRevision } from '../src/workflows/revision';
 import type { Workflow, WorkflowFile, WorkflowOperation } from '../src/workflows/types';
 import { neighborOf, WorkflowService } from '../src/workflows/workflowService';
 import { type FakeDocument, host, openDocument, resetHost, uriOf } from './helpers/boardVscode';
@@ -742,5 +743,179 @@ describe('the approval after an undo', () => {
     await service.read(uri);
     expect(await step('undo')).toBe(true);
     expect(await approvalOf()).toBe('changed');
+  });
+});
+
+describe('saveSuggestion', () => {
+  const HOSTS = ['https://api.shop.example'];
+  const suggestion = {
+    ...buy,
+    title: 'Suggested',
+    owner: { team: 'shop' },
+    steps: [{ id: 'load', type: 'request', request: 'GET /new' }],
+  };
+  const aitools = (...names: string[]): string =>
+    path.join(folder, 'workspace', '.aitools', ...names);
+  const save = (base: string | null, workflow: Data = suggestion, fileServer?: string) =>
+    service.saveSuggestion(uri, workflow, base, HOSTS, undefined, fileServer);
+  const revisionOf = async (id: string): Promise<string> =>
+    workflowRevision(JSON.parse(await disk()) as Data, id) ?? '';
+  const undo = async (): Promise<void> => {
+    const document = await open();
+    document.undo();
+    expect(await service.saveUndo(real(document), document.getText())).toBe(true);
+  };
+
+  beforeEach(async () => {
+    await fs.mkdir(aitools(), { recursive: true });
+    await fs.writeFile(path.join(folder, 'docker-compose.yaml'), '');
+    file = aitools('shop.http-workflows');
+    uri = at(file);
+  });
+
+  it('replaces only this workflow, and keeps the approvals and the format of the file', async () => {
+    await fs.writeFile(file, textWith());
+    await apply(add('first'));
+    await apply(add('buy'));
+    await apply(add('last'));
+    const tabs = (await disk()).replace(/^( {2})+/gm, (spaces) => '\t'.repeat(spaces.length / 2));
+    await fs.writeFile(file, tabs);
+    await (await open()).reload();
+
+    expect(await save(await revisionOf('buy'))).toEqual({ ok: true, text: await disk() });
+    const now = await onDisk();
+    expect(now).toMatchObject({ note: 'stays' });
+    expect(await ids()).toEqual(['first', 'buy', 'last']);
+    expect(now.workflows[1]).toEqual(suggestion);
+    expect(await disk()).toContain('\n\t"note"');
+    for (const id of ['first', 'buy', 'last']) {
+      expect(await approvalOf(id)).toBe('approved');
+    }
+    expect((await open()).isDirty).toBe(false);
+  });
+
+  it('approves only these hosts and this content', async () => {
+    await save(null);
+    expect(await approvalOf()).toBe('approved');
+    expect(await approvalOf('buy', 'https://evil.example')).toBe('newHost');
+    await fs.writeFile(file, textWith({ ...suggestion, title: 'Agent' }));
+    expect(await approvalOf()).toBe('changed');
+  });
+
+  it('approves a workflow that is already in the file, without a new step', async () => {
+    const text = textWith(suggestion);
+    await fs.writeFile(file, text);
+    expect(await approvalOf()).toBe('new');
+    expect(await save(await revisionOf('buy'))).toEqual({ ok: true, text });
+    expect(await approvalOf()).toBe('approved');
+    expect((await open()).undoCount).toBe(0);
+  });
+
+  it('undo removes a new workflow and its approval', async () => {
+    await fs.writeFile(file, textWith());
+    await apply(add('other'));
+    await save(null);
+    expect(await ids()).toEqual(['other', 'buy']);
+    await undo();
+    expect(await ids()).toEqual(['other']);
+    expect(approvals.approved(await fileKey(uri), 'buy')).toBeUndefined();
+    expect(await approvalOf('other')).toBe('approved');
+  });
+
+  it('undo gives a changed workflow its old approval', async () => {
+    await fs.writeFile(file, textWith());
+    await apply(add('buy'));
+    await save(await revisionOf('buy'));
+    await undo();
+    expect((await onDisk()).workflows[0]?.title).toBe('Buy');
+    expect(await approvalOf()).toBe('approved');
+  });
+
+  it('writes nothing when the workflow has changed, is gone or is already there', async () => {
+    await fs.writeFile(file, textWith(buy));
+    const base = await revisionOf('buy');
+    expect(await save(null)).toMatchObject({ ok: false, stale: true });
+    const newer = textWith({ ...buy, title: 'User' });
+    await fs.writeFile(file, newer);
+    await (await open()).reload();
+    expect(await save(base)).toMatchObject({ ok: false, stale: true });
+    expect(await disk()).toBe(newer);
+    await fs.writeFile(file, textWith());
+    await (await open()).reload();
+    expect(await save(base)).toMatchObject({ ok: false, stale: true });
+    await fs.rm(file);
+    expect(await save(base)).toMatchObject({ ok: false, stale: true });
+    expect(await fs.readdir(aitools())).toEqual([]);
+    expect(approvals.approved(await fileKey(uri), 'buy')).toBeUndefined();
+  });
+
+  it('writes nothing when the file has another server than the user saw', async () => {
+    const text = JSON.stringify({ version: 1, server: SERVER, workflows: [] });
+    await fs.writeFile(file, text);
+    expect(await save(null)).toMatchObject({ ok: false, stale: true });
+    expect(await save(null, suggestion, SERVER + '/other')).toMatchObject({ stale: true });
+    expect(await disk()).toBe(text);
+    expect(await save(null, suggestion, SERVER)).toMatchObject({ ok: true });
+    expect(await approvalOf()).toBe('approved');
+    expect(approvals.approvedServer(await fileKey(uri), 'buy')).toBe(SERVER);
+  });
+
+  it('says why a workflow cannot be saved', async () => {
+    const steps = [...suggestion.steps, ...suggestion.steps];
+    expect(await messageOf(save(null, { ...suggestion, steps }))).toContain('steps[1].id: ');
+    host.progress.trusted = false;
+    expect(await messageOf(save(null))).toContain('did not trust');
+    expect(await fs.readdir(aitools())).toEqual([]);
+  });
+
+  it('creates the file and its folders, with the link to the OpenAPI file', async () => {
+    file = aitools('api', 'deep', 'new.http-workflows');
+    uri = at(file);
+    const link = '../../../docs/shop.yaml';
+    const result = await service.saveSuggestion(uri, suggestion, null, HOSTS, link);
+    expect(result).toEqual({ ok: true, text: await disk() });
+    expect(await onDisk()).toEqual({ version: 1, openapi: link, workflows: [suggestion] });
+    expect(await approvalOf()).toBe('approved');
+  });
+
+  it('saves a second suggestion for the same new file, and keeps the first link', async () => {
+    await service.saveSuggestion(uri, suggestion, null, HOSTS, 'shop.yaml');
+    const second = { ...suggestion, id: 'second' };
+    const result = await service.saveSuggestion(uri, second, null, HOSTS, 'other.yaml');
+    expect(result.ok).toBe(true);
+    expect(await onDisk()).toMatchObject({ openapi: 'shop.yaml', workflows: [{}, {}] });
+  });
+
+  it('creates nothing outside of .aitools', async () => {
+    for (const place of [
+      path.join(folder, 'workspace', 'new', 'shop.http-workflows'),
+      path.join(folder, 'new', 'shop.http-workflows'),
+      aitools('bridge', 'shop.http-workflows'),
+      aitools('new', 'shop.json'),
+    ]) {
+      uri = at(place);
+      await messageOf(save(null));
+      await expect(fs.stat(place)).rejects.toThrow();
+    }
+    expect(await fs.readdir(aitools())).toEqual([]);
+    expect(await fs.readdir(path.join(folder, 'workspace'))).toEqual(['.aitools']);
+  });
+
+  it.skipIf(process.platform === 'win32')('never writes through a link', async () => {
+    const outside = path.join(folder, 'outside');
+    await fs.mkdir(outside);
+    await fs.writeFile(path.join(outside, 'shop.http-workflows'), textWith());
+    await fs.symlink(outside, aitools('link'));
+    await fs.symlink(path.join(outside, 'shop.http-workflows'), file);
+    for (const place of [
+      file,
+      aitools('link', 'shop.http-workflows'),
+      aitools('link', 'new', 'shop.http-workflows'),
+    ]) {
+      uri = at(place);
+      await messageOf(save(null));
+    }
+    expect(await fs.readdir(outside)).toEqual(['shop.http-workflows']);
+    expect(await fs.readFile(path.join(outside, 'shop.http-workflows'), 'utf8')).toBe(textWith());
   });
 });

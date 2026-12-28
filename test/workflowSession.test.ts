@@ -35,6 +35,7 @@ vi.mock('../src/workflows/engine/client', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/workflows/engine/client')>()),
   runScript: mocks.script,
 }));
+vi.mock('../src/workflows/agent/workflowDocumentation.md', () => ({ default: '# The text' }));
 
 import { setDraft } from '../src/api/apiState';
 import type { ApiRequest } from '../src/api/build';
@@ -46,8 +47,10 @@ import {
   type WorkflowsToWebview,
   WORKFLOWS_VIEW_TYPE,
 } from '../src/workflows/protocol';
+import { executeRun, type FinishedRun } from '../src/workflows/runExecution';
 import type { Workflow, WorkflowOperation } from '../src/workflows/types';
 import { registerWorkflowEditor } from '../src/workflows/workflowEditor';
+import { fieldsOfWorkflow } from '../src/workflows/workflowFields';
 import {
   createWorkflowParts,
   type ReviewRequest,
@@ -302,6 +305,24 @@ describe('the file', () => {
       problems: [],
     });
     expect(tab.last('runs')).toEqual({ type: 'runs', lines: [] });
+  });
+
+  it('goes to a run that another page wants to show, once', async () => {
+    const uri = uriOf(at('shop-api.http-workflows')) as never;
+    const goTos = (tab: Tab): unknown[] =>
+      (tab.posted as { type: string }[]).filter(({ type }) => type === 'goToRun');
+    // The editor is new: the run comes after the file, else the page does not know the workflow.
+    await parts.runOpener.open(uri, { workflow: 'buy', run: 'run-1' });
+    expect(host.progress.executeCommand).toHaveBeenCalledWith(
+      ...['vscode.openWith', uri, WORKFLOWS_VIEW_TYPE],
+    );
+    const tab = await openTab(fileText([buy]));
+    expect(goTos(tab)).toEqual([{ type: 'goToRun', workflow: 'buy', id: 'run-1' }]);
+    const types = tab.posted.map(({ type }) => type as string);
+    expect(types.indexOf('goToRun')).toBeGreaterThan(types.indexOf('file'));
+    // The editor is open already, and the run could not be stored.
+    await parts.runOpener.open(uri, { workflow: 'buy', run: '' });
+    expect(goTos(tab).slice(1)).toEqual([{ type: 'goToRun', workflow: 'buy' }]);
   });
 
   it('says why a file is broken', async () => {
@@ -933,6 +954,32 @@ describe('run', () => {
     expect(await storedRuns()).toHaveLength(1);
   });
 
+  it('opens only one review of a workflow at a time, also in two tabs', async () => {
+    let decide = (): void => undefined;
+    showReview.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          decide = () => {
+            resolve('cancelled');
+          };
+        }),
+    );
+    const tab = await openTab(fileText([buy]));
+    const other = await openTab(fileText([buy]));
+    tab.send({ type: 'run', workflow: 'buy', allowEmpty: false });
+    await until(() => {
+      expect(showReview).toHaveBeenCalledTimes(1);
+    });
+    await runNow(other);
+    expect(messages().at(-1)).toBe('This workflow already runs in another tab.');
+    expect(showReview).toHaveBeenCalledTimes(1);
+    decide();
+    await until(() => {
+      expect(tab.last('idle')).toBeDefined();
+    });
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
+
   it('says that another workflow of the tab still runs', async () => {
     let end = (): void => undefined;
     mocks.send.mockImplementation(
@@ -1133,6 +1180,49 @@ describe('stored runs', () => {
       expect(tab.last('runs')?.lines).toEqual([]);
     });
     expect(await storedRuns()).toEqual([]);
+  });
+});
+
+describe('stored runs of an agent', () => {
+  it('deletes the copy for the agent together with the run of the user', async () => {
+    const key = await fileKey(uriOf(at('shop-api.http-workflows')) as never);
+    const tab = await openTab(fileText([buy], { server: 'https://api.shop.test' }));
+    const add = async (): Promise<string> => {
+      const { run } = (await executeRun(
+        parts,
+        tab.document.uri as never,
+        {
+          input: { workflow: buy, hosts: [], values: {}, fields: fieldsOfWorkflow(buy, undefined) },
+          environment: undefined,
+        },
+        { agent: 'pi', signal: new AbortController().signal, progress: () => undefined },
+      )) as FinishedRun;
+      return run.id;
+    };
+    const first = await add();
+    await add();
+    await add();
+    expect(await parts.agentRuns.list(key)).toHaveLength(3);
+    tab.send({ type: 'deleteRun', id: first });
+    await until(() => {
+      expect(tab.last('runs')?.lines).toHaveLength(2);
+    });
+    expect(tab.last('runs')?.lines).toMatchObject([{ agent: 'pi' }, { agent: 'pi' }]);
+    expect(await parts.agentRuns.list(key)).toHaveLength(2);
+
+    // A run without a copy never deletes the other copies.
+    await runNow(tab);
+    tab.send({ type: 'deleteRun', id: tab.last('run')?.line.id ?? '' });
+    await until(() => {
+      expect(tab.last('runs')?.lines).toHaveLength(2);
+    });
+    expect(await parts.agentRuns.list(key)).toHaveLength(2);
+
+    tab.send({ type: 'clearRuns' });
+    await until(() => {
+      expect(tab.last('runs')?.lines).toEqual([]);
+    });
+    expect(await parts.agentRuns.list(key)).toEqual([]);
   });
 });
 

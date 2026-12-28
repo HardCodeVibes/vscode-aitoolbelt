@@ -42,6 +42,7 @@ vi.mock('../src/api/openapi', async (importOriginal) => {
 });
 
 import { readDelay, registerApiEditor } from '../src/api/apiEditor';
+import { draftFiles, openedFiles } from '../src/api/apiState';
 import type { ApiRequest } from '../src/api/build';
 import { registerOpenApiContext } from '../src/api/openApiContext';
 import { API_CLIENT_VIEW_TYPE, type ApiFromWebview, type ApiToWebview } from '../src/api/protocol';
@@ -266,6 +267,12 @@ function holdQuestions(): () => void {
 const sentRequest = (index = 0): ApiRequest => mocks.send.mock.calls[index]?.[0] as ApiRequest;
 
 describe('opening', () => {
+  it('remembers the file without a change', async () => {
+    await openTab(SPEC, 'api.yaml', false);
+    expect(openedFiles(state as never)).toEqual([uriOf(path.join(folder, 'api.yaml')).toString()]);
+    expect(draftFiles(state as never)).toEqual([]);
+  });
+
   it('shows the first endpoint at the first open, and the draft later', async () => {
     const first = await openTab();
     expect(first.posted.map(({ type }) => type)).toEqual(['api', 'draft', 'fields', 'history']);
@@ -1375,6 +1382,106 @@ describe('workflows', () => {
       expect(mocks.send).not.toHaveBeenCalled();
     },
   );
+
+  describe('of linked files in .aitools/api', () => {
+    const linked = (tab: Tab) => posted(tab).filter((item) => item.type === 'linked');
+    const place = (name: string): string =>
+      path.join(folders.env, 'workspace', '.aitools', 'api', name);
+    const put = (name: string): void => {
+      mkdirSync(path.dirname(place(name)), { recursive: true });
+      writeFileSync(place(name), linkTo('../../prompts/api.yaml'));
+    };
+    const openWorkflows = async (): Promise<Tab> => {
+      const tab = await openTab();
+      send(tab, { type: 'ready' });
+      await until(() => {
+        expect(linked(tab)).toHaveLength(1);
+      });
+      return tab;
+    };
+    const opened = (): unknown[][] =>
+      host.progress.executeCommand.mock.calls.filter(([command]) => command === 'vscode.openWith');
+
+    it('lists them, and new ones without a reload. Many changes lead to one list', async () => {
+      put('b.http-workflows');
+      const tab = await openWorkflows();
+      const file = (name: string) => ({ name, titles: ['Buy'], more: 0 });
+      expect(linked(tab)).toEqual([
+        { type: 'linked', files: [file('b.http-workflows')], isVisibleToAgents: false },
+      ]);
+      for (const name of ['a.http-workflows', 'c.http-workflows']) {
+        put(name);
+        host.progress.watcher.fire(uriOf(place(name)));
+        host.progress.watcher.fire(uriOf(place(name)));
+      }
+      await quiet(tab);
+      expect(linked(tab)).toHaveLength(2);
+      expect(linked(tab)[1]?.files).toEqual(
+        ['a.http-workflows', 'b.http-workflows', 'c.http-workflows'].map(file),
+      );
+    });
+
+    it('opens one in the editor "API Workflows", and nothing for a wrong number', async () => {
+      put('b.http-workflows');
+      const tab = await openWorkflows();
+      send(tab, { type: 'openLinked', index: 1, name: 'b.http-workflows' });
+      send(tab, { type: 'openLinked', index: 0, name: 'b.http-workflows' });
+      await until(() => {
+        expect(opened()).toHaveLength(1);
+      });
+      await quiet(tab);
+      const [[, uri, viewType, column] = []] = opened();
+      expect((uri as { fsPath: string }).fsPath).toBe(uriOf(place('b.http-workflows')).fsPath);
+      expect([viewType, column]).toEqual(['aitoolbelt.httpWorkflows', 1]);
+      expect(opened()).toHaveLength(1);
+    });
+
+    it('opens nothing when another file is at this place now, and sends the new list', async () => {
+      put('b.http-workflows');
+      const tab = await openWorkflows();
+      put('a.http-workflows');
+      send(tab, { type: 'openLinked', index: 0, name: 'old.http-workflows' });
+      await until(() => {
+        expect(linked(tab)).toHaveLength(2);
+      });
+      expect(linked(tab)[1]?.files.map(({ name }) => name)).toEqual([
+        'a.http-workflows',
+        'b.http-workflows',
+      ]);
+      // The click on "b" was on its way when the list changed.
+      send(tab, { type: 'openLinked', index: 0, name: 'b.http-workflows' });
+      await until(() => {
+        expect(linked(tab)).toHaveLength(3);
+      });
+      expect(opened()).toEqual([]);
+    });
+
+    it('says if agents can see the neighbor file', async () => {
+      expect(linked(await openWorkflows())).toMatchObject([{ isVisibleToAgents: false }]);
+      mkdirSync(place(''), { recursive: true });
+      folder = place('');
+      expect(linked(await openWorkflows())).toMatchObject([{ isVisibleToAgents: true }]);
+    });
+
+    it('has none without a coding environment, and says nothing about agents', async () => {
+      put('b.http-workflows');
+      host.progress.folders = [{ uri: uriOf(folder), name: 'prompts' }];
+      expect(linked(await openWorkflows())).toEqual([
+        { type: 'linked', files: [], isVisibleToAgents: true },
+      ]);
+    });
+
+    it('has no watcher after the tab is closed', async () => {
+      const before = host.progress.watcher.count;
+      const tab = await openWorkflows();
+      expect(host.progress.watcher.count).toBeGreaterThan(before);
+      host.progress.watcher.fire(uriOf(place('b.http-workflows')));
+      tab.close();
+      await quiet(tab);
+      expect(host.progress.watcher.count).toBe(before);
+      expect(linked(tab)).toHaveLength(1);
+    });
+  });
 
   it('creates the file with the first workflow', async () => {
     const tab = await openTab();

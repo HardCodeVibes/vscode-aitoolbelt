@@ -20,7 +20,7 @@ vi.mock('../src/prompts/targets', () => ({ sendToTarget: mocks.send }));
 
 import { BoardService } from '../src/boards/boardService';
 import { type BoardToolName, boardTool } from '../src/boards/boardTools';
-import { BoardCallLimits } from '../src/boards/callLimits';
+import { ToolCallLimits } from '../src/bridge/callLimits';
 import { emptyBoard, writeBoard } from '../src/boards/format';
 import { boardRevision, cardRevision } from '../src/boards/revision';
 import { LIMIT_TEXT, SAME_ANSWER_TEXT } from '../src/boards/toolTexts';
@@ -36,7 +36,7 @@ let root: string;
 let folder: string;
 let environment: vscode.Uri;
 let service: BoardService;
-let limits: BoardCallLimits;
+let limits: ToolCallLimits;
 
 const fileOf = (containerPath: string): string =>
   path.join(folder, containerPath.slice('/workspace/.aitools/'.length));
@@ -69,7 +69,7 @@ beforeEach(async () => {
     writeBoard({ ...emptyBoard('Secret'), agentAccess: false }, ''),
   );
   service = new BoardService();
-  limits = new BoardCallLimits();
+  limits = new ToolCallLimits();
 });
 
 afterEach(async () => {

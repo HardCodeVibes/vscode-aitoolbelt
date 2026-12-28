@@ -81,6 +81,7 @@ export interface WorkflowsState {
   view: 'loading' | 'none' | 'broken' | 'file';
   file?: MessageOf<'file'>;
   broken?: MessageOf<'broken'>;
+  linked?: MessageOf<'linked'>;
   selected?: string | undefined;
   openStep?: string | undefined;
   /** The last typed one is the last one. */
@@ -536,6 +537,8 @@ export function reduceWorkflows(state: WorkflowsState, action: WorkflowsAction):
       return withParts({ ...state, view: 'none', file: emptyFile(state) }, state);
     case 'broken':
       return { ...state, view: 'broken', broken: action };
+    case 'linked':
+      return { ...state, linked: action };
     case 'fields':
       return { ...state, fields: action };
     case 'emptyFields':

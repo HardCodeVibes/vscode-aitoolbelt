@@ -79,6 +79,7 @@ describe('workflows', () => {
   it.each([
     ['openWorkflowsAsJson', 'Open workflows as JSON'],
     ['createWorkflowsFile', 'Create workflows file'],
+    ['showWorkflowReviews', 'Show workflows from agents'],
   ])('has the command %s', (command, title) => {
     expect(
       contributes.commands.find((entry) => entry.command === `aitoolbelt.${command}`),
@@ -91,5 +92,11 @@ describe('workflows', () => {
     expect(whenIn('editor/title', 'aitoolbelt.openWorkflowsAsJson')).toEqual([when]);
     expect(whenIn('commandPalette', 'aitoolbelt.openWorkflowsAsJson')).toEqual([when]);
     expect(whenIn('editor/title', 'aitoolbelt.createWorkflowsFile')).toEqual([]);
+  });
+
+  it('shows the suggestions of agents only with a coding environment', () => {
+    expect(whenIn('commandPalette', 'aitoolbelt.showWorkflowReviews')).toEqual([
+      'aitoolbelt.hasCodingEnvironment',
+    ]);
   });
 });

@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 /**
- * The loop guard of the board tools (CLAUDE.md "No endless loops"), per coding environment. The
- * agents of one environment share the limits.
+ * The loop guard of the tools that read and change files, for example boards (CLAUDE.md "No endless
+ * loops"), per coding environment. The agents of one environment share the limits.
  */
 
 import { createHash } from 'node:crypto';
@@ -48,7 +48,7 @@ function count(windows: Map<string, Window>, key: string, max: number, now: numb
   return true;
 }
 
-export class BoardCallLimits {
+export class ToolCallLimits {
   private readonly reads = new Map<string, Window>();
   private readonly updates = new Map<string, Window>();
   private readonly answers = new Map<string, Answer>();
@@ -58,8 +58,14 @@ export class BoardCallLimits {
     return count(this.reads, environment, MAX_READS_PER_HOUR, now);
   }
 
-  /** The answer of a read call. "same": this call got it 3 times within 10 minutes. */
-  sameAnswer(environment: string, call: string, answer: string, now: number): 'ok' | 'same' {
+  /** The answer of a read call. "same": this call got it "max" times within 10 minutes. */
+  sameAnswer(
+    environment: string,
+    call: string,
+    answer: string,
+    now: number,
+    max = MAX_SAME_ANSWERS,
+  ): 'ok' | 'same' {
     dropOld(this.answers, SAME_ANSWER_MS, now);
     const key = hash(JSON.stringify([environment, call]));
     const found = this.answers.get(key);
@@ -68,7 +74,7 @@ export class BoardCallLimits {
       this.answers.set(key, { environment, answer: given, start: now, count: 1 });
       return 'ok';
     }
-    if (found.count >= MAX_SAME_ANSWERS) {
+    if (found.count >= max) {
       return 'same';
     }
     found.count += 1;
@@ -80,8 +86,8 @@ export class BoardCallLimits {
     return count(this.updates, environment, MAX_UPDATES_PER_HOUR, now);
   }
 
-  /** Read calls can be answered again. The limits per hour stay. */
-  boardChanged(environment: string): void {
+  /** After a change of the data: read calls can be answered again. The limits per hour stay. */
+  changed(environment: string): void {
     for (const [key, entry] of this.answers) {
       if (entry.environment === environment) {
         this.answers.delete(key);

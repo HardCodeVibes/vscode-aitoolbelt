@@ -17,7 +17,7 @@ import type { Workflow, WorkflowOperation } from './types';
 const REVISION_LENGTH = 16;
 
 /** JSON with sorted keys and without spaces. The order in a list counts. */
-function sortedJson(value: unknown): string {
+export function sortedJson(value: unknown): string {
   if (Array.isArray(value)) {
     return `[${value.map(sortedJson).join(',')}]`;
   }
@@ -49,7 +49,7 @@ const revisionOf = (part: Data | undefined): string | undefined =>
  * server of the file, when the workflow can use it: its path decides where a request goes.
  */
 export function workflowHash(workflow: Workflow, raw: Data): string {
-  const data = findIn(raw, 'workflows', workflow.id);
+  const data = rawWorkflow(raw, workflow.id);
   if (data === undefined) {
     throw new Error(`The file has no workflow "${workflow.id}".`);
   }
@@ -57,13 +57,18 @@ export function workflowHash(workflow: Workflow, raw: Data): string {
   return hashOf(server === undefined ? data : [data, server]);
 }
 
+/** The workflow as it is in the file, with unknown fields. Undefined: it is not in the file. */
+export function rawWorkflow(raw: Data, id: string): Data | undefined {
+  return findIn(raw, 'workflows', id);
+}
+
 /** Of the workflow with all its steps. Undefined: it is not in the file. */
 export function workflowRevision(raw: Data, id: string): string | undefined {
-  return revisionOf(findIn(raw, 'workflows', id));
+  return revisionOf(rawWorkflow(raw, id));
 }
 
 export function stepRevision(raw: Data, workflow: string, id: string): string | undefined {
-  return revisionOf(findIn(findIn(raw, 'workflows', workflow), 'steps', id));
+  return revisionOf(findIn(rawWorkflow(raw, workflow), 'steps', id));
 }
 
 /**

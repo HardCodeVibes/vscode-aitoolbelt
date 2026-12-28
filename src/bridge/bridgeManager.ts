@@ -8,10 +8,10 @@ import * as os from 'node:os';
 
 import * as vscode from 'vscode';
 
+import { endpointsTool } from '../api/agentEndpoints';
 import { getAppDocumentationTool, getAppReviewTool, submitAppTool } from '../apps/agentTools';
 import type { BoardService } from '../boards/boardService';
 import { boardTool } from '../boards/boardTools';
-import { BoardCallLimits } from '../boards/callLimits';
 import {
   GET_BOARD_CARDS_TOOL,
   GET_BOARD_TOOL,
@@ -29,7 +29,31 @@ import {
   UPDATE_PROGRESS_TOOL,
 } from '../progress/tools';
 import { runCommand } from '../utils/exec';
+import { limitedRead, MAX_SAME_DOCUMENTATION } from '../workflows/agent/limitedRead';
+import {
+  parseDocumentationArgs,
+  parseEndpointsArgs,
+  parseGetRunArgs,
+  parseWorkflowsArgs,
+} from '../workflows/agent/toolArgs';
+import {
+  GET_API_ENDPOINTS_TOOL,
+  GET_WORKFLOW_DOCUMENTATION_TOOL,
+  GET_WORKFLOW_RUN_TOOL,
+  GET_WORKFLOWS_TOOL,
+  RUN_WORKFLOW_TOOL,
+  SUBMIT_WORKFLOW_TOOL,
+} from '../workflows/agent/tools';
+import {
+  documentationTool,
+  runWorkflowTool,
+  submitWorkflowTool,
+  workflowRunTool,
+  workflowsTool,
+} from '../workflows/agent/workflowTools';
+import type { WorkflowParts } from '../workflows/workflowParts';
 import { chooseBindAddresses } from './bindAddress';
+import { ToolCallLimits } from './callLimits';
 import { createBridgeHandler, listen, tokensEqual } from './httpApi';
 import { openFileTool } from './openFile';
 import {
@@ -90,13 +114,16 @@ export class BridgeManager implements vscode.Disposable {
   /**
    * Keeps the counts of an environment that goes away: a container can rename ".aitools" and back.
    */
-  private readonly boardLimits = new BoardCallLimits();
+  private readonly boardLimits = new ToolCallLimits();
+  /** For the tools of APIs and workflows. */
+  private readonly workflowLimits = new ToolCallLimits();
   private readonly disposables: vscode.Disposable[] = [];
 
   constructor(
     private readonly context: vscode.ExtensionContext,
     private readonly progress: ProgressStore,
     private readonly boards: BoardService,
+    private readonly workflows: WorkflowParts,
   ) {
     this.disposables.push(
       vscode.window.onDidChangeWindowState((state) => {
@@ -331,6 +358,43 @@ export class BridgeManager implements vscode.Disposable {
         return boardTool(this.boards, this.boardLimits, folder, 'cards', args, client);
       case UPDATE_BOARD_TOOL.name:
         return boardTool(this.boards, this.boardLimits, folder, 'update', args, client);
+      case GET_API_ENDPOINTS_TOOL.name:
+        return limitedRead(
+          this.workflowLimits,
+          environment,
+          name,
+          parseEndpointsArgs(args),
+          (parsed) => endpointsTool(this.context.workspaceState, folder, parsed),
+        );
+      case GET_WORKFLOWS_TOOL.name:
+        return limitedRead(
+          this.workflowLimits,
+          environment,
+          name,
+          parseWorkflowsArgs(args),
+          (parsed) => workflowsTool(this.workflows, folder, parsed),
+        );
+      case GET_WORKFLOW_DOCUMENTATION_TOOL.name:
+        return limitedRead(
+          this.workflowLimits,
+          environment,
+          name,
+          parseDocumentationArgs(args),
+          () => Promise.resolve(documentationTool()),
+          MAX_SAME_DOCUMENTATION,
+        );
+      case SUBMIT_WORKFLOW_TOOL.name:
+        return submitWorkflowTool(this.workflows, this.workflowLimits, folder, args, client);
+      case RUN_WORKFLOW_TOOL.name:
+        return runWorkflowTool(this.workflows, this.workflowLimits, folder, args, client);
+      case GET_WORKFLOW_RUN_TOOL.name:
+        return limitedRead(
+          this.workflowLimits,
+          environment,
+          name,
+          parseGetRunArgs(args),
+          (parsed) => workflowRunTool(this.workflows, folder, parsed),
+        );
     }
     return { isError: true, text: `Unknown tool "${name}".` };
   }

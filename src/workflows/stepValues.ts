@@ -25,6 +25,19 @@ export function isStepName(name: string): boolean {
   return name.startsWith(PREFIX);
 }
 
+/** The "steps." names in a request, with their parts. */
+function stepNamesOf(text: string): { name: string; id: string; path: string[] }[] {
+  return parseTemplate(text, API_PLACEHOLDER_TYPES).placeholders.flatMap(({ name }) => {
+    const [id = '', ...path] = name.slice(PREFIX.length).split('.');
+    return isStepName(name) ? [{ name, id, path }] : [];
+  });
+}
+
+/** The id of the first step in a request that is not in "known". */
+export function unknownStepOf(text: string, known: ReadonlySet<string>): string | undefined {
+  return stepNamesOf(text).find(({ id }) => !known.has(id))?.id;
+}
+
 /** The own value. The length of a list or a text is no value of the data. */
 function childOf(value: unknown, key: string): unknown {
   return Array.isArray(value) && !LIST_PLACE.test(key) ? undefined : raw(value, key);
@@ -39,11 +52,7 @@ export function stepValues(
   results: ReadonlyMap<string, StepResult>,
 ): { ok: true; values: Record<string, string> } | { ok: false; name: string; missing: string } {
   const values: Record<string, string> = {};
-  for (const { name } of parseTemplate(text, API_PLACEHOLDER_TYPES).placeholders) {
-    if (!isStepName(name)) {
-      continue;
-    }
-    const [id = '', ...path] = name.slice(PREFIX.length).split('.');
+  for (const { name, id, path } of stepNamesOf(text)) {
     let value: unknown = results.get(id);
     if (value === undefined) {
       return { ok: false, name, missing: id };

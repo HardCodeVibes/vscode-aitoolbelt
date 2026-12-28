@@ -41,7 +41,7 @@ type StoredRun = Omit<WorkflowRun, 'steps'> & { steps: StoredStep[] };
 export class RunStore {
   private readonly folders: EntryFolders;
 
-  /** "folder" is <globalStorage>/workflow-runs. */
+  /** "folder" is a folder in globalStorage, for example "workflow-runs". */
   constructor(folder: vscode.Uri) {
     this.folders = new EntryFolders(folder, LIMITS);
   }
@@ -97,6 +97,13 @@ export class RunStore {
     return this.folders.add(fileKey, run.at, bodies, (id, at) =>
       toStored(id, { ...run, at, steps }),
     );
+  }
+
+  /** The id of the masked copy that belongs to a run of an agent. */
+  async agentRunOf(fileKey: string, id: string): Promise<string | undefined> {
+    return ENTRY_ID.test(id)
+      ? (await readRun(this.folders.of(fileKey), id))?.agentRunId
+      : undefined;
   }
 
   /** Without an id: all runs of this file. */
@@ -163,7 +170,7 @@ function withinLimit(steps: readonly StepRun[]): StepRun[] {
 
 /** Only the known parts: the object of the caller can have more. */
 function toStored(id: string, run: Omit<WorkflowRun, 'id'>): StoredRun {
-  const { at, durationMs, workflow, server, state, upTo, steps } = run;
+  const { at, durationMs, workflow, server, state, upTo, agent, agentRunId, steps } = run;
   return {
     id,
     at,
@@ -172,6 +179,8 @@ function toStored(id: string, run: Omit<WorkflowRun, 'id'>): StoredRun {
     ...(server === undefined ? {} : { server }),
     state,
     ...(upTo === undefined ? {} : { upTo }),
+    ...(agent === undefined ? {} : { agent }),
+    ...(agentRunId === undefined ? {} : { agentRunId }),
     steps: steps.map(toStoredStep),
   };
 }
@@ -200,6 +209,7 @@ export function lineOf({
   at,
   durationMs,
   state,
+  agent,
   steps,
 }: Omit<WorkflowRun, 'steps'> & { steps: readonly Pick<StepRun, 'state'>[] }): RunLine {
   const failedStep = steps.findIndex((step) => step.state === 'failed');
@@ -210,6 +220,7 @@ export function lineOf({
     durationMs,
     state,
     ...(failedStep < 0 ? {} : { failedStep }),
+    ...(agent === undefined ? {} : { agent }),
   };
 }
 
@@ -223,7 +234,7 @@ function isRun(value: unknown): value is StoredRun {
   if (!isObject(value)) {
     return false;
   }
-  const { id, at, durationMs, workflow, server, state, upTo, steps } = value;
+  const { id, at, durationMs, workflow, server, state, upTo, agent, agentRunId, steps } = value;
   return (
     isText(id) &&
     typeof at === 'number' &&
@@ -234,7 +245,7 @@ function isRun(value: unknown): value is StoredRun {
     isListOf(workflow['steps'], (step) => isText(step['id'])) &&
     (server === undefined || isText(server)) &&
     ['passed', 'failed', 'cancelled'].includes(state as string) &&
-    (upTo === undefined || isText(upTo)) &&
+    [upTo, agent, agentRunId].every((item) => item === undefined || isText(item)) &&
     isListOf(steps, isStep)
   );
 }

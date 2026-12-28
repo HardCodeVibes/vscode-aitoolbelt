@@ -51,6 +51,15 @@ export type StepRunView = Omit<StepRun, 'response'> & {
   status?: number;
 };
 
+export interface LinkedFileView {
+  /** The path below .aitools/api. */
+  name: string;
+  /** Of its first workflows. */
+  titles: string[];
+  /** The number of its other workflows. */
+  more: number;
+}
+
 export type WorkflowsToWebview =
   | {
       type: 'file';
@@ -79,6 +88,15 @@ export type WorkflowsToWebview =
       /** The workflow does not run with a problem. "message" is an English detail. */
       problems: WorkflowFields['problems'];
     }
+  /**
+   * Only in the client: the other workflow files that link to its OpenAPI file. "isVisibleToAgents"
+   * is about the file beside the OpenAPI file.
+   */
+  | {
+      type: 'linked';
+      files: LinkedFileView[];
+      isVisibleToAgents: boolean;
+    }
   /** The run stopped. */
   | { type: 'emptyFields'; names: string[] }
   /** "steps" has the steps that started. The state of the step "current" is not known yet. */
@@ -102,6 +120,14 @@ export type WorkflowsToWebview =
       scripts?: string[];
     };
 
+/** Only for the editor of workflow files: shows a run in the list. Without "id", the run is not stored. */
+export interface GoToRun {
+  type: 'goToRun';
+  /** The id of the workflow. */
+  workflow: string;
+  id?: string;
+}
+
 export type WorkflowsFromWebview =
   | { type: 'ready' | 'openJson' | 'cancel' | 'clearRuns' }
   /** Its fields and runs. */
@@ -113,6 +139,8 @@ export type WorkflowsFromWebview =
   /** "Use Value from shop-api.yaml" */
   | { type: 'useSecret'; name: string }
   | { type: 'choosePath'; name: string }
+  /** The place and the name in "files" of "linked", as the page shows them. */
+  | { type: 'openLinked'; index: number; name: string }
   | { type: 'run'; workflow: string; upTo?: string; allowEmpty: boolean }
   | { type: 'review'; workflow: string }
   | { type: 'openRun' | 'deleteRun' | 'saveRun'; id: string }
@@ -276,6 +304,8 @@ export function isWorkflowsMessage(value: unknown): value is WorkflowsFromWebvie
     case 'useSecret':
     case 'choosePath':
       return isName(value['name']);
+    case 'openLinked':
+      return isPlace(value['index']) && isName(value['name']);
     case 'run':
       return (
         isName(value['workflow']) &&
@@ -401,6 +431,9 @@ export const WORKFLOW_STRINGS = [
   '"{0}" runs now. Only one workflow can run at a time.',
   'The run did not start, because a change is not saved.',
   'The run did not start. Fix the problems first.',
+  'Linked Files',
+  'Opens in the editor "API Workflows"',
+  'Agents cannot see this file.',
 ] as const;
 
 export type WorkflowString = (typeof WORKFLOW_STRINGS)[number];

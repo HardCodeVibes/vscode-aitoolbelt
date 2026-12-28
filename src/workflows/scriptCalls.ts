@@ -40,6 +40,10 @@ export interface ScriptCallsContext {
   build: (text: string) => ApiRequest;
   /** Checks the host, asks for secrets and sends. */
   send: (request: ApiRequest) => Promise<ApiResponse>;
+  /** Gets each request before it is sent, and again with its answer, before the script has it. */
+  exchanged: (request: ApiRequest, response?: ApiResponse) => void;
+  /** Gets each result of ctx.hmac with a secret as key, before the script has it. */
+  signed: (signature: string) => void;
   /** The run of the step has new data. */
   changed: () => void;
 }
@@ -101,11 +105,16 @@ export class ScriptCalls implements ScriptHost {
       case 'hash':
         this.refuseMarkers(call.text);
         return createHash(algorithmOf(call)).update(call.text).digest(call.encoding);
-      case 'hmac':
+      case 'hmac': {
         this.refuseMarkers(call.text);
-        return createHmac(algorithmOf(call), this.keyOf(call.key))
+        const signature = createHmac(algorithmOf(call), this.keyOf(call.key))
           .update(call.text)
           .digest(call.encoding);
+        if (typeof call.key !== 'string') {
+          this.context.signed(signature);
+        }
+        return signature;
+      }
     }
   }
 
@@ -115,7 +124,7 @@ export class ScriptCalls implements ScriptHost {
         `A script can send at most ${String(SCRIPT_LIMITS.requests)} requests.`,
       );
     }
-    const { fields, markers, build, send } = this.context;
+    const { fields, markers, build, send, exchanged } = this.context;
     const start = performance.now();
     const entry: ScriptRequestRun = {
       method: this.shown(call.method),
@@ -132,7 +141,10 @@ export class ScriptCalls implements ScriptHost {
       for (const { name } of request.secretNames) {
         this.secretValue(name);
       }
+      // A request without an answer has credentials too.
+      exchanged(request);
       const response = await send(request);
+      exchanged(request, response);
       entry.status = response.status;
       return toStepResult(response);
     } catch (error) {

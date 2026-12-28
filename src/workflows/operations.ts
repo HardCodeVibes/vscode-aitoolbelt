@@ -11,7 +11,10 @@ import type { Data } from '../api/data';
 import { jsonLike } from '../utils/jsonLike';
 import { readWorkflows } from './format';
 import { freeId, type IdKind } from './ids';
-import type { WorkflowOperation } from './types';
+import { workflowRevision } from './revision';
+import { unknownStepOf } from './stepValues';
+import type { FileProblem, Workflow, WorkflowOperation } from './types';
+import { fieldsOfWorkflow } from './workflowFields';
 
 export { freeId } from './ids';
 export type { WorkflowOperation } from './types';
@@ -19,6 +22,16 @@ export type { WorkflowOperation } from './types';
 /** "scripts" are the ids of the scripts that still name the old id of a renamed step. */
 export type ChangeResult =
   { ok: true; text: string; scripts?: string[] } | { ok: false; message: string };
+
+/**
+ * The text of the file with a suggested workflow. "known": a new workflow has an id that is already there.
+ * "gone" and "stale": the workflow to change is not there, or it has changed. "broken" has the place in
+ * the workflow, for example "steps[2].id", or in the file.
+ */
+export type SuggestionResult =
+  | { ok: true; text: string }
+  | { ok: false; reason: 'known' | 'gone' | 'stale' }
+  | { ok: false; reason: 'broken'; problem: FileProblem };
 
 class Refused extends Error {}
 
@@ -163,6 +176,87 @@ function apply(file: Data, operation: WorkflowOperation): string[] {
   }
 }
 
+/** No change keeps the text as it is, also its layout. "before" is the JSON of the data of "text". */
+const textAfter = (raw: Data, before: string, text: string): string =>
+  JSON.stringify(raw) === before ? text : jsonLike(raw, text);
+
+/** For example "workflows[0].id: This is not a valid id or name." */
+export const problemLine = ({ path, message }: FileProblem): string =>
+  path === undefined ? message : `${path}: ${message}`;
+
+/** Why a workflow can never run: a wrong placeholder or field. A person finds it in the view. */
+function placeholderProblem(
+  workflow: Workflow,
+  server: string | undefined,
+): FileProblem | undefined {
+  const { steps } = workflow;
+  const [problem] = fieldsOfWorkflow(workflow, server).problems;
+  if (problem) {
+    const { step, line = 1, message } = problem;
+    const index = steps.findIndex(({ id }) => id === step);
+    return { message, path: index === -1 ? 'fields' : `steps[${index}].request, line ${line}` };
+  }
+  const earlier = new Set<string>();
+  for (const [index, step] of steps.entries()) {
+    const unknown = step.type === 'request' ? unknownStepOf(step.request, earlier) : undefined;
+    if (unknown !== undefined) {
+      return {
+        message: `There is no step "${unknown}" before this one.`,
+        path: `steps[${index}].request`,
+      };
+    }
+    earlier.add(step.id);
+  }
+  return undefined;
+}
+
+/**
+ * Adds a suggested workflow, or replaces the one with its id. It goes into the file exactly as it is.
+ * "base" is the revision of the workflow to change, or null for a new one. "openapi" is the link of a new
+ * file: "text" is empty then. A file that is there keeps its own link.
+ */
+export function applySuggestion(
+  text: string,
+  workflow: Data,
+  base: string | null,
+  openapi?: string,
+): SuggestionResult {
+  const start = text.trim() === '' ? newFileText(openapi) : text;
+  const read = readWorkflows(start);
+  if (!read.ok) {
+    return { ok: false, reason: 'broken', problem: read.problem };
+  }
+  const { raw } = read;
+  const before = JSON.stringify(raw);
+  const workflows = listOf(raw, 'workflows');
+  const { id } = workflow;
+  // An id that is no text is a problem of the workflow. The check of the new text finds it.
+  if (typeof id === 'string') {
+    const revision = workflowRevision(raw, id) ?? null;
+    if (revision !== base) {
+      return { ok: false, reason: base === null ? 'known' : revision === null ? 'gone' : 'stale' };
+    }
+  }
+  const known = workflows.findIndex((item) => item['id'] === id);
+  const index = known === -1 ? workflows.length : known;
+  workflows[index] = workflow;
+  const after = textAfter(raw, before, start);
+  const checked = readWorkflows(after);
+  if (checked.ok) {
+    const { workflows: all, server } = checked.file;
+    const added = all[index];
+    const problem = added && placeholderProblem(added, server);
+    return problem ? { ok: false, reason: 'broken', problem } : { ok: true, text: after };
+  }
+  const { path, ...problem } = checked.problem;
+  const inWorkflow = path?.replace(`workflows[${index}].`, '');
+  return {
+    ok: false,
+    reason: 'broken',
+    problem: { ...problem, ...(inWorkflow === undefined ? {} : { path: inWorkflow }) },
+  };
+}
+
 /** The text of the file after a change. The result is checked like a file that is read. */
 export function changeWorkflows(text: string, operation: WorkflowOperation): ChangeResult {
   const read = readWorkflows(text);
@@ -179,12 +273,10 @@ export function changeWorkflows(text: string, operation: WorkflowOperation): Cha
     }
     throw error;
   }
-  // No change keeps the text as it is, also its layout.
-  const after = JSON.stringify(read.raw) === before ? text : jsonLike(read.raw, text);
+  const after = textAfter(read.raw, before, text);
   const checked = readWorkflows(after);
   if (!checked.ok) {
-    const { path, message } = checked.problem;
-    return { ok: false, message: path === undefined ? message : `${path}: ${message}` };
+    return { ok: false, message: problemLine(checked.problem) };
   }
   return { ok: true, text: after, ...(scripts.length > 0 ? { scripts } : {}) };
 }

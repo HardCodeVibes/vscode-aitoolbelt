@@ -287,6 +287,33 @@ describe('resolveFields', () => {
     expect(result.values['C']).toBe('services: {}\n');
   });
 
+  it('reads only files of "agentFileRoot" when it is set, also without an environment', async () => {
+    const dirs = makeEnvironment();
+    symlinkSync('../docker-compose.yaml', path.join(dirs.workspace, 'compose.txt'));
+    const fields: FieldDefinition[] = [
+      { name: 'In', type: 'file', argument: './notes.txt' },
+      { name: 'Up', type: 'file', argument: '../../docker-compose.yaml' },
+      { name: 'Link', type: 'file', argument: '../compose.txt' },
+      { name: 'Chosen', type: 'file' },
+    ];
+    const more: Partial<ResolveInput> = {
+      stored: { Chosen: path.join(dirs.env, 'docker-compose.yaml') },
+      agentFileRoot: dirs.workspace,
+    };
+    const { environment } = input(dirs, fields);
+    for (const place of [environment, undefined]) {
+      const { views, values } = await resolveFields(
+        // The whole environment folder is no root any more.
+        input(dirs, fields, { ...more, environment: place, fileRoot: dirs.env }),
+        io,
+      );
+      expect(views.map(({ message }) => message)).toEqual([
+        ...[undefined, 'outsideWorkspace', 'outsideWorkspace', 'outsideWorkspace'],
+      ]);
+      expect(values).toMatchObject({ In: 'Hello notes', Up: '', Link: '', Chosen: '' });
+    }
+  });
+
   it('turns a path into a container path', async () => {
     const dirs = makeEnvironment();
     const result = await resolveFields(

@@ -34,3 +34,8 @@ export function visibleLines(text: string): string {
 export function messageText(text: string): string {
   return visibleLines(text).replaceAll('](', '] (');
 }
+
+/** For an item of a list of VS Code, for example a Quick Pick. It would show "$(verified)" as an icon. */
+export function itemText(text: string): string {
+  return visibleText(text).replaceAll('$(', '$ (');
+}

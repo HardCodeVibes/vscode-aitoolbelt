@@ -8,26 +8,18 @@ import * as vscode from 'vscode';
 
 import { errorText, warn } from '../api/dialogs';
 import { openResponse, pickSaveTarget, saveResponse } from '../api/responseActions';
-import { secretQuestion } from '../api/secretQuestion';
-import { sendRequest } from '../api/send';
-import { agree, untilCancelled } from '../api/sendFlow';
+import { untilCancelled } from '../api/sendFlow';
 import { fileKey } from '../utils/folders';
 import { ensureTrusted } from '../utils/trust';
-import { runScript } from './engine/client';
 import type { WorkflowsFromWebview, WorkflowsToWebview } from './protocol';
-import { runWorkflow } from './runner';
+import { onlyOnce, runAndStore } from './runExecution';
+import type { PreparedRun } from './runPreparation';
 import { lineOf, runAsJson } from './runStore';
-import type { RunHost, RunInput, StepRun, WorkflowRun } from './runTypes';
+import type { StepRun, WorkflowRun } from './runTypes';
 import { ProgressViews, stepView } from './runViews';
 import type { ReviewTarget, ShowReview, WorkflowParts } from './workflowParts';
 
 type RunMessage = Extract<WorkflowsFromWebview, { type: 'run' }>;
-
-export interface PreparedRun {
-  input: Omit<RunInput, 'signal' | 'upTo'>;
-  /** The name of the .env file that the values come from. */
-  environment: string | undefined;
-}
 
 export interface RunsHost {
   uri: vscode.Uri;
@@ -107,24 +99,18 @@ export class WorkflowRuns implements vscode.Disposable {
     };
     this.active = active;
     this.postProgress(active);
-    const { running } = this.parts;
-    let key: string | undefined;
     try {
-      const name = JSON.stringify([await fileKey(this.host.uri), message.workflow]);
-      if (running.has(name)) {
+      // Also during the review: the same workflow must not open it a second time.
+      const done = await onlyOnce(this.parts, this.host.uri, message.workflow, async () => {
+        const ready = await this.ready(message, active.controller.signal);
+        if (ready) {
+          await this.execute(active, ready, message.upTo);
+        }
+      });
+      if (done === 'running') {
         warn(vscode.l10n.t('This workflow already runs in another tab.'));
-        return;
-      }
-      running.add(name);
-      key = name;
-      const ready = await this.ready(message, active.controller.signal);
-      if (ready) {
-        await this.execute(active, ready, message.upTo);
       }
     } finally {
-      if (key !== undefined) {
-        running.delete(key);
-      }
       this.active = undefined;
       this.host.post({ type: 'idle' });
     }
@@ -160,41 +146,23 @@ export class WorkflowRuns implements vscode.Disposable {
 
   private async execute(
     active: ActiveRun,
-    { input, environment }: PreparedRun,
+    ready: PreparedRun,
     upTo: string | undefined,
   ): Promise<void> {
-    const { signal } = active.controller;
-    const run = await runWorkflow(this.runHost(active, environment), {
-      ...input,
-      signal,
-      ...(upTo === undefined ? {} : { upTo }),
-    });
-    let id = '';
-    try {
-      id = await this.parts.runs.add(await fileKey(this.host.uri), run);
-    } catch (error) {
-      warn(vscode.l10n.t('The run could not be stored: {0}', errorText(error)));
-    }
-    await this.postList();
-    this.show({ ...run, id });
-  }
-
-  private runHost(active: ActiveRun, environment: string | undefined): RunHost {
-    const { context, secrets } = this.parts;
-    const worker = vscode.Uri.joinPath(context.extensionUri, 'dist', 'scriptWorker.mjs').fsPath;
-    const question = secretQuestion(secrets, this.host.uri.toString(), () => environment);
-    return {
-      send: sendRequest,
-      runScript: (job, host, signal) => runScript(worker, job, host, signal),
-      agree: (request, values, signal) =>
-        agree(question, request, values, (work) => untilCancelled(signal, work)),
+    const { run, storeError } = await runAndStore(this.parts, this.host.uri, ready, {
+      upTo,
+      signal: active.controller.signal,
       progress: (steps, running) => {
         active.steps = steps;
         active.current = running;
         this.postProgress(active);
       },
-      now: () => Date.now(),
-    };
+    });
+    if (storeError !== undefined) {
+      warn(vscode.l10n.t('The run could not be stored: {0}', errorText(storeError)));
+    }
+    await this.postList();
+    this.show(run);
   }
 
   private postProgress({ workflow, steps, current, views }: ActiveRun): void {
@@ -247,7 +215,14 @@ export class WorkflowRuns implements vscode.Disposable {
 
   /** Without an id: all runs of the file. */
   async delete(id?: string): Promise<void> {
-    await this.parts.runs.delete(await fileKey(this.host.uri), id);
+    const { runs, agentRuns } = this.parts;
+    const key = await fileKey(this.host.uri);
+    // First the copy for the agent. When this fails, the user still sees the run and can try again.
+    const copy = id === undefined ? undefined : await runs.agentRunOf(key, id);
+    if (id === undefined || copy !== undefined) {
+      await agentRuns.delete(key, copy);
+    }
+    await runs.delete(key, id);
     if (id === undefined || this.shown?.line.id === id) {
       this.shown = undefined;
     }

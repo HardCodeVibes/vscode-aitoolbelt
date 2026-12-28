@@ -2,204 +2,59 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
-// Finds boards and the files that they link to, and checks where they really are. The containers of
-// the agents can write below "workspace", so each path there can become a symbolic link at any time.
-//
-// node:fs only for realpath (CLAUDE.md, section 9). Errors never have a path of the host: agents
-// read them.
+// Finds boards and the files that they link to, and checks where they really are (see agentFiles.ts).
+// Errors never have a path of the host: agents read them.
 
-import { realpath } from 'node:fs/promises';
 import * as path from 'node:path';
 
 import * as vscode from 'vscode';
 
 import { entryNameProblem } from '../archives/safePaths';
-import { type Parsed, hasHiddenCharacters } from '../bridge/checks';
-import { BRIDGE_FOLDER } from '../bridge/protocol';
-import { CONTAINER_WORKSPACE, isInsideFolder, toWorkspaceParts } from '../bridge/tools';
+import type { Parsed } from '../bridge/checks';
+import { CONTAINER_WORKSPACE, isInsideFolder } from '../bridge/tools';
+import {
+  type AgentFileKind,
+  findAgentFiles,
+  isReallyInside,
+  resolveAgentFile,
+} from '../environment/agentFiles';
 import { findEnvironmentFolders } from '../environment/detection';
 import { ensureEnvironmentFolder, isOnDisk, statType, writeNewFile } from '../utils/folders';
 import { linkKind } from './linkKind';
 import { cleanFileName, freeName, relativeLink } from './links';
-import { AITOOLS_CONTAINER_FOLDER, BOARD_EXTENSION, LIMITS, MAX_PATH_LENGTH } from './types';
+import { BOARD_EXTENSION, LIMITS } from './types';
 
+export { isReallyInside, MAX_DEPTH, MAX_FOLDERS } from '../environment/agentFiles';
 export { exists, fileKey, writeNewFile } from '../utils/folders';
 
 export const BOARDS_FOLDER = ['workspace', '.aitools', 'boards'] as const;
-const [WORKSPACE, AITOOLS, BOARDS] = BOARDS_FOLDER;
+const [WORKSPACE, , BOARDS] = BOARDS_FOLDER;
 
-/** Limits of the search for boards: a huge folder must not block. .aitools has the depth 0. */
-export const MAX_DEPTH = 8;
-export const MAX_FOLDERS = 1000;
-
-/** Directly below .aitools. It holds the token of the bridge. */
-const BRIDGE = BRIDGE_FOLDER[2];
-/** On every level. */
-const SKIPPED_FOLDERS: readonly string[] = ['node_modules', '.git'];
+const BOARD_FILES: AgentFileKind = {
+  extension: BOARD_EXTENSION,
+  firstFolder: BOARDS,
+  maxFiles: LIMITS.boards,
+  noun: 'Boards',
+};
 
 export function isBoardFile(name: string): boolean {
   return name.toLowerCase().endsWith(BOARD_EXTENSION);
 }
 
-/** Is a path below .aitools in a folder that never holds boards? Some systems ignore the case. */
-function isInSkippedFolder(parts: readonly string[]): boolean {
-  const names = parts.map((part) => part.toLowerCase());
-  return names[0] === BRIDGE || names.some((name) => SKIPPED_FOLDERS.includes(name));
-}
-
-/** The real path of the file, or of the nearest folder above it that exists. */
-async function nearestRealPath(file: string): Promise<string> {
-  for (let current = file; ; current = path.dirname(current)) {
-    try {
-      return await realpath(current);
-    } catch (error) {
-      const { code } = error as NodeJS.ErrnoException;
-      if ((code !== 'ENOENT' && code !== 'ENOTDIR') || current === path.dirname(current)) {
-        throw error;
-      }
-    }
-  }
-}
-
-/** Is the file really inside the folder? If it is missing, the nearest folder above it counts. */
-export async function isReallyInside(folder: vscode.Uri, uri: vscode.Uri): Promise<boolean> {
-  try {
-    const [root, target] = await Promise.all([
-      realpath(folder.fsPath),
-      nearestRealPath(uri.fsPath),
-    ]);
-    return isInsideFolder(root, target);
-  } catch {
-    return false;
-  }
-}
-
-/** The parts of the container path of a board below /workspace, or why it cannot be a board. */
-function boardParts(containerPath: string): Parsed<string[]> {
-  // First, because the other errors repeat the path.
-  if (containerPath.length > MAX_PATH_LENGTH || hasHiddenCharacters(containerPath)) {
-    return {
-      ok: false,
-      error: `The path has more than ${MAX_PATH_LENGTH} characters or an invisible character.`,
-    };
-  }
-  const mapped = toWorkspaceParts(containerPath);
-  if (!mapped.ok) {
-    return mapped;
-  }
-  const { parts } = mapped;
-  const [first, ...below] = parts;
-  if (
-    first !== AITOOLS ||
-    below.length === 0 ||
-    !isBoardFile(containerPath) ||
-    entryNameProblem(parts.join('/'), process.platform) !== undefined
-  ) {
-    return {
-      ok: false,
-      error: `"${containerPath}" is not a ${BOARD_EXTENSION} file below ${AITOOLS_CONTAINER_FOLDER}.`,
-    };
-  }
-  return isInSkippedFolder(below)
-    ? { ok: false, error: `"${containerPath}" is in a folder that never holds boards.` }
-    : { ok: true, value: parts };
-}
-
 /** All boards that agents can have, at most LIMITS.boards. Follows no links. */
-export async function findBoards(
+export function findBoards(
   environment: vscode.Uri,
 ): Promise<{ uri: vscode.Uri; containerPath: string }[]> {
-  const root = vscode.Uri.joinPath(environment, WORKSPACE, AITOOLS);
-  const boards: { uri: vscode.Uri; containerPath: string }[] = [];
-  // Links have one more bit, so they are never equal to these types.
-  if ((await statType(root)) !== vscode.FileType.Directory) {
-    return boards;
-  }
-  const folders: string[][] = [[]];
-  for (const parts of folders) {
-    let entries: [string, vscode.FileType][];
-    try {
-      entries = await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(root, ...parts));
-    } catch {
-      continue; // No rights, or deleted in the meantime.
-    }
-    // New boards are in "boards". It comes first, so the limits do not hide them.
-    const rank = (name: string): string => (parts.length === 0 && name === BOARDS ? '' : name);
-    for (const [name, type] of entries.sort(([a], [b]) => (rank(a) < rank(b) ? -1 : 1))) {
-      const below = [...parts, name];
-      if (type === vscode.FileType.Directory) {
-        const isUseful = below.length <= MAX_DEPTH && !isInSkippedFolder(below);
-        if (isUseful && folders.length < MAX_FOLDERS) {
-          folders.push(below);
-        }
-      } else if (type === vscode.FileType.File && isBoardFile(name)) {
-        const containerPath = [AITOOLS_CONTAINER_FOLDER, ...below].join('/');
-        if (boardParts(containerPath).ok) {
-          boards.push({ uri: vscode.Uri.joinPath(root, ...below), containerPath });
-        }
-        if (boards.length >= LIMITS.boards) {
-          return boards;
-        }
-      }
-    }
-  }
-  return boards;
+  return findAgentFiles(environment, BOARD_FILES);
 }
 
-/**
- * The file of a board that an agent names. No part of the path may be a symbolic link, and the real
- * path must be below .aitools. With "mayBeNew" the file and its folders can be missing.
- */
-export async function resolveBoard(
+/** The file of a board that an agent names, see resolveAgentFile. */
+export function resolveBoard(
   environment: vscode.Uri,
   containerPath: string,
   mayBeNew: boolean,
 ): Promise<Parsed<vscode.Uri>> {
-  const checked = boardParts(containerPath);
-  if (!checked.ok) {
-    return checked;
-  }
-  const fail = (text: string): Parsed<vscode.Uri> => ({
-    ok: false,
-    error: `${containerPath} ${text}`,
-  });
-  const parts = checked.value;
-  const outside = `points to a place outside ${AITOOLS_CONTAINER_FOLDER}.`;
-  if (!isOnDisk(environment)) {
-    return fail('is not on a disk that this window can check.');
-  }
-  let current = vscode.Uri.joinPath(environment, WORKSPACE);
-  for (const [index, part] of parts.entries()) {
-    current = vscode.Uri.joinPath(current, part);
-    const type = await statType(current);
-    if (type === undefined) {
-      if (!mayBeNew || index === 0) {
-        return fail('does not exist.');
-      }
-      break;
-    }
-    if ((type & vscode.FileType.SymbolicLink) !== 0) {
-      return fail('is a symbolic link or is behind one. Boards cannot use links.');
-    }
-    const isLast = index === parts.length - 1;
-    if (type !== (isLast ? vscode.FileType.File : vscode.FileType.Directory)) {
-      return fail(isLast ? 'is not a file.' : 'does not exist.');
-    }
-  }
-  const uri = vscode.Uri.joinPath(environment, WORKSPACE, ...parts);
-  try {
-    const [root, target] = await Promise.all([
-      realpath(vscode.Uri.joinPath(environment, WORKSPACE, AITOOLS).fsPath),
-      nearestRealPath(uri.fsPath),
-    ]);
-    // The real name of a folder can be another one, for example with short names of Windows.
-    const real = path.relative(root, target).split(path.sep);
-    return isInsideFolder(root, target) && !isInSkippedFolder(real)
-      ? { ok: true, value: uri }
-      : fail(outside);
-  } catch {
-    return fail(outside);
-  }
+  return resolveAgentFile(environment, containerPath, BOARD_FILES, mayBeNew);
 }
 
 /** Where a board is, and how far its links may lead: they stay inside of "root". */

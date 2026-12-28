@@ -29,7 +29,7 @@ export interface OpenApiSource {
 }
 
 /** The files that can belong to a workflow file, the best one first. */
-function candidates(uri: vscode.Uri, link: string | undefined): vscode.Uri[] {
+export function openApiFilesOf(uri: vscode.Uri, link: string | undefined): vscode.Uri[] {
   if (link !== undefined) {
     // Only relative: "https://..." and "/etc" are no links to a file of the user.
     return /^(?:[a-z][a-z\d+.-]*:|[/\\])/i.test(link) || link.includes('\0')
@@ -60,7 +60,7 @@ export class OpenApiFinder {
     if (!root || !isOnDisk(uri)) {
       return undefined;
     }
-    for (const file of candidates(uri, link)) {
+    for (const file of openApiFilesOf(uri, link)) {
       if (hasApiExtension(file) && (await placeOf(root, file)).status === 'inside') {
         return this.sourceOf(file, root);
       }

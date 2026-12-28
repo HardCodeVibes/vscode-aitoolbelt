@@ -28,6 +28,14 @@ import {
   OPEN_PROGRESS_TOOL,
   UPDATE_PROGRESS_TOOL,
 } from '../progress/tools';
+import {
+  GET_API_ENDPOINTS_TOOL,
+  GET_WORKFLOW_DOCUMENTATION_TOOL,
+  GET_WORKFLOW_RUN_TOOL,
+  GET_WORKFLOWS_TOOL,
+  RUN_WORKFLOW_TOOL,
+  SUBMIT_WORKFLOW_TOOL,
+} from '../workflows/agent/tools';
 import { type Parsed, hasHiddenCharacters, unknownKeys } from './checks';
 import type { BridgeToolDefinition } from './protocol';
 import { GET_LANGUAGES_TOOL, OPEN_EDITOR_TOOL, SUBMIT_TO_CLIPBOARD_TOOL } from './textTools';
@@ -298,6 +306,12 @@ export const BRIDGE_TOOLS: readonly BridgeToolDefinition[] = [
   GET_BOARD_TOOL,
   GET_BOARD_CARDS_TOOL,
   UPDATE_BOARD_TOOL,
+  GET_API_ENDPOINTS_TOOL,
+  GET_WORKFLOWS_TOOL,
+  GET_WORKFLOW_DOCUMENTATION_TOOL,
+  SUBMIT_WORKFLOW_TOOL,
+  RUN_WORKFLOW_TOOL,
+  GET_WORKFLOW_RUN_TOOL,
 ];
 
 /** A short, stable hash of the tool list (FNV-1a, hex). Changes when any tool changes. */

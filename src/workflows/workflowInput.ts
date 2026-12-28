@@ -71,6 +71,7 @@ export class WorkflowInput implements vscode.Disposable {
   private readonly session: FieldSession;
   private readonly secretKey: string;
   private environments: vscode.WorkspaceFolder[] = [];
+  private areFoldersKnown = false;
   /** For the fields that are resolved now. */
   private secretValues: Promise<ReadonlyMap<string, string>> = Promise.resolve(new Map());
   private dotenv: Surroundings['dotenv'] | undefined;
@@ -80,6 +81,8 @@ export class WorkflowInput implements vscode.Disposable {
     private readonly secrets: SecretStore,
     private readonly uri: vscode.Uri,
     changed: () => void,
+    /** Only for a run that an agent asks for: "file" fields read nothing outside of this folder. */
+    agentFileRoot?: vscode.Uri,
   ) {
     this.secretKey = uri.toString();
     this.session = new FieldSession(context, {
@@ -88,6 +91,7 @@ export class WorkflowInput implements vscode.Disposable {
       changed,
       fileRoot: () =>
         isOnDisk(uri) ? vscode.workspace.getWorkspaceFolder(uri)?.uri.fsPath : undefined,
+      agentFileRoot: () => agentFileRoot?.fsPath,
       secrets: async () => new Set((await this.secretValues).keys()),
       dotenv: async () => (await this.dotenv?.())?.input ?? withoutOpenApi(),
     });
@@ -98,7 +102,15 @@ export class WorkflowInput implements vscode.Disposable {
   }
 
   async loadFolders(): Promise<void> {
-    this.environments = await findEnvironmentFolders();
+    if (!this.areFoldersKnown) {
+      this.areFoldersKnown = true;
+      this.environments = await findEnvironmentFolders();
+    }
+  }
+
+  /** The next piece of work looks for the environments again. */
+  foldersChanged(): void {
+    this.areFoldersKnown = false;
   }
 
   /** The only folder that an OpenAPI file can be in. */
@@ -128,10 +140,17 @@ export class WorkflowInput implements vscode.Disposable {
     };
   }
 
-  /** All fields of the workflow. */
-  async resolve(workflow: Workflow, around: Surroundings): Promise<ResolvedFields> {
+  /**
+   * All fields of the workflow. "replacements" count instead of the stored values, and only here. The caller
+   * has checked that they are only for "text" and "multiline" fields.
+   */
+  async resolve(
+    workflow: Workflow,
+    around: Surroundings,
+    replacements?: Readonly<Values>,
+  ): Promise<ResolvedFields> {
     const fields = fieldsOfWorkflow(workflow, around.server?.text);
-    const { views, values } = await this.valuesOf(fields.fields, fields, around);
+    const { views, values } = await this.valuesOf(fields.fields, fields, around, replacements);
     const hidden = hiddenValuesOf({ fields: fields.fields, sources: new Map() }, values);
     return {
       fields,
@@ -203,7 +222,11 @@ export class WorkflowInput implements vscode.Disposable {
     return this.session.choosePath(name);
   }
 
-  private use(fields: readonly FieldDefinition[], { details }: WorkflowFields): void {
+  private use(
+    fields: readonly FieldDefinition[],
+    { details }: WorkflowFields,
+    replacements?: Readonly<Values>,
+  ): void {
     this.session.setFields(
       fields,
       new Map(
@@ -212,6 +235,7 @@ export class WorkflowInput implements vscode.Disposable {
           return start === undefined ? [] : [[name, start] as const];
         }),
       ),
+      replacements,
     );
   }
 
@@ -219,8 +243,9 @@ export class WorkflowInput implements vscode.Disposable {
     fields: readonly FieldDefinition[],
     all: WorkflowFields,
     around: Surroundings,
+    replacements?: Readonly<Values>,
   ): Promise<{ views: Awaited<ReturnType<FieldSession['resolve']>>['views']; values: Values }> {
-    this.use(fields, all);
+    this.use(fields, all, replacements);
     this.dotenv = around.dotenv;
     this.secretValues = this.readSecrets(fields);
     const [{ views, values }, secrets] = await Promise.all([

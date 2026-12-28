@@ -15,6 +15,8 @@ import { activeFileUri } from './promptCommands';
 
 export const OPEN_WORKFLOWS_AS_JSON_COMMAND_ID = 'aitoolbelt.openWorkflowsAsJson';
 export const CREATE_WORKFLOWS_FILE_COMMAND_ID = 'aitoolbelt.createWorkflowsFile';
+/** It runs "showAgentReviews". */
+export const SHOW_WORKFLOW_REVIEWS_COMMAND_ID = 'aitoolbelt.showWorkflowReviews';
 
 const MAX_NAME_LENGTH = 100;
 

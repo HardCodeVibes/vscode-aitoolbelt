@@ -375,6 +375,60 @@ describe('list', () => {
   });
 });
 
+describe('linked files', () => {
+  const linked = (more: Partial<Message<'linked'>> = {}): Message<'linked'> => ({
+    type: 'linked',
+    files: [
+      { name: 'shop.http-workflows', titles: ['Buy <b>two</b>', 'Send back'], more: 3 },
+      { name: 'empty.http-workflows', titles: [], more: 0 },
+    ],
+    isVisibleToAgents: true,
+    ...more,
+  });
+  const HEADING = 'Linked Files';
+  const NOTE = 'Agents cannot see this file.';
+
+  it('are an own group, and a click opens the file', async () => {
+    openClient();
+    await userEvent.click(button('Workflows'));
+    postClient(fileOf(), linked());
+    expect(screen.getByRole('heading', { name: HEADING })).toBeTruthy();
+    const rows = within(screen.getByRole('list', { name: HEADING })).getAllByRole('button');
+    expect(rows.map(({ textContent }) => textContent)).toEqual([
+      'Buy <b>two</b> · Send back · +3 shop.http-workflows',
+      'empty.http-workflows',
+    ]);
+    rows[1]?.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(all('openLinked')).toEqual([
+      { type: 'openLinked', index: 1, name: 'empty.http-workflows' },
+    ]);
+    // The workflow that is open here stays open.
+    expect(button(/^Buy a product/).getAttribute('aria-current')).toBe('true');
+  });
+
+  it('are there without a neighbor file, and when it is broken', () => {
+    open({ type: 'none' }, linked());
+    expect(screen.getByRole('heading', { name: HEADING })).toBeTruthy();
+    post({ type: 'broken', reason: 'broken' });
+    expect(screen.getByRole('heading', { name: HEADING })).toBeTruthy();
+  });
+
+  it('show nothing when there are none', () => {
+    open(fileOf(), linked());
+    post(linked({ files: [] }));
+    expect(screen.queryByText(HEADING)).toBeNull();
+    expect(screen.queryByText(NOTE)).toBeNull();
+  });
+
+  it('come with a note when agents cannot see the neighbor file', () => {
+    open({ type: 'none' }, linked({ files: [], isVisibleToAgents: false }));
+    expect(screen.queryByText(NOTE)).toBeNull();
+    post(fileOf());
+    expect(screen.getByText(NOTE)).toBeTruthy();
+  });
+});
+
 describe('steps', () => {
   it('adds a step with the example of its language', async () => {
     openBuy();
@@ -858,6 +912,33 @@ describe('run pane', () => {
     expect(last('deleteRun').id).toBe(runId(2));
     await userEvent.click(runPane().getByRole('button', { name: 'Clear Runs' }));
     expect(all('clearRuns')).toHaveLength(1);
+  });
+
+  it('names the agent that asked for a run', () => {
+    openBuy({ type: 'runs', lines: [RUN.line, line(1, { agent: 'Claude Code' })] }, RUN);
+    const [own, ofAgent] = runPane().getAllByRole('option');
+    expect(own?.textContent).not.toContain('Claude Code');
+    expect(ofAgent?.textContent).toMatch(/passed · Claude Code$/);
+  });
+
+  it('goes to a run that another page wants to show', () => {
+    open(fileOf());
+    const goTo = (workflow: string, id?: string): void => {
+      act(() => {
+        const data = { type: 'goToRun', workflow, ...(id === undefined ? {} : { id }) };
+        window.dispatchEvent(new MessageEvent('message', { data }));
+      });
+    };
+    goTo('buy', runId(2));
+    expect(screen.getByRole('heading', { name: 'Buy a product' })).toBeTruthy();
+    expect(last('select').workflow).toBe('buy');
+    expect(last('openRun').id).toBe(runId(2));
+    // Without a stored run, it only shows the workflow. An unknown workflow changes nothing.
+    sent.length = 0;
+    goTo('other');
+    goTo('gone', runId(3));
+    expect(last('select').workflow).toBe('other');
+    expect(all('openRun')).toEqual([]);
   });
 
   it('shows the failed step with its line, debug data, log and requests', async () => {

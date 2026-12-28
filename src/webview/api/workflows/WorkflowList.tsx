@@ -10,7 +10,7 @@ import { t } from '../../strings';
 import { formatWhen } from '../historyText';
 import { endText, IconButton, stateIcon } from './parts';
 import type { WorkflowController } from './workflowController';
-import { lockedReason, type WorkflowsState } from './workflowState';
+import { lockedReason, type MessageOf, type WorkflowsState } from './workflowState';
 
 interface Props {
   controller: WorkflowController;
@@ -18,7 +18,7 @@ interface Props {
 }
 
 export function WorkflowList({ controller, state }: Props) {
-  const { file, view, creating } = state;
+  const { file, view, creating, linked } = state;
   const isLocked = view === 'broken' || lockedReason(state) !== undefined;
   return (
     <section className="wf-list" aria-label={t('Workflows')}>
@@ -45,8 +45,56 @@ export function WorkflowList({ controller, state }: Props) {
           ))}
         </ul>
       )}
-      {view === 'file' && file && <p className="wf-file dim">{t('Saved in {0}', file.name)}</p>}
+      {view === 'file' && file && (
+        <div className="wf-file dim">
+          <p>{t('Saved in {0}', file.name)}</p>
+          {linked?.isVisibleToAgents === false && <p>{t('Agents cannot see this file.')}</p>}
+        </div>
+      )}
+      {linked && linked.files.length > 0 && (
+        <LinkedFiles controller={controller} files={linked.files} />
+      )}
     </section>
+  );
+}
+
+function LinkedFiles({
+  controller,
+  files,
+}: Pick<Props, 'controller'> & Pick<MessageOf<'linked'>, 'files'>) {
+  const id = useId();
+  return (
+    <div className="wf-linked">
+      <div className="wf-list-head">
+        <h2 id={id}>{t('Linked Files')}</h2>
+      </div>
+      <ul className="wf-rows" aria-labelledby={id}>
+        {files.map(({ name, titles, more }, index) => (
+          <li key={name}>
+            <button
+              type="button"
+              className="wf-row"
+              title={t('Opens in the editor "API Workflows"')}
+              onClick={() => {
+                controller.openLinked(index, name);
+              }}
+            >
+              <i className="codicon codicon-go-to-file" aria-hidden="true" />
+              <span className="wf-row-text">
+                {titles.length > 0 && (
+                  <>
+                    <span className="wf-row-title" title={titles.join('\n')}>
+                      {[...titles, ...(more > 0 ? ['+' + String(more)] : [])].join(' · ')}
+                    </span>{' '}
+                  </>
+                )}
+                <span className="dim">{name}</span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

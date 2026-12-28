@@ -10,27 +10,24 @@ import path from 'node:path';
 import * as vscode from 'vscode';
 
 import { showError, warn } from '../api/dialogs';
-import { emptyNames } from '../api/requestFields';
 import { WorkQueue } from '../archives/workQueue';
-import { fileKey, isOnDisk } from '../utils/folders';
-import { workflowHash } from './approval';
+import { isOnDisk } from '../utils/folders';
 import { type ReadWorkflows, readWorkflows } from './format';
-import { coveredServer, hostsOfWorkflow, needsServer } from './hosts';
 import { neighborsOf, type OpenApiSource } from './openApiSource';
 import type { WorkflowsFromWebview, WorkflowsToWebview } from './protocol';
+import type { FileInPlace } from './reviewTarget';
+import { type PreparedRun, RunPreparation, workflowOf } from './runPreparation';
 import { WORKFLOW_LIMITS, type Workflow } from './types';
 import { revisionsOf, WorkflowChanges } from './workflowChanges';
 import { fieldsOfWorkflow, type WorkflowFields } from './workflowFields';
-import { type Surroundings, WorkflowInput } from './workflowInput';
+import { WorkflowInput } from './workflowInput';
 import type { ReviewTarget, WorkflowParts } from './workflowParts';
-import { type PreparedRun, WorkflowRuns } from './workflowRuns';
-import type { WorkflowState } from './workflowService';
+import { WorkflowRuns } from './workflowRuns';
 
 /** Several events come together, for example the change and the save of a file. */
 const REFRESH_DELAY_MS = 50;
 
 type Message<T extends WorkflowsFromWebview['type']> = Extract<WorkflowsFromWebview, { type: T }>;
-type Read = Extract<ReadWorkflows, { ok: true }>;
 
 export interface SessionHost {
   /** The workflow file. It does not have to be there. */
@@ -47,47 +44,13 @@ export interface SessionHost {
 }
 
 /** What the view shows, with everything that belongs to it. */
-interface Shown extends Read {
-  around: Surroundings;
-}
-
-const byId = ({ file }: Read, id: string): Workflow | undefined =>
-  file.workflows.find((workflow) => workflow.id === id);
-
-/** Why a workflow of this file cannot run. */
-function stateText(state: Extract<WorkflowState, { ok: false }>): string {
-  switch (state.reason) {
-    case 'typing':
-      return vscode.l10n.t(
-        'The file is open as text with unsaved changes. Save or undo them, then run the workflow.',
-      );
-    case 'missing':
-      return vscode.l10n.t('The file does not exist.');
-    case 'untrusted':
-      return vscode.l10n.t('Trust this folder to run workflows.');
-    case 'large':
-      return vscode.l10n.t(
-        'The file is larger than {0} MB.',
-        WORKFLOW_LIMITS.fileBytes / 1024 / 1024,
-      );
-    case 'broken':
-      return vscode.l10n.t('The file has an error: {0}', state.problem?.message ?? '');
-  }
-}
-
-function problemLine({ step, line, message }: WorkflowFields['problems'][number]): string {
-  if (step === undefined) {
-    return message;
-  }
-  return line === undefined
-    ? vscode.l10n.t('Step "{0}": {1}', step, message)
-    : vscode.l10n.t('Step "{0}", line {1}: {2}', step, line, message);
-}
+type Shown = FileInPlace;
 
 export class WorkflowSession implements vscode.Disposable {
   /** Everything that reads or changes the file or its values, in the order of the view. */
   private readonly queue = new WorkQueue();
   private readonly input: WorkflowInput;
+  private readonly preparation: RunPreparation;
   private readonly runs: WorkflowRuns;
   private readonly changes: WorkflowChanges;
   private disposables: vscode.Disposable[] = [];
@@ -95,7 +58,6 @@ export class WorkflowSession implements vscode.Disposable {
   /** A page asked for the workflows. Before it, nothing is read. */
   private isReady = false;
   private isDisposed = false;
-  private areFoldersKnown = false;
   private timer: NodeJS.Timeout | undefined;
   private shown: Shown | undefined;
   private selected: string | undefined;
@@ -112,6 +74,11 @@ export class WorkflowSession implements vscode.Disposable {
     this.input = new WorkflowInput(parts.context, parts.secrets, uri, () => {
       this.refresh();
     });
+    this.preparation = new RunPreparation(parts, uri, this.input, async (link, root) => {
+      const openApi = await host.openApi(link, root);
+      this.openApiFile = openApi?.uri ?? this.openApiFile;
+      return openApi;
+    });
     this.changes = new WorkflowChanges(parts, {
       uri,
       post: (message) => {
@@ -119,9 +86,9 @@ export class WorkflowSession implements vscode.Disposable {
       },
       isDisposed: () => this.isDisposed,
       inQueue: (work) => this.queue.change(work),
-      find: (id) => this.shown && byId(this.shown, id),
+      find: (id) => this.shown && workflowOf(this.shown, id),
       serverOf: async (workflow, read) =>
-        this.input.filledServer(workflow, await this.around(read)),
+        this.input.filledServer(workflow, await this.preparation.around(read)),
       renamed: async (from, to) => {
         if (from === this.selected && from !== to) {
           this.selected = to;
@@ -145,7 +112,7 @@ export class WorkflowSession implements vscode.Disposable {
   private listen(): vscode.Disposable[] {
     const { uri } = this.host;
     const placesChanged = (): void => {
-      this.areFoldersKnown = false;
+      this.input.foldersChanged();
       this.refresh();
     };
     return [
@@ -266,6 +233,9 @@ export class WorkflowSession implements vscode.Disposable {
       case 'choosePath':
         await this.choosePath(message.name);
         return;
+      case 'openLinked':
+        // Only the client has linked files, see apiEditor.ts.
+        return;
       case 'run':
         await this.runs.run(message);
         return;
@@ -297,16 +267,6 @@ export class WorkflowSession implements vscode.Disposable {
   }
 
   // ----- the file. Only in the queue -----
-
-  private async around(read: Read): Promise<Surroundings> {
-    if (!this.areFoldersKnown) {
-      this.areFoldersKnown = true;
-      await this.input.loadFolders();
-    }
-    const openApi = await this.host.openApi(read.file.openapi, this.input.root());
-    this.openApiFile = openApi?.uri ?? this.openApiFile;
-    return this.input.surroundings(read.file, openApi);
-  }
 
   /** The text of a file that cannot be changed now: the document, else the file. */
   private async readOnlyText(): Promise<string | undefined> {
@@ -366,7 +326,7 @@ export class WorkflowSession implements vscode.Disposable {
       ok: true,
       file: read.file,
       raw: read.raw,
-      around: await this.around(read),
+      around: await this.preparation.around(read),
     };
     this.shown = shown;
     this.endDeletedReviews(shown.file.workflows);
@@ -387,44 +347,17 @@ export class WorkflowSession implements vscode.Disposable {
     const states: [string, ReviewTarget['state']][] = [];
     // One after the other: the input knows only one list of fields.
     for (const workflow of shown.file.workflows) {
-      const { state } = await this.reviewOf(
-        workflow,
-        shown,
-        await this.input.filledServer(workflow, shown.around),
-      );
+      const { state } = await this.preparation.target(workflow, shown, shown.around);
       states.push([workflow.id, state]);
     }
     return Object.fromEntries(states);
-  }
-
-  private async reviewOf(
-    workflow: Workflow,
-    { file, raw, around }: Shown,
-    server: string | undefined,
-  ): Promise<ReviewTarget> {
-    const key = await fileKey(this.host.uri);
-    const hash = workflowHash(workflow, raw);
-    const { hosts } = hostsOfWorkflow(workflow, server);
-    const fileServer = coveredServer(workflow, file.server);
-    return {
-      uri: this.host.uri,
-      key,
-      workflow,
-      hash,
-      hosts,
-      ...(around.server === undefined
-        ? {}
-        : { server: around.server.text, serverSource: around.server.source }),
-      ...(fileServer === undefined ? {} : { fileServer }),
-      state: this.parts.approvals.check(key, workflow.id, hash, hosts),
-    };
   }
 
   // ----- fields. Only in the queue -----
 
   private async postFields(): Promise<void> {
     const { shown, selected } = this;
-    const workflow = shown && selected !== undefined ? byId(shown, selected) : undefined;
+    const workflow = shown && selected !== undefined ? workflowOf(shown, selected) : undefined;
     if (shown && workflow) {
       const { views, fields } = await this.input.resolve(workflow, shown.around);
       this.post({
@@ -439,7 +372,7 @@ export class WorkflowSession implements vscode.Disposable {
   /** The fields of the selected workflow, as the view shows them. */
   private current(): { fields: WorkflowFields; shown: Shown } | undefined {
     const { shown, selected } = this;
-    const workflow = shown && selected !== undefined ? byId(shown, selected) : undefined;
+    const workflow = shown && selected !== undefined ? workflowOf(shown, selected) : undefined;
     return shown && workflow
       ? { shown, fields: fieldsOfWorkflow(workflow, shown.around.server?.text) }
       : undefined;
@@ -475,9 +408,9 @@ export class WorkflowSession implements vscode.Disposable {
     return this.queue.change(async () => {
       await this.update();
       const { shown } = this;
-      const workflow = shown && byId(shown, id);
+      const workflow = shown && workflowOf(shown, id);
       return workflow && !this.isDisposed
-        ? this.reviewOf(workflow, shown, await this.input.filledServer(workflow, shown.around))
+        ? this.preparation.target(workflow, shown, shown.around)
         : undefined;
     });
   }
@@ -536,67 +469,28 @@ export class WorkflowSession implements vscode.Disposable {
     }
   }
 
-  /** The state of the file and of all values at the start of a run. */
+  /** Tells the view what the preparation found. undefined: the workflow cannot run. */
   private async prepare({
-    workflow: id,
+    workflow,
     upTo,
     allowEmpty,
   }: Message<'run'>): Promise<PreparedRun | { review: ReviewTarget } | undefined> {
-    const state = await this.parts.service.read(this.host.uri);
-    if (!state.ok) {
-      warn(stateText(state));
-      return undefined;
+    const prepared = await this.preparation.prepare(workflow, { upTo, allowEmpty });
+    if (prepared.views) {
+      this.post({ type: 'fields', workflow, ...prepared.views });
     }
-    const workflow = byId(state, id);
-    if (!workflow || (upTo !== undefined && !workflow.steps.some((step) => step.id === upTo))) {
-      warn(vscode.l10n.t('This workflow or step is no longer in the file.'));
-      return undefined;
+    switch (prepared.kind) {
+      case 'ready':
+        return prepared.run;
+      case 'review':
+        return { review: prepared.target };
+      case 'empty':
+        this.post({ type: 'emptyFields', names: prepared.names });
+        return undefined;
+      case 'problem':
+        warn(prepared.text);
+        return undefined;
     }
-    const around = await this.around(state);
-    const { fields, views, values } = await this.input.resolve(workflow, around);
-    this.post({ type: 'fields', workflow: id, fields: views, problems: fields.problems });
-    const [problem] = fields.problems;
-    if (problem) {
-      warn(problemLine(problem));
-      return undefined;
-    }
-    if (needsServer(workflow) && !around.server) {
-      warn(
-        vscode.l10n.t(
-          'An address of this workflow starts with "/", but there is no server. Add "server" to the file, or "openapi" with the path of an OpenAPI file.',
-        ),
-      );
-      return undefined;
-    }
-    const failed = views.find(({ status }) => status === 'error');
-    if (failed) {
-      warn(vscode.l10n.t('{0}: {1}', failed.name, failed.message ?? ''));
-      return undefined;
-    }
-    const names = allowEmpty
-      ? []
-      : emptyNames({ fields: fields.fields, sources: new Map() }, values);
-    if (names.length > 0) {
-      this.post({ type: 'emptyFields', names });
-      return undefined;
-    }
-    const server = await this.input.filledServer(workflow, around, values);
-    const review = await this.reviewOf(workflow, { ...state, around }, server);
-    if (review.state !== 'approved') {
-      return { review };
-    }
-    const usesDotenv = fields.fields.some(({ type }) => type === 'dotenv');
-    return {
-      input: {
-        workflow,
-        // With its placeholders: the runner fills in the same values, asks for them and hides them.
-        ...(around.server === undefined ? {} : { server: around.server.text }),
-        hosts: review.hosts,
-        values,
-        fields,
-      },
-      environment: usesDotenv ? (await around.dotenv()).name : undefined,
-    };
   }
 
   /**

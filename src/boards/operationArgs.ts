@@ -118,7 +118,7 @@ export const line =
   };
 
 /** A text with line breaks and tabs. With min 0 it can be empty. */
-const longText =
+export const longText =
   (min: 0 | 1, max: number): Check<string> =>
   (value, where) => {
     if (

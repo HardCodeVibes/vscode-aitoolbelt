@@ -9,13 +9,13 @@
  */
 
 import type { Parsed } from '../bridge/checks';
+import { AITOOLS_CONTAINER_FOLDER } from '../environment/agentPaths';
 import { cutName } from './format';
 import { commentCount } from './operations';
 import { boardRevision, cardRevision } from './revision';
 import type { GetBoardArgs, GetCardsArgs } from './toolArgs';
 import { childrenOf, openBlockers } from './tree';
 import {
-  AITOOLS_CONTAINER_FOLDER,
   CARD_STATUSES,
   type Actor,
   type Board,

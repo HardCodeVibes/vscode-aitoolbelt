@@ -31,11 +31,12 @@ vi.mock('vscode', async () => {
   return fake;
 });
 
-// It imports a Markdown file, which only the build of esbuild can read.
+// Only the build of esbuild can read a Markdown file.
 vi.mock('../src/apps/agentTools', () => ({}));
+vi.mock('../src/workflows/agent/workflowDocumentation.md', () => ({ default: '# The text' }));
 
 import { BoardService } from '../src/boards/boardService';
-import { MAX_UPDATES_PER_HOUR } from '../src/boards/callLimits';
+import { MAX_READS_PER_HOUR, MAX_UPDATES_PER_HOUR } from '../src/bridge/callLimits';
 import { LIMIT_TEXT } from '../src/boards/toolTexts';
 import { BridgeManager } from '../src/bridge/bridgeManager';
 
@@ -48,6 +49,11 @@ import {
 } from '../src/bridge/protocol';
 import { BRIDGE_TOOLS, toolsHash } from '../src/bridge/tools';
 import type { ProgressStore } from '../src/progress/store';
+import { READ_LIMIT_TEXT, repeatedAnswerText } from '../src/workflows/agent/limitedRead';
+import { SUGGESTIONS_KEY } from '../src/workflows/agent/suggestionStore';
+import { Approvals } from '../src/workflows/approval';
+import type { WorkflowParts } from '../src/workflows/workflowParts';
+import { WorkflowService } from '../src/workflows/workflowService';
 import { host, resetHost, uriOf } from './helpers/boardVscode';
 
 let dir: string;
@@ -222,26 +228,33 @@ describe('board tools behind the bridge', () => {
   const board = '/workspace/.aitools/boards/shop.ai-board';
   let manager: BridgeManager;
   let boards: BoardService;
+  let workflows: WorkflowService;
   let folder: string;
+  const suggestionUpdate = vi.fn(() => Promise.resolve());
 
   beforeEach(() => {
     resetHost();
+    suggestionUpdate.mockClear();
     folder = join(dir, 'env');
     mkdirSync(join(folder, 'workspace', '.aitools'), { recursive: true });
     writeFileSync(join(folder, 'docker-compose.yaml'), '');
     host.progress.folders = [{ uri: uriOf(folder), name: 'env' }];
     boards = new BoardService();
-    manager = new BridgeManager(
-      {} as vscode.ExtensionContext,
-      undefined as unknown as ProgressStore,
-      boards,
-    );
+    workflows = new WorkflowService(new Approvals({} as vscode.Memento));
+    const context = {
+      workspaceState: { get: () => undefined, update: suggestionUpdate },
+    } as unknown as vscode.ExtensionContext;
+    manager = new BridgeManager(context, undefined as unknown as ProgressStore, boards, {
+      context,
+      service: workflows,
+    } as unknown as WorkflowParts);
     manager.update([uriOf(folder) as unknown as vscode.Uri]);
   });
 
   afterEach(() => {
     manager.dispose();
     boards.dispose();
+    workflows.dispose();
   });
 
   async function agent(): Promise<(name: string, args: object) => Promise<string>> {
@@ -316,6 +329,43 @@ describe('board tools behind the bridge', () => {
     );
   }, 20_000);
 
+  it('says what to do with a workflow that is too large for a call', async () => {
+    const tool = await agent();
+    const answer = await tool('vscode_submit_workflow', {
+      path: '/workspace/.aitools/api/shop.http-workflows',
+      workflow: { id: 'big', title: 'Big', description: 'x'.repeat(70 * 1024), steps: [] },
+    });
+    expect(answer).toBe(
+      'The workflow is too large: a call has at most 64 KB. Write it into the file yourself. The user reviews it before its first run.',
+    );
+  }, 20_000);
+
+  it('stores a suggested workflow', async () => {
+    const tool = await agent();
+    const answer = await tool('vscode_submit_workflow', {
+      path: '/workspace/.aitools/api/shop.http-workflows',
+      workflow: { id: 'list', title: 'List', steps: [] },
+    });
+    expect(answer).toContain('Round: 1 of at most 20.');
+    expect(suggestionUpdate).toHaveBeenCalledWith(SUGGESTIONS_KEY, expect.anything());
+  }, 20_000);
+
+  it('takes a run request, and names what is wrong with it', async () => {
+    const tool = await agent();
+    const answer = await tool('vscode_run_workflow', {
+      path: '/workspace/.aitools/api/none.http-workflows',
+      id: 'buy',
+      reason: 'To check it.',
+    });
+    expect(answer).toContain('/workspace/.aitools/api/none.http-workflows does not exist');
+  }, 20_000);
+
+  it('reads only runs that an agent asked for', async () => {
+    const tool = await agent();
+    const answer = await tool('vscode_get_workflow_run', { requestId: 'none' });
+    expect(answer).toContain('There is no run request "none".');
+  }, 20_000);
+
   it('says that an update without an answer may be saved', async () => {
     register(
       await startWindow(BRIDGE_TOOLS, {
@@ -359,6 +409,50 @@ describe('board tools behind the bridge', () => {
     manager.update([]);
     manager.update([uriOf(folder) as unknown as vscode.Uri]);
     expect((await list()).text).toContain('Do not call this tool again');
+  });
+
+  it('refuses the fourth same call for endpoints, but not another one', async () => {
+    const endpoints = (args: Record<string, unknown>) =>
+      manager['callTool'](uriOf(folder).toString(), 'vscode_get_api_endpoints', args, undefined);
+    for (let call = 0; call < 3; call++) {
+      expect((await endpoints({})).text).toContain('No OpenAPI file is known');
+    }
+    const { isError, text } = await endpoints({});
+    expect(isError).toBe(true);
+    expect(text).toMatch(/^You already got this answer 3 times\. Stop /);
+    expect((await endpoints({ path: '/workspace/a.yaml' })).text).toContain('does not exist');
+  });
+
+  it.each([
+    { name: 'vscode_get_workflows', text: 'There are no workflows', max: 3 },
+    // Several subagents of one environment read it.
+    { name: 'vscode_get_workflow_documentation', text: '# The text', max: 10 },
+  ])('answers the same call of $name $max times, then refuses it', async ({ name, text, max }) => {
+    const tool = (args: Record<string, unknown>) =>
+      manager['callTool'](uriOf(folder).toString(), name, args, undefined);
+    for (let call = 0; call < max; call++) {
+      const answer = await tool({});
+      expect(answer.isError).toBe(false);
+      expect(answer.text).toContain(text);
+    }
+    expect(await tool({})).toEqual({ isError: true, text: repeatedAnswerText(max) });
+    expect(repeatedAnswerText(max)).toContain(`this answer ${String(max)} times. Stop`);
+    expect((await tool({ other: 1 })).text).toContain('unknown field: other');
+  });
+
+  it('refuses call 601 for endpoints in an hour, with a count of its own', async () => {
+    const environment = uriOf(folder).toString();
+    const endpoints = (name: string) =>
+      manager['callTool'](environment, 'vscode_get_api_endpoints', { [name]: 1 }, undefined);
+    for (let call = 1; call <= MAX_READS_PER_HOUR; call++) {
+      expect((await endpoints('x' + String(call))).text).toMatch(
+        /unknown field: .+ Correct it once, then stop and tell the user\.$/,
+      );
+    }
+    expect(await endpoints('x')).toEqual({ isError: true, text: READ_LIMIT_TEXT });
+    expect(READ_LIMIT_TEXT).toContain('Stop');
+    const boardList = await manager['callTool'](environment, 'vscode_list_boards', {}, undefined);
+    expect(boardList.isError).toBe(false);
   });
 });
 

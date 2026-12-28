@@ -37,6 +37,16 @@ export interface RunHost {
    * step "running" is not known yet: ignore it.
    */
   progress(steps: readonly StepRun[], running: string | undefined): void;
+  /**
+   * Gets each request of a script before it is sent, and again with its answer: the run does not have them.
+   * "mask" hides the values of fields in a text like in the run, at the end of the run too. It must not throw.
+   */
+  exchanged?(mask: (text: string) => string, request: ApiRequest, response?: ApiResponse): void;
+  /**
+   * Gets each signature that a script made with a secret as key. Who has it can use it like a password for the
+   * signed text, and can find a short secret by trying all values. It must not throw.
+   */
+  signed?(signature: string): void;
   now(): number;
 }
 
@@ -59,6 +69,8 @@ export class StepError extends Error {
   constructor(
     message: string,
     readonly line?: number,
+    /** See StepRun. */
+    readonly internal?: true,
   ) {
     super(message);
   }

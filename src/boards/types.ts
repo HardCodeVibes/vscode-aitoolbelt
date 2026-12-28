@@ -47,11 +47,6 @@ export const AGENT_OPERATIONS = [
   'board',
 ] as const;
 
-/** The folder in the container with all boards that agents can use. */
-export const AITOOLS_CONTAINER_FOLDER = '/workspace/.aitools';
-/** Characters of the path of a board that an agent names. */
-export const MAX_PATH_LENGTH = 1000;
-
 export const LIMITS = {
   fileBytes: 5 * 1024 * 1024,
   cards: 2000,

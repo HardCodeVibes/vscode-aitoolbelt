@@ -168,6 +168,29 @@
   overflow-wrap: anywhere;
 }
 
+/* The linked files come right after the file that they do not belong to. */
+.wf-file:not(:last-child) {
+  margin-top: 0;
+}
+
+/* Both lists shrink in a small window. At least one row of each stays: 48px, and 38px for the heading. */
+.wf-list > .wf-rows:not(:empty) {
+  min-height: 48px;
+}
+
+/* A part of the second row shows that there is more. */
+.wf-list > .wf-rows:has(> :nth-child(2)) {
+  min-height: 72px;
+}
+
+.wf-linked {
+  display: flex;
+  flex: 0 1 auto;
+  flex-direction: column;
+  min-height: 86px;
+  border-top: 1px solid var(--line);
+}
+
 .wf-new {
   display: grid;
   gap: 6px;
@@ -400,13 +423,6 @@
   overflow-wrap: anywhere;
 }
 
-.wf-state {
-  display: inline-flex;
-  flex: none;
-  gap: 4px;
-  align-items: center;
-}
-
 .wf-unsaved .codicon {
   color: var(--vscode-editorWarning-foreground);
 }
@@ -574,6 +590,10 @@
   .wf-list {
     border-right: 0;
     border-bottom: 1px solid var(--line);
+  }
+
+  .wf-linked {
+    flex: none;
   }
 
   .wf-rows {

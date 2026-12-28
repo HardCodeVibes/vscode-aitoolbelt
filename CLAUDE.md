@@ -34,38 +34,40 @@ It also has a table editor: custom editors for table files. Only CSV and TSV hav
 It also has Kanban boards: a custom editor for `.ai-board` files, three commands and four MCP tools.
 It also has an API client: a custom editor for OpenAPI files (JSON, YAML) and two commands.
 It also has API workflows: a mode of the API client, a custom editor for `.http-workflows` files and two commands.
+It also has API tools for agents: six MCP tools, pages for suggestions and run requests, and one command.
 
 ### Features
 
-| Command (Command Palette)           | ID                                   |
-| ----------------------------------- | ------------------------------------ |
-| AI Tools: Create coding environment | `aitoolbelt.createCodingEnvironment` |
-| AI Tools: Open coding environment   | `aitoolbelt.openCodingEnvironment`   |
-| AI Tools: Open coding sessions      | `aitoolbelt.openCodingSessions`      |
-| AI Tools: Update coding environment | `aitoolbelt.updateCodingEnvironment` |
-| AI Tools: Set up VS Code bridge     | `aitoolbelt.setUpBridge`             |
-| AI Tools: Remove VS Code bridge     | `aitoolbelt.removeBridge`            |
-| AI Tools: Show changelog            | `aitoolbelt.showChangelog`           |
-| AI Tools: Open prompt form          | `aitoolbelt.openPromptForm`          |
-| AI Tools: Open prompt text          | `aitoolbelt.openPromptText`          |
-| AI Tools: Submit text (editor menu) | `aitoolbelt.submitText`              |
-| AI Tools: Send text (editor menu)   | `aitoolbelt.sendText`                |
-| AI Tools: Create app                | `aitoolbelt.createApp`               |
-| AI Tools: Run app                   | `aitoolbelt.runApp`                  |
-| AI Tools: Run AI app (Explorer)     | `aitoolbelt.runAiApp`                |
-| AI Tools: Show app reviews          | `aitoolbelt.showAppReviews`          |
-| AI Tools: Open as table             | `aitoolbelt.openAsTable`             |
-| AI Tools: Open as text              | `aitoolbelt.openTableAsText`         |
-| AI Tools: Show AI progress          | `aitoolbelt.showProgress`            |
-| AI Tools: Open handover             | `aitoolbelt.openHandover`            |
-| AI Tools: Open handover as JSON     | `aitoolbelt.openHandoverAsJson`      |
-| AI Tools: Create board              | `aitoolbelt.createBoard`             |
-| AI Tools: Open board                | `aitoolbelt.openBoard`               |
-| AI Tools: Open board as JSON        | `aitoolbelt.openBoardAsJson`         |
-| AI Tools: Open as API client        | `aitoolbelt.openApiClient`           |
-| AI Tools: Open API file as text     | `aitoolbelt.openApiFileAsText`       |
-| AI Tools: Create workflows file     | `aitoolbelt.createWorkflowsFile`     |
-| AI Tools: Open workflows as JSON    | `aitoolbelt.openWorkflowsAsJson`     |
+| Command (Command Palette)            | ID                                   |
+| ------------------------------------ | ------------------------------------ |
+| AI Tools: Create coding environment  | `aitoolbelt.createCodingEnvironment` |
+| AI Tools: Open coding environment    | `aitoolbelt.openCodingEnvironment`   |
+| AI Tools: Open coding sessions       | `aitoolbelt.openCodingSessions`      |
+| AI Tools: Update coding environment  | `aitoolbelt.updateCodingEnvironment` |
+| AI Tools: Set up VS Code bridge      | `aitoolbelt.setUpBridge`             |
+| AI Tools: Remove VS Code bridge      | `aitoolbelt.removeBridge`            |
+| AI Tools: Show changelog             | `aitoolbelt.showChangelog`           |
+| AI Tools: Open prompt form           | `aitoolbelt.openPromptForm`          |
+| AI Tools: Open prompt text           | `aitoolbelt.openPromptText`          |
+| AI Tools: Submit text (editor menu)  | `aitoolbelt.submitText`              |
+| AI Tools: Send text (editor menu)    | `aitoolbelt.sendText`                |
+| AI Tools: Create app                 | `aitoolbelt.createApp`               |
+| AI Tools: Run app                    | `aitoolbelt.runApp`                  |
+| AI Tools: Run AI app (Explorer)      | `aitoolbelt.runAiApp`                |
+| AI Tools: Show app reviews           | `aitoolbelt.showAppReviews`          |
+| AI Tools: Open as table              | `aitoolbelt.openAsTable`             |
+| AI Tools: Open as text               | `aitoolbelt.openTableAsText`         |
+| AI Tools: Show AI progress           | `aitoolbelt.showProgress`            |
+| AI Tools: Open handover              | `aitoolbelt.openHandover`            |
+| AI Tools: Open handover as JSON      | `aitoolbelt.openHandoverAsJson`      |
+| AI Tools: Create board               | `aitoolbelt.createBoard`             |
+| AI Tools: Open board                 | `aitoolbelt.openBoard`               |
+| AI Tools: Open board as JSON         | `aitoolbelt.openBoardAsJson`         |
+| AI Tools: Open as API client         | `aitoolbelt.openApiClient`           |
+| AI Tools: Open API file as text      | `aitoolbelt.openApiFileAsText`       |
+| AI Tools: Create workflows file      | `aitoolbelt.createWorkflowsFile`     |
+| AI Tools: Open workflows as JSON     | `aitoolbelt.openWorkflowsAsJson`     |
+| AI Tools: Show workflows from agents | `aitoolbelt.showWorkflowReviews`     |
 
 Update this table, `README.md`, `CHANGELOG.md` and the wiki when you add or change a feature. Check the
 website too (section 8, "The website").
@@ -203,6 +205,8 @@ src/
     openFlow.ts                start (never recreate) -> pick agent -> terminal
     update.ts                  pure: version parsing and update summary
     updateFlow.ts              start (never recreate) -> update each installed agent
+    agentPaths.ts              pure: folders below /workspace that agents use
+    agentFiles.ts              finds files below .aitools for agents, real path checks (boards, workflows)
   changelog/                   changelog view
     changelog.ts               pure: reads CHANGELOG.md, compares versions, decides on start
     protocol.ts                pure: messages and texts of the Changelog WebView
@@ -221,6 +225,7 @@ src/
     textTools.ts               pure: tools for text without a file: definitions, checks, texts
     textToolCalls.ts           clipboard popup, languages, editor without a file (VS Code API)
     callWindow.ts              pure: limit of calls in a time
+    callLimits.ts              pure: loop limits of the tools for boards, APIs and workflows
     agentSetup.ts              ask once, set up and remove the agent entries
   prompts/                     prompt templates (.ai-prompt) feature
     template.ts                pure: parse, validate and render placeholders
@@ -302,12 +307,12 @@ src/
     operations.ts, operationArgs.ts
                                pure: all changes and their rules, checks of one operation
     links.ts, linkKind.ts      pure: links in Markdown, names of copied files
-    tools.ts, toolArgs.ts, toolTexts.ts, callLimits.ts
-                               the four tools: definitions, arguments, answers, loop limits
+    tools.ts, toolArgs.ts, toolTexts.ts
+                               the four tools: definitions, arguments, answers
     protocol.ts, cardDraft.ts  pure: messages and texts of the view, unsaved text of the dialog
     problemTexts.ts, userText.ts, saveOutcome.ts
                                texts for the user, result of a save
-    boardFiles.ts              finds boards, real path checks, copies files
+    boardFiles.ts              finds boards, copies files
     boardImages.ts             reads the images of a tab: one after the other, with limits
     boardService.ts            the only code that writes a board
     boardTools.ts              runs the tools for the bridge
@@ -389,6 +394,10 @@ src/
     messageChecks.ts           pure: checks of the messages of the client and of its workflows
     places.ts, responseActions.ts, secretQuestion.ts
                                environment of a file, save a response, question before a secret is sent
+    schemaText.ts, endpointText.ts
+                               pure: types and endpoints in short form for agents
+    agentEndpoints.ts, agentApiFiles.ts
+                               tool vscode_get_api_endpoints, OpenAPI files and workflow paths for agents
   workflows/                   API workflows (.http-workflows)
     types.ts, format.ts        pure: file format, limits, checks
     operations.ts, hosts.ts, workflowFields.ts
@@ -401,6 +410,23 @@ src/
     workflowService.ts         the only code that writes a workflow file
     workflowSession.ts         one open file, shared by the API client and the own editor
     workflowEditor.ts          custom editor
+    runPreparation.ts, runExecution.ts, runOpener.ts
+                               check, run and open a workflow, shared by the view and the run requests
+    reviewTab.ts, reviewTarget.ts
+                               tab of a review page, the file that it shows
+    linkedFiles.ts             other workflow files of an OpenAPI file, for the API client
+    agent/                     the tools for agents
+      tools.ts, toolArgs.ts, toolTexts.ts, runText.ts
+                               pure: definitions, arguments, all texts for agents
+      workflowDocumentation.md the text of the tool vscode_get_workflow_documentation
+      workflowTools.ts, workflowFiles.ts, limitedRead.ts
+                               runs the tools, finds the files, limits of reading
+      secretNames.ts, secretFields.ts, agentMask.ts, maskedRun.ts
+                               pure: what is hidden from agents, the masked copy of a run
+      suggestionStore.ts, runRequestStore.ts
+                               pure: suggestions, run requests and all loop limits
+      suggestionPage.ts, runRequestPage.ts, runRequestPages.ts, agentUi.ts
+                               pages, messages, list, result to the agent
     engine/                    scripts in a Worker: worker.ts (entry of dist/scriptWorker.mjs),
                                QuickJS, MicroPython and its locks, client.ts
   sessions/                    coding sessions feature
@@ -424,7 +450,7 @@ src/
     board/                     "Board" UI (rows, cards, dialog, drag and drop)
     api/                       "API Client" UI (endpoints, request, fields, response, history)
       workflows/               UI of the workflows, also in the editor "API Workflows"
-    workflowReview/            "Workflow Review" UI
+    workflowReview/            "Workflow Review" UI, also "Workflow Suggestion" and "Run Request"
     shared/                    code editor (CodeMirror), colors of HTTP text, typed values
     StatusIcon.tsx             status icon, used by both
   utils/                       small helpers (docker, exec, tasks, folders, WebView HTML)
@@ -491,7 +517,8 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   (bundler Worker, package install, app files, snapshot, cache and save code) may use `node:fs`,
   because the extension runs where the files are (see section 9). The same is true for the archive code in
   `src/archives/`, but not for its pure modules: 7-Zip needs real paths. Path checks of the bridge, the
-  mockups, the boards and the API client may use `realpath` and `stat` of `node:fs`, because `vscode.workspace.fs` cannot resolve links.
+  mockups, the API client and the files of agents (`src/environment/agentFiles.ts`: boards and workflows) may use
+  `realpath` and `stat` of `node:fs`, because `vscode.workspace.fs` cannot resolve links.
   The Worker of the workflow scripts may use `node:fs` to read its two WASM files.
 - **Never use `unzipper` or the `stream` API of ExcelJS.** ExcelJS 4.4.0 brings an `unzipper` with a
   security hole (GHSA-2756-j7rr-9464: a prepared ZIP file can write outside of the target folder).
@@ -549,6 +576,12 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   `node_modules` handling, the React version, the review flow), check the text that the tool
   `vscode_get_app_documentation` returns. It MUST stay complete, short and correct. Update it in
   the same task.
+- **The workflow documentation stays current.** After every change of the workflows (file format, placeholders, `ctx`,
+  limits, review, runs), check `src/workflows/agent/workflowDocumentation.md`, the text of the tool
+  `vscode_get_workflow_documentation`. Update it in the same task.
+- **An agent is not trusted.** A tool call never saves or runs a workflow. An agent MUST NEVER get a secret value, a
+  credential from an answer, a path of the host, or a run that no agent of its environment asked for. Hiding
+  has limits (wiki page API-Workflows): NEVER write that an agent "never" sees secret values.
 
 ### Formatting and linting
 
@@ -738,6 +771,16 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-28 | Workflows for agents: a run that an agent asks for reads `file` fields only inside of `workspace`, also after links. Runs of the user keep the old rule.                                                                                |
+| 2026-12-28 | Workflows for agents: a suggestion is compared only with a version that the user approved. The page warns when the file has another one.                                                                                                |
+| 2026-12-27 | Workflows for agents: an agent only suggests and asks. Saving never runs anything. Every run needs a click on **Run Once**, there is no "always allow".                                                                                 |
+| 2026-12-27 | Workflows for agents: only `.http-workflows` files below `workspace/.aitools`, and OpenAPI files below `workspace`.                                                                                                                     |
+| 2026-12-27 | Workflows for agents: limits per environment are 3 open suggestions, 20 rounds, 7 days, 1 open run request, 20 per hour, 30 minutes, and 10 minutes pause after **Deny**.                                                               |
+| 2026-12-27 | Workflows for agents: the user picks for each run what the agent gets: the steps (first choice) or only passed or failed. The choice is not remembered.                                                                                 |
+| 2026-12-27 | Workflows for agents: agents read a masked copy of the run. Results of `ctx.hmac` with a secret key are hidden under every name.                                                                                                        |
+| 2026-12-27 | Workflows for agents: runs of agents are in the run list of the user, with the name of the agent.                                                                                                                                       |
+| 2026-12-27 | Workflows for agents: in the API client, workflow files of `.aitools/api` are only links (**Linked Files**). They are edited in the editor "API Workflows".                                                                             |
+| 2026-12-27 | Boards and workflows: the path checks for files of agents are in `src/environment/agentFiles.ts` (only `realpath`).                                                                                                                     |
 | 2026-12-27 | Release: a pushed version tag also publishes to Open VSX, with a token until Trusted Publishing is set up there.                                                                                                                        |
 | 2026-12-27 | Workflows: the approval covers the content, the hosts, and the `server` text of the file. Another server is covered only by its host.                                                                                                   |
 | 2026-12-27 | Workflows: own workflows run at once. Workflows from outside, and changes outside of the view, need the review page first.                                                                                                              |

@@ -5,6 +5,7 @@
 /** Argument checks of the board tools. Pure. Errors name the field, so the agent can correct it. */
 
 import { type Parsed, hasHiddenCharacters } from '../bridge/checks';
+import { AITOOLS_CONTAINER_FOLDER, MAX_PATH_LENGTH } from '../environment/agentPaths';
 import {
   ArgumentError,
   choice,
@@ -17,13 +18,11 @@ import {
   wholeNumber,
 } from './operationArgs';
 import {
-  AITOOLS_CONTAINER_FOLDER,
   BOARD_EXTENSION,
   CARD_PRIORITIES,
   CARD_STATUSES,
   CARD_TYPES,
   LIMITS,
-  MAX_PATH_LENGTH,
   type BoardOperation,
   type CardPriority,
   type CardStatus,
@@ -78,7 +77,7 @@ function readPath(value: unknown): string {
 }
 
 /** The field as an object to spread, or nothing if it is missing. */
-function optional<K extends string, T>(
+export function optional<K extends string, T>(
   a: Record<string, unknown>,
   key: K,
   check: (value: unknown, where: string) => T,

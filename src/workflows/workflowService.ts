@@ -23,10 +23,11 @@ import {
   withoutCr,
 } from '../utils/savedDocuments';
 import type { SaveOutcome } from '../utils/saveOutcome';
+import { agentPlaceOf } from './agent/workflowFiles';
 import { type Approval, type Approvals, changedApproval, newApproval } from './approval';
 import { type ReadWorkflows, readWorkflows } from './format';
 import { canUseServer, coveredServer, hostsOfWorkflow } from './hosts';
-import { changeWorkflows } from './operations';
+import { applySuggestion, changeWorkflows, problemLine } from './operations';
 import { baseRevision, workflowHash } from './revision';
 import {
   type FileProblem,
@@ -58,6 +59,16 @@ export type WorkflowChange =
   { ok: true; text: string; scripts?: string[] } | { ok: false; message: string; stale?: true };
 
 type ReadFile = Extract<ReadWorkflows, { ok: true }>;
+
+/** One change of a file. */
+interface FileChange {
+  /** The new text, or why there is none. "before" is '' when the file is missing. */
+  change: (before: string, isMissing: boolean) => WorkflowChange;
+  /** What changes in the approvals, if the save works. */
+  approvals: (key: string, before: string, after: string) => Map<string, Approval | undefined>;
+  /** Makes the folder of a new file. Only where agents can write: it follows no link. */
+  createFolder?: () => Promise<unknown>;
+}
 
 export const WORKFLOWS_EXTENSION = '.http-workflows';
 const FILE_MB = WORKFLOW_LIMITS.fileBytes / (1024 * 1024);
@@ -277,16 +288,89 @@ export class WorkflowService extends SavedDocuments {
     server: string | undefined,
     base: string | undefined,
   ): Promise<WorkflowChange> {
+    return this.changeFile(uri, () => ({
+      change: (before, isMissing) => {
+        if (isMissing && operation.op !== 'addWorkflow') {
+          return refused(diskError('missing'));
+        }
+        const old = readWorkflows(before);
+        if (!old.ok) {
+          return refused(old.problem.message);
+        }
+        const revision = baseRevision(old.raw, operation);
+        if (revision !== null && (revision === undefined || revision !== base)) {
+          return stale();
+        }
+        return changeWorkflows(before, operation);
+      },
+      approvals: (key, before, after) =>
+        before === after ? new Map() : this.approvalsAfter(key, operation, before, after, server),
+    }));
+  }
+
+  /**
+   * The user saves a workflow that an agent suggested. Only for the files that agents can use. The
+   * approval covers exactly this content and these hosts, and all other workflows stay as they are.
+   *
+   * "base" is the revision of the workflow that the user compared it with, or null for a new workflow.
+   * "openapi" is the link of a new file: a file that is there keeps its own. "fileServer" is the server of
+   * the file that the user saw, see ReviewTarget. If the workflow or this server has changed since then,
+   * nothing is written, and the answer is "stale".
+   */
+  saveSuggestion(
+    uri: vscode.Uri,
+    workflow: Data,
+    base: string | null,
+    hosts: readonly string[],
+    openapi?: string,
+    fileServer?: string,
+  ): Promise<WorkflowChange> {
+    /** The workflow in the text after the change. */
+    const savedIn = (text: string) => {
+      const file = readWorkflows(text);
+      return file.ok ? partsOf(file, String(workflow['id']), undefined) : undefined;
+    };
+    return this.changeFile(uri, async () => {
+      const place = await agentPlaceOf(uri);
+      return (
+        place && {
+          createFolder: place.createFolder,
+          change: (before) => {
+            const result = applySuggestion(before, workflow, base, openapi);
+            if (!result.ok) {
+              return result.reason === 'broken' ? refused(problemLine(result.problem)) : stale();
+            }
+            return savedIn(result.text)?.fileServer === fileServer ? result : stale();
+          },
+          approvals: (_key, _before, after) => {
+            const saved = savedIn(after);
+            return new Map(
+              saved
+                ? [[saved.workflow.id, newApproval(saved.hash, hosts, saved.workflow, fileServer)]]
+                : [],
+            );
+          },
+        }
+      );
+    });
+  }
+
+  /** Runs in the queue of the file. "prepare" gives undefined when nobody may write at this place. */
+  private changeFile(
+    uri: vscode.Uri,
+    prepare: () => FileChange | undefined | Promise<FileChange | undefined>,
+  ): Promise<WorkflowChange> {
     return this.inOrder(uri, async (key): Promise<WorkflowChange> => {
       if (!vscode.workspace.isTrusted) {
         return refused(untrusted());
       }
-      if (!isOnDisk(uri) || !isWorkflowsFile(uri.path)) {
+      const work = isOnDisk(uri) && isWorkflowsFile(uri.path) ? await prepare() : undefined;
+      if (!work) {
         return refused(vscode.l10n.t('Workflows cannot be saved in this place.'));
       }
       const noFile = await this.sizeProblem(uri);
       if (noFile === 'missing') {
-        return this.create(uri, operation, server);
+        return this.create(uri, work);
       }
       if (noFile !== undefined) {
         return refused(diskError(noFile));
@@ -311,15 +395,7 @@ export class WorkflowService extends SavedDocuments {
         return refused(changedOnDisk());
       }
       this.rememberSame([document], disk.text);
-      const old = readWorkflows(before);
-      if (!old.ok) {
-        return refused(old.problem.message);
-      }
-      const revision = baseRevision(old.raw, operation);
-      if (revision !== null && (revision === undefined || revision !== base)) {
-        return stale();
-      }
-      const change = changeWorkflows(before, operation);
+      const change = work.change(before, false);
       if (!change.ok) {
         return change;
       }
@@ -327,12 +403,13 @@ export class WorkflowService extends SavedDocuments {
       if (this.isTooLarge(document, after)) {
         return refused(tooLarge());
       }
+      const approvals = work.approvals(key, before, after);
       if (after === before) {
+        await this.storeApprovals(key, approvals);
         return { ...change, text: disk.text };
       }
       // Before the write: an approval that comes during it is for the old text.
       this.rememberApprovals(key, before);
-      const approvals = this.approvalsAfter(key, operation, before, after, server);
       const saved = await this.write(document, key, after);
       if (saved.outcome !== 'saved') {
         return refused(saveError(saved.outcome));
@@ -345,18 +422,12 @@ export class WorkflowService extends SavedDocuments {
     }).catch(() => refused(notSaved()));
   }
 
-  private async create(
-    uri: vscode.Uri,
-    operation: WorkflowOperation,
-    server: string | undefined,
-  ): Promise<WorkflowChange> {
-    if (operation.op !== 'addWorkflow') {
-      return refused(diskError('missing'));
-    }
-    const change = changeWorkflows('', operation);
+  private async create(uri: vscode.Uri, work: FileChange): Promise<WorkflowChange> {
+    const change = work.change('', true);
     if (!change.ok) {
       return change;
     }
+    await work.createFolder?.();
     const isWritten = await writeNewFile(
       vscode.Uri.joinPath(uri, '..'),
       path.posix.basename(uri.path),
@@ -366,7 +437,7 @@ export class WorkflowService extends SavedDocuments {
       return refused(changedOnDisk());
     }
     const key = await fileKey(uri);
-    await this.storeApprovals(key, this.approvalsAfter(key, operation, '', change.text, server));
+    await this.storeApprovals(key, work.approvals(key, '', change.text));
     this.rememberApprovals(key, change.text);
     return change;
   }

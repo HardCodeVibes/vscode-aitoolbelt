@@ -508,6 +508,7 @@ describe('operation', () => {
     ]);
     expect(operation.body).toEqual({
       contentType: 'multipart/form-data',
+      required: true,
       schema: {
         type: 'object',
         required: ['n'],

@@ -123,6 +123,19 @@ describe('add, read and list', () => {
     expect(await filesOf(FILE)).toEqual([`${id}.0.body`, `${id}.json`]);
   });
 
+  it('keeps the agent of a run, and reads old runs without one', async () => {
+    const old = await store.add(FILE, run());
+    const id = await store.add(FILE, run([step('a')], { agent: 'Claude Code', agentRunId: old }));
+    expect(await store.read(FILE, id)).toMatchObject({ agent: 'Claude Code', agentRunId: old });
+    expect(await store.read(FILE, old)).not.toHaveProperty('agent');
+    const lines = await store.list(FILE);
+    expect(lines).toMatchObject([{ id, agent: 'Claude Code' }, { id: old }]);
+    expect(lines[1]).not.toHaveProperty('agent');
+    expect(await store.agentRunOf(FILE, id)).toBe(old);
+    expect(await store.agentRunOf(FILE, old)).toBeUndefined();
+    expect(await store.agentRunOf(FILE, '../x')).toBeUndefined();
+  });
+
   it('lists the newest first, with the first failed step', async () => {
     const old = await store.add(FILE, run([step('a')], { at: NOW - 1 }));
     const failed = await store.add(

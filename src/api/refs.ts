@@ -52,6 +52,12 @@ const MAX_SCHEMA_DEPTH = 200;
 /** References that are part of the way to another reference. */
 const MAX_POINTER_HOPS = 20;
 
+/**
+ * IDs of targets whose last part is the name of a schema: a definition, or a file with schemas. Not for
+ * example "#/paths/~1a/get/responses/200/content/application~1json/schema".
+ */
+const NAMED_TARGET = /#(?:|\/[^/]+|.*\/(?:schemas|definitions|\$defs)\/[^/]+)$/;
+
 const TOO_BIG = 'This endpoint is very big. Some parts of its schemas are not shown.';
 
 const SCHEMA_KEYS = new Set([
@@ -103,6 +109,8 @@ export class Budget {
 
 /** The files of one document. Each file is read once. */
 export class RefFiles {
+  /** The references are put in place, so the names of the schemas would get lost. */
+  readonly schemaNames = new WeakMap<Schema, string>();
   private readonly files = new Map<string, Promise<SourceFile | { problem: string }>>();
 
   constructor(
@@ -231,8 +239,11 @@ export class RefReader {
     }
     const target = await this.resolve(ref, file);
     let result: unknown = {};
+    let name: string | undefined;
     if (target) {
-      result = trail.includes(target.id)
+      const isCircle = trail.includes(target.id);
+      name = isCircle || NAMED_TARGET.test(target.id) ? target.name : undefined;
+      result = isCircle
         ? { title: target.name }
         : await this.expand(target.value, target.file, [...trail, target.id], depth + 1);
     }
@@ -240,10 +251,18 @@ export class RefReader {
     const mode = schemaTextMode(value) ?? schemaTextMode(base);
     const beside = await this.expandKeys(value, file, trail, depth, mode, '$ref');
     if (Object.keys(beside).length === 0) {
-      return result;
+      return this.named(result, name);
     }
     // References with keys beside them can copy the same big schema again and again.
-    return this.spend(mergeSize(base)) ? mergeSchemas(base, beside) : beside;
+    return this.named(this.spend(mergeSize(base)) ? mergeSchemas(base, beside) : beside, name);
+  }
+
+  /** Each result of a reference is a new object, so a name never reaches another schema. */
+  private named(schema: unknown, name: string | undefined): unknown {
+    if (name !== undefined && isData(schema)) {
+      this.files.schemaNames.set(schema, name);
+    }
+    return schema;
   }
 
   private async expandKeys(

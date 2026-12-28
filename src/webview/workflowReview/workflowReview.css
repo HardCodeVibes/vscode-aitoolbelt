@@ -6,10 +6,7 @@
 
 /* The review page of workflows. Only VS Code theme variables (light, dark, high contrast). */
 
-:root {
-  --line: var(--vscode-contrastBorder, var(--vscode-panel-border, var(--vscode-widget-border)));
-  --dim: var(--vscode-descriptionForeground);
-}
+@import '../api/fields.css';
 
 * {
   box-sizing: border-box;
@@ -238,7 +235,8 @@ dd {
   margin-bottom: 5px;
 }
 
-.what dd bdi {
+/* One line for each host and each name. */
+:is(.what, .run-request) dd > bdi {
   display: block;
 }
 
@@ -322,6 +320,14 @@ main {
 
 .markdown pre {
   white-space: pre-wrap;
+}
+
+/* Plain text of an agent, with its line breaks. */
+.message {
+  max-height: 30vh;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 main > .description {
@@ -451,9 +457,128 @@ vscode-button .codicon {
   outline-offset: -1px;
 }
 
+/* ---------- comments on a suggestion ---------- */
+
+.round {
+  flex: none;
+  color: var(--dim);
+}
+
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  max-height: 30vh;
+  padding: 3px 6px;
+  resize: vertical;
+  field-sizing: content;
+  border: 1px solid var(--vscode-contrastBorder, var(--vscode-input-border, var(--dim)));
+  border-radius: 2px;
+  color: var(--vscode-input-foreground);
+  background: var(--vscode-input-background);
+  font: inherit;
+}
+
+textarea::placeholder {
+  color: var(--vscode-input-placeholderForeground);
+}
+
+.step-comment {
+  flex: none;
+  padding: 0 14px 8px;
+}
+
+/* ---------- a run that an agent asks for ---------- */
+
+.run-request {
+  width: 100%;
+  max-width: 684px;
+  margin: 0 auto;
+}
+
+.run-request > .note {
+  margin: 12px 0 0;
+}
+
+.value-fields .field-grid {
+  padding: 4px 0;
+}
+
+.value-fields .note {
+  margin-bottom: 4px;
+}
+
+.agent-value pre {
+  max-height: 20vh;
+  margin: 3px 0 0;
+  padding: 4px 6px;
+  overflow: auto;
+  background: var(--vscode-textCodeBlock-background);
+  font-family: var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.agent-value .codicon {
+  font-size: inherit;
+  vertical-align: text-bottom;
+}
+
+.wf-use-secret {
+  margin-top: 3px;
+  color: var(--vscode-textLink-foreground);
+}
+
+.choice {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: fit-content;
+  padding: 2px 0;
+}
+
+.choice input {
+  margin: 0;
+  accent-color: var(--vscode-focusBorder);
+}
+
+.run-steps {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+}
+
+.run-steps li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: center;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.run-steps bdi {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .run-steps .codicon-modifier-spin {
+    animation: none;
+  }
+}
+
 /* ---------- narrow ---------- */
 
 @media (max-width: 640px) {
+  header {
+    flex-wrap: wrap;
+  }
+
+  .round {
+    flex: 0 1 auto;
+  }
+
   .main {
     flex-direction: column;
   }

@@ -15,7 +15,12 @@ import type { ApiServer } from './types';
 
 const KEY_DRAFTS = 'aitoolbelt.api.drafts';
 const KEY_ENVIRONMENTS = 'aitoolbelt.api.environments';
+const KEY_OPENED = 'aitoolbelt.api.openedFiles';
+const KEY_WORKFLOW_PATHS = 'aitoolbelt.api.workflowPaths';
 const KEY_COPY_FORMAT = 'aitoolbelt.api.copyFormat';
+
+const MAX_OPENED_FILES = 50;
+const MAX_WORKFLOW_PATHS = 200;
 
 export interface Draft {
   text: string;
@@ -44,6 +49,41 @@ export function getDraft(state: vscode.Memento, fileKey: string): Draft | undefi
         ...(typeof endpointId === 'string' ? { endpointId } : {}),
       }
     : undefined;
+}
+
+/** The URIs of the files that the user opened in the client, the newest first. The files can be gone. */
+export function openedFiles(state: vscode.Memento): string[] {
+  const value = state.get<unknown>(KEY_OPENED);
+  return Array.isArray(value) ? value.filter((file) => typeof file === 'string') : [];
+}
+
+export function rememberOpenedFile(state: vscode.Memento, fileKey: string): Thenable<void> {
+  const others = openedFiles(state).filter((file) => file !== fileKey);
+  return state.update(KEY_OPENED, [fileKey, ...others].slice(0, MAX_OPENED_FILES));
+}
+
+/** Container paths that agents got for the workflows of an OpenAPI file, by the URI of this file. */
+export function givenWorkflowPaths(state: vscode.Memento): Map<string, string> {
+  return new Map(
+    Object.entries(readMap(state, KEY_WORKFLOW_PATHS)).filter(
+      (entry): entry is [string, string] => typeof entry[1] === 'string',
+    ),
+  );
+}
+
+export function rememberWorkflowPath(
+  state: vscode.Memento,
+  fileKey: string,
+  containerPath: string,
+): Thenable<void> {
+  const others = [...givenWorkflowPaths(state)].filter(([file]) => file !== fileKey);
+  const all = [...others, [fileKey, containerPath]].slice(-MAX_WORKFLOW_PATHS);
+  return state.update(KEY_WORKFLOW_PATHS, Object.fromEntries(all));
+}
+
+/** The URIs of all files that the user worked with in the client. The files can be gone. */
+export function draftFiles(state: vscode.Memento): string[] {
+  return Object.keys(readMap(state, KEY_DRAFTS));
 }
 
 export function setDraft(state: vscode.Memento, fileKey: string, draft: Draft): Thenable<void> {

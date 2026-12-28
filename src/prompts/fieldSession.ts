@@ -43,6 +43,8 @@ export interface FieldSessionHost {
   changed(what: 'script' | 'path' | 'approval'): void;
   /** Host path of the folder that "file" fields can read without an environment. */
   fileRoot?(): string | undefined;
+  /** Host path of the only folder that "file" fields can read, see "agentFileRoot" of ResolveInput. */
+  agentFileRoot?(): string | undefined;
   /** The names of the secrets that have a stored value. */
   secrets?(): Promise<ReadonlySet<string>>;
   /** The chosen .env file. */
@@ -68,6 +70,8 @@ export class FieldSession implements vscode.Disposable {
   private fieldByName = new Map<string, FieldDefinition>();
   /** Name of a field -> the value that it has until the user types or chooses one. */
   private defaults: ReadonlyMap<string, string> = new Map();
+  /** They count instead of the stored values, and are never stored. */
+  private replacements: Readonly<Record<string, string>> = {};
   private lastEnvironmentKey: string | undefined;
 
   private readonly scriptStates = new Map<string, ScriptRunState>();
@@ -135,13 +139,16 @@ export class FieldSession implements vscode.Disposable {
 
   /**
    * "defaults" are for "text", "multiline", "env" and "file". The one of a file is a path like in the
-   * template, but the user can choose another file.
+   * template, but the user can choose another file. "replacements" count instead of the stored values until
+   * the next call. Only for "text" and "multiline": for a file, it would be a path that nobody chose.
    */
   setFields(
     fields: readonly FieldDefinition[],
     defaults: ReadonlyMap<string, string> = new Map(),
+    replacements: Readonly<Record<string, string>> = {},
   ): void {
     this.defaults = defaults;
+    this.replacements = replacements;
     this.fields = fields.map((field) => {
       const start = field.type === 'env' ? defaults.get(field.name) : undefined;
       return start === undefined || field.argument !== undefined
@@ -163,9 +170,16 @@ export class FieldSession implements vscode.Disposable {
     return base.scheme === 'file' ? fileUri : base.with({ path: fileUri.path });
   }
 
+  /** What the user typed or chose. */
+  private typedValues(): Record<string, string> {
+    const stored = getPromptValues(this.context.workspaceState, this.fileKey);
+    // fromEntries: a field named "__proto__" stays a normal value.
+    return Object.fromEntries([...Object.entries(stored), ...Object.entries(this.replacements)]);
+  }
+
   /** What the user typed or chose, else the default. */
   private storedValues(): Record<string, string> {
-    const stored = getPromptValues(this.context.workspaceState, this.fileKey);
+    const stored = this.typedValues();
     if (this.defaults.size === 0) {
       return stored;
     }
@@ -478,6 +492,10 @@ export class FieldSession implements vscode.Disposable {
     if (fileRoot !== undefined) {
       input.fileRoot = fileRoot;
     }
+    const agentFileRoot = this.host.agentFileRoot?.();
+    if (agentFileRoot !== undefined) {
+      input.agentFileRoot = agentFileRoot;
+    }
     // Only asked when a field needs it. The prompt form has no such fields.
     if (this.host.secrets && fields.some((f) => f.type === 'secret')) {
       input.secrets = await this.host.secrets();
@@ -498,7 +516,7 @@ export class FieldSession implements vscode.Disposable {
     if (startScripts) {
       this.scheduleAutoRuns(environment);
     }
-    const typed = getPromptValues(this.context.workspaceState, this.fileKey);
+    const typed = this.typedValues();
     const names = [...this.defaults.keys()].filter((name) => !Object.hasOwn(typed, name));
     const result = this.resolveFor(this.fields, environment);
     return names.length === 0 ? result : result.then((all) => markDefaults(all, new Set(names)));

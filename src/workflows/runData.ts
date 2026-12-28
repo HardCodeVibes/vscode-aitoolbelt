@@ -34,8 +34,11 @@ export interface StepRun {
   requests?: ScriptRequestRun[];
   debug: { name: string; value: Json }[];
   log: string[];
-  /** "message" is an English detail. */
-  error?: { message: string; line?: number };
+  /**
+   * "message" is an English detail. "internal": it comes from Node.js or an engine and can have a path of the
+   * host, so an agent must not get it.
+   */
+  error?: { message: string; line?: number; internal?: true };
 }
 
 export interface WorkflowRun {
@@ -48,6 +51,10 @@ export interface WorkflowRun {
   state: 'passed' | 'failed' | 'cancelled';
   /** "Run to Here". */
   upTo?: string;
+  /** The name of the agent that asked for this run. */
+  agent?: string;
+  /** The masked copy for the agent, in "agentRuns" of WorkflowParts. */
+  agentRunId?: string;
   steps: StepRun[];
 }
 
@@ -60,4 +67,6 @@ export interface RunLine {
   state: WorkflowRun['state'];
   /** The place of the first failed step, from 0. */
   failedStep?: number;
+  /** The name of the agent that asked for this run. */
+  agent?: string;
 }

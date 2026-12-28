@@ -6,7 +6,7 @@
 
 import { parseHttpText } from '../api/httpText';
 import type { PlaceholderType } from '../prompts/template';
-import { canUseServer, codeOf, hostsOfWorkflow } from './hosts';
+import { canUseServer, codeOf, coveredServer, hostsOfWorkflow } from './hosts';
 import { hiddenCount, withMarks } from './hiddenMarks';
 import type { WorkflowApproval } from './protocol';
 import { calledAddress, hostFieldsOf, shownAddress } from './reviewAddress';
@@ -18,6 +18,7 @@ import type {
   ServerSource,
   WorkflowReviewContent,
 } from './reviewProtocol';
+import { sortedJson } from './revision';
 import { summaryOf } from './summary';
 import type { Workflow, WorkflowStep } from './types';
 import { fieldsOfWorkflow } from './workflowFields';
@@ -33,9 +34,9 @@ export interface ReviewInput {
   /** The real ones, only to compare them. */
   hosts: readonly string[];
   newHosts: readonly string[];
-  /** The last approved version. */
+  /** The version that the page compares with, for example the last approved one. */
   saved: Workflow | undefined;
-  /** The server of the file at the last approval. */
+  /** The server of the file that belongs to "saved". */
   savedServer?: string | undefined;
   /** See "isServerNew" of Approval. */
   isServerNew?: boolean;
@@ -78,6 +79,7 @@ export function reviewContentOf(input: ReviewInput): WorkflowReviewContent {
     return value;
   });
   const { description } = workflow;
+  const before = state === 'changed' ? saved : undefined;
   return {
     file: withMarks(file),
     id: workflow.id,
@@ -93,12 +95,32 @@ export function reviewContentOf(input: ReviewInput): WorkflowReviewContent {
     values: valuesOf(workflow, server),
     changing: changing.map(({ method, count }) => ({ method: withMarks(method), count })),
     scripts,
-    steps: workflow.steps.map((step) => stepOf(step, server)),
+    steps: workflow.steps.map((step) => ({
+      ...stepOf(step, server),
+      ...(before ? changeOf(step, fileServer, before, savedServer) : {}),
+    })),
     unknown: unknownFields(workflow).map(withMarks),
     hidden,
     json: jsonOf(workflow, fileServer),
-    ...(state === 'changed' && saved ? { saved: jsonOf(saved, savedServer) } : {}),
+    ...(before ? { saved: jsonOf(before, savedServer) } : {}),
   };
+}
+
+/** A step that calls the server of the file is another one when this server is another one. */
+function changeOf(
+  step: WorkflowStep,
+  server: string | undefined,
+  saved: Workflow,
+  savedServer: string | undefined,
+): Pick<ReviewStep, 'change'> {
+  const old = saved.steps.find(({ id }) => id === step.id);
+  if (!old) {
+    return { change: 'new' };
+  }
+  const isSame =
+    sortedJson(old) === sortedJson(step) &&
+    coveredServer(only(old), savedServer) === coveredServer(only(step), server);
+  return isSame ? {} : { change: 'changed' };
 }
 
 /** An address that starts with "/" has the server before it. */

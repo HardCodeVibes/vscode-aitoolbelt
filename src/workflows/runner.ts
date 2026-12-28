@@ -150,8 +150,12 @@ class Runner {
     const shown = (message: string): string =>
       this.mask.text(message).slice(0, SCRIPT_LIMITS.errorLength);
     if (error instanceof StepError) {
-      const { message, line } = error;
-      return { message: shown(message), ...(line === undefined ? {} : { line }) };
+      const { message, line, internal } = error;
+      return {
+        message: shown(message),
+        ...(line === undefined ? {} : { line }),
+        ...(internal === undefined ? {} : { internal }),
+      };
     }
     if (this.limit.signal.aborted) {
       return { message: `The run took longer than ${String(RUN_LIMITS.runMs / 60_000)} minutes.` };
@@ -167,7 +171,7 @@ class Runner {
       return { message: 'The data of this step or of an earlier one is too deep or too big.' };
     }
     const text = error instanceof Error ? error.message : String(error);
-    return { message: shown('Unexpected error: ' + text) };
+    return { message: shown('Unexpected error: ' + text), internal: true };
   }
 
   /** The view can be closed. That must not end the run. */
@@ -239,6 +243,12 @@ class Runner {
         await allowed;
         return this.send(request, callActive);
       },
+      exchanged: (request, response) => {
+        this.host.exchanged?.((text) => this.mask.text(text), request, response);
+      },
+      signed: (signature) => {
+        this.host.signed?.(signature);
+      },
       changed: () => {
         timer ??= setTimeout(() => {
           timer = undefined;
@@ -264,7 +274,7 @@ class Runner {
       refusal.signal.throwIfAborted();
       if (!result.ok) {
         signal.throwIfAborted();
-        throw new StepError(result.message, result.line);
+        throw new StepError(result.message, result.line, result.internal);
       }
       this.results.set(step.id, result.value);
       run.result = this.mask.data(result.value);

@@ -43,6 +43,15 @@
       "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M8 12h34v40H8z\"/><path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M34 26h22v30H34z\"/><path fill=\"none\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M15 22h18M15 32h12\"/>"
     },
     {
+      "id": "api-agent",
+      "name": "API tools for agents",
+      "section": "agents",
+      "text": "Agents read the endpoints of your API, suggest a workflow and ask for a run. You review each suggestion, and a run needs your click.",
+      "color": "#8b7cf6",
+      "crop": [286, 108, 474],
+      "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M8 10h20v14H8zM36 40h20v14H36z\"/><path fill=\"none\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M28 17h18v18M39 28l7 7 7-7M10 42l6 6 11-13\"/>"
+    },
+    {
       "id": "prompt-templates",
       "name": "Prompt templates",
       "section": "more",

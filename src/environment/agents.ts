@@ -110,3 +110,9 @@ export function agentOfClient(name: string | undefined): AgentId | undefined {
 export function agentLabel(id: AgentId): string {
   return AGENTS.find((agent) => agent.id === id)?.label ?? id;
 }
+
+/** A name to store: only a fixed name of an agent that we know, never the text of the client. */
+export function agentNameOfClient(client: string | undefined): string {
+  const agent = agentOfClient(client);
+  return agent === undefined ? 'Agent' : agentLabel(agent);
+}

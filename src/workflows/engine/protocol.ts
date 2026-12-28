@@ -51,6 +51,9 @@ export type ScriptCall =
       encoding: 'hex' | 'base64';
     };
 
+/** The start of a message with the text of an error of the engine itself. */
+export const ENGINE_STOPPED = 'The script engine stopped:';
+
 /** Messages without data of a script, only with texts. */
 export type EndMessage =
   | { type: 'failed'; message: string; line?: number }

@@ -10,6 +10,7 @@ import { SecretStore } from '../api/secretStore';
 import { type ApprovalState, Approvals } from './approval';
 import { KnownChanges } from './knownChanges';
 import type { ServerSource } from './reviewProtocol';
+import { RunOpener } from './runOpener';
 import { RunStore } from './runStore';
 import type { Workflow } from './types';
 import { WorkflowService } from './workflowService';
@@ -54,9 +55,12 @@ export interface WorkflowParts {
   /** For undo and redo, also of a change in the other editor of the file. */
   changes: KnownChanges;
   runs: RunStore;
+  /** The masked copies of the runs that an agent asked for. Tools of agents read only these. */
+  agentRuns: RunStore;
   /** The runs of all tabs, by file and workflow: each workflow runs only once at a time. */
   running: Set<string>;
   showReview: ShowReview;
+  runOpener: RunOpener;
 }
 
 /** Call it once per window. */
@@ -72,7 +76,9 @@ export function createWorkflowParts(
     service: new WorkflowService(approvals),
     changes: new KnownChanges(),
     runs: new RunStore(vscode.Uri.joinPath(context.globalStorageUri, 'workflow-runs')),
+    agentRuns: new RunStore(vscode.Uri.joinPath(context.globalStorageUri, 'workflow-agent-runs')),
     running: new Set(),
     showReview,
+    runOpener: new RunOpener(),
   };
 }

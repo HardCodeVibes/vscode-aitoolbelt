@@ -41,10 +41,8 @@ import {
 import { calledAddress, hostFieldsOf, shownAddress } from '../src/workflows/reviewAddress';
 import { createShowReview } from '../src/workflows/reviewPanel';
 import {
-  APPROVE_PAUSE_MS,
   isWorkflowReviewMessage,
-  type WorkflowReviewFromWebview,
-  type WorkflowReviewToWebview,
+  MAX_REVIEW_COMMENT_LENGTH,
 } from '../src/workflows/reviewProtocol';
 import { reviewContentOf, writtenHosts } from '../src/workflows/reviewView';
 import type { Workflow } from '../src/workflows/types';
@@ -56,6 +54,7 @@ import { type FakeDocument, host, openDocument, resetHost, uriOf } from './helpe
 import { FakeSecretStorage } from './helpers/fakeSecretStorage';
 import { FakeEmitter } from './helpers/progressVscode';
 import { makeFolders, MemoryState, type PromptFolders } from './helpers/promptVscode';
+import { createPage, type Page, pause, shown } from './helpers/reviewPages';
 
 const until = (check: () => void): Promise<void> => vi.waitFor(check, { timeout: 10_000 });
 const requestStep = (id: string, request: string) => ({ id, type: 'request' as const, request });
@@ -391,6 +390,34 @@ describe('reviewContentOf', () => {
     expect(json).toContain('"export function execute(ctx) {",\n');
   });
 
+  it('marks new and changed steps of a changed workflow, also when only their server changed', () => {
+    const steps = [
+      requestStep('same', 'GET https://a.test/x'),
+      requestStep('other', 'GET https://a.test/new'),
+      requestStep('relative', 'GET /x'),
+      requestStep('added', 'GET https://a.test/x'),
+    ];
+    const old = [
+      requestStep('relative', 'GET /x'),
+      requestStep('other', 'GET https://a.test/old'),
+      // The order of the keys says nothing.
+      { request: 'GET https://a.test/x', type: 'request' as const, id: 'same' },
+    ];
+    const more = {
+      ...{ saved: { ...workflow, steps: old }, savedServer: 'https://a.test/v1' },
+      ...{ server: 'https://a.test/v1', serverSource: 'file' as const },
+    };
+    const changesOf = (fileServer: string, state: 'changed' | 'new') =>
+      content({ steps }, { ...more, fileServer, state }).steps.map(({ change }) => change);
+    expect(changesOf('https://a.test/v1', 'changed')).toEqual([
+      ...[undefined, 'changed', undefined, 'new'],
+    ]);
+    expect(changesOf('https://a.test/live', 'changed')).toEqual([
+      ...[undefined, 'changed', 'changed', 'new'],
+    ]);
+    expect(changesOf('https://a.test/v1', 'new')).toEqual(steps.map(() => undefined));
+  });
+
   it('has the old and the new server in the comparison', () => {
     const { json, saved } = content(
       {},
@@ -422,20 +449,47 @@ describe('isWorkflowReviewMessage', () => {
     }
     expect(isWorkflowReviewMessage({ type: 'approve', version: '1' })).toBe(false);
   });
+
+  const decide = (change: object = {}) =>
+    isWorkflowReviewMessage({
+      ...{ type: 'decide', version: 1, decision: 'save', comment: '', stepComments: [] },
+      ...change,
+    });
+
+  it('takes the three decisions, with comments', () => {
+    const stepComments = [{ step: 'a', text: 'Use POST' }];
+    expect(decide()).toBe(true);
+    expect(decide({ decision: 'reject' })).toBe(true);
+    expect(decide({ decision: 'reject', comment: 'No' })).toBe(true);
+    expect(decide({ decision: 'requestChanges', comment: 'Almost' })).toBe(true);
+    expect(decide({ decision: 'requestChanges', stepComments })).toBe(true);
+  });
+
+  it.each([
+    ['no version', { version: undefined }],
+    ['a version that is no number', { version: '1' }],
+    ['another decision', { decision: 'run' }],
+    ['no comment to a change', { decision: 'requestChanges' }],
+    ['only spaces', { decision: 'requestChanges', comment: ' \n' }],
+    ['a comment that is no text', { comment: 1 }],
+    ['no list', { stepComments: {} }],
+    ['an entry without a step', { stepComments: [{ text: 'x' }] }],
+    ['an entry that is no object', { stepComments: [null] }],
+    ['too many entries', { stepComments: Array(101).fill({ step: 'a', text: '' }) }],
+  ])('refuses a decision with %s', (_name, change) => {
+    expect(decide(change)).toBe(false);
+  });
+
+  it('counts all comments together', () => {
+    const comment = 'x'.repeat(MAX_REVIEW_COMMENT_LENGTH - 1);
+    expect(MAX_REVIEW_COMMENT_LENGTH).toBe(10_000);
+    expect(decide({ comment, stepComments: [{ step: 'a', text: 'y' }] })).toBe(true);
+    expect(decide({ comment, stepComments: [{ step: 'a', text: 'yy' }] })).toBe(false);
+  });
 });
 
 // ---------- the page and its callers ----------
 
-interface Page {
-  html: string;
-  title: string;
-  posted: WorkflowReviewToWebview[];
-  isClosed: boolean;
-  revealed: number;
-  send: (message: WorkflowReviewFromWebview) => void;
-  /** The user closes the tab. */
-  close: () => void;
-}
 interface Tab {
   document: FakeDocument;
   posted: WorkflowsToWebview[];
@@ -460,54 +514,6 @@ let pages: Page[];
 const closers: (() => void)[] = [];
 const at = (name: string): string => path.join(folders.prompts, name);
 
-function createPanel(_type: unknown, title: unknown): unknown {
-  const messages = new FakeEmitter();
-  const disposed = new FakeEmitter();
-  const page: Page = {
-    html: '',
-    title: String(title),
-    posted: [],
-    isClosed: false,
-    revealed: 0,
-    send: (message) => {
-      messages.fire(message);
-    },
-    close: () => {
-      if (!page.isClosed) {
-        page.isClosed = true;
-        disposed.fire();
-      }
-    },
-  };
-  pages.push(page);
-  return {
-    get title() {
-      return page.title;
-    },
-    set title(text: string) {
-      page.title = text;
-    },
-    reveal: () => page.revealed++,
-    dispose: page.close,
-    onDidDispose: disposed.event,
-    webview: {
-      set html(text: string) {
-        page.html = text;
-        setTimeout(() => {
-          messages.fire({ type: 'ready' });
-        });
-      },
-      cspSource: 'test:',
-      asWebviewUri: (uri: unknown) => uri,
-      onDidReceiveMessage: messages.event,
-      postMessage: (message: WorkflowReviewToWebview) => {
-        page.posted.push(structuredClone(message));
-        return Promise.resolve(true);
-      },
-    },
-  };
-}
-
 beforeEach(() => {
   resetHost();
   resetUi();
@@ -516,7 +522,7 @@ beforeEach(() => {
   state = new MemoryState();
   pages = [];
   host.progress.folders = [{ uri: uriOf(folders.env), name: 'env' }];
-  mocks.createPanel.mockReset().mockImplementation(createPanel);
+  mocks.createPanel.mockReset().mockImplementation((_type, title) => createPage(pages, title));
   mocks.send.mockReset().mockResolvedValue({
     httpVersion: '1.1',
     status: 200,
@@ -602,11 +608,6 @@ async function pageOf(count = 1): Promise<Page> {
   });
   return pages[count - 1] as Page;
 }
-/** After this time, a click counts for content that came later than the page. */
-const pause = (): Promise<void> =>
-  new Promise((resolve) => setTimeout(resolve, APPROVE_PAUSE_MS + 20));
-const shown = (page: Page): WorkflowReviewToWebview =>
-  page.posted.at(-1) as WorkflowReviewToWebview;
 const approve = (page: Page): void => {
   page.send({ type: 'approve', version: shown(page).version });
 };
@@ -936,6 +937,36 @@ describe('the page', () => {
       expect(mocks.send).toHaveBeenCalledTimes(1);
     });
     expect(page.isClosed).toBe(true);
+  });
+
+  it('leaves a newer page alone when its request ended while the approval was stored', async () => {
+    const show = parts.showReview;
+    const requests: Parameters<typeof show>[0][] = [];
+    parts.showReview = (request) => {
+      requests.push(request);
+      return show(request);
+    };
+    const tab = await openTab(fileText([buy]));
+    tab.send({ type: 'review', workflow: 'buy' });
+    const page = await pageOf();
+    const again = (): void => {
+      void show({ ...(requests[0] as (typeof requests)[0]), signal: new AbortController().signal });
+    };
+    const update = state.update.bind(state);
+    vi.spyOn(state, 'update').mockImplementationOnce((...args) => {
+      page.close();
+      again();
+      return update(...args);
+    });
+    approve(page);
+    await until(() => {
+      expect(pages).toHaveLength(2);
+      expect(state.data.size).toBeGreaterThan(0);
+    });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    again();
+    expect(pages).toHaveLength(2);
+    expect(pages[1]?.revealed).toBe(1);
   });
 
   it('gives two requests the same answer', async () => {

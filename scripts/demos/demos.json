@@ -171,6 +171,23 @@
         "command:aitoolbelt.createWorkflowsFile",
         "editor:aitoolbelt.httpWorkflows"
       ]
+    },
+    {
+      "id": "api-agent",
+      "title": "API tools for agents",
+      "alt": "Review and save a workflow that the agent suggests, allow one run, and the agent reads the result",
+      "wikiPage": "API-Workflows",
+      "agent": true,
+      "poster": 9.5,
+      "covers": [
+        "command:aitoolbelt.showWorkflowReviews",
+        "tool:vscode_get_api_endpoints",
+        "tool:vscode_get_workflow_documentation",
+        "tool:vscode_get_workflow_run",
+        "tool:vscode_get_workflows",
+        "tool:vscode_run_workflow",
+        "tool:vscode_submit_workflow"
+      ]
     }
   ],
   "exceptions": [

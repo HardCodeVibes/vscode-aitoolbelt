@@ -40,6 +40,7 @@ import {
   type ToolsResponse,
 } from './protocol';
 import { UPDATE_BOARD_TOOL } from '../boards/tools';
+import { SUBMIT_WORKFLOW_TOOL } from '../workflows/agent/tools';
 import { BRIDGE_TOOLS, toolsHash } from './tools';
 
 const VERSION = '1';
@@ -48,6 +49,19 @@ const TOOLS_TIMEOUT_MS = 5_000;
 const CALL_TIMEOUT_MS = 30_000;
 const NO_WINDOW =
   'No VS Code window has this coding environment open. Ask the user to open the folder of the coding environment in VS Code (the folder with docker-compose.yaml), and to check that the setting "aitoolbelt.bridge.enabled" is on.';
+
+/** What to do when a call is too large. For other tools, shorter texts are the answer. */
+const TOO_LARGE: ReadonlyMap<string, string> = new Map([
+  [
+    // Up to 50 operations: each text can be short enough on its own.
+    UPDATE_BOARD_TOOL.name,
+    'The request is too large: a call has at most 64 KB. Send fewer operations in one call.',
+  ],
+  [
+    SUBMIT_WORKFLOW_TOOL.name,
+    'The workflow is too large: a call has at most 64 KB. Write it into the file yourself. The user reviews it before its first run.',
+  ],
+]);
 
 /** Folder of this script: the registrations of the windows are next to it. */
 const bridgeDir = __dirname;
@@ -160,11 +174,7 @@ async function currentTools(): Promise<{ tools: BridgeToolDefinition[]; hash: st
 async function callTool(call: CallRequest): Promise<CallResponse> {
   // The window would only answer "HTTP 413", and the agent would not know what to do.
   if (Buffer.byteLength(JSON.stringify(call)) > MAX_BODY_BYTES) {
-    // A board call has up to 50 operations: each text can be short enough on its own.
-    const text =
-      call.name === UPDATE_BOARD_TOOL.name
-        ? 'The request is too large: a call has at most 64 KB. Send fewer operations in one call.'
-        : 'The request is too large. Send shorter texts.';
+    const text = TOO_LARGE.get(call.name) ?? 'The request is too large. Send shorter texts.';
     return { isError: true, text };
   }
   const windows = liveWindows();

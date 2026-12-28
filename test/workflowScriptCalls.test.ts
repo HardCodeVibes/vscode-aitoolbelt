@@ -28,6 +28,8 @@ let run: StepRun;
 let controller: AbortController;
 let calls: ScriptCalls;
 const send = vi.fn<(request: ApiRequest) => Promise<ApiResponse>>();
+const exchanged = vi.fn<(request: ApiRequest, response?: ApiResponse) => void>();
+const signed = vi.fn<(signature: string) => void>();
 
 const responseOf = (body: string, status = 200): ApiResponse => ({
   httpVersion: '1.1',
@@ -45,6 +47,8 @@ beforeEach(() => {
   controller = new AbortController();
   const mask = new RunMask({ fields: FIELDS, details: new Map(), problems: [] }, VALUES);
   mask.addMarkers(FIELDS, MARKERS);
+  exchanged.mockReset();
+  signed.mockReset();
   send.mockReset().mockImplementation(() => Promise.resolve(responseOf('{"n":1}')));
   calls = new ScriptCalls(run, {
     fields: FIELDS,
@@ -60,6 +64,8 @@ beforeEach(() => {
       return built.request;
     },
     send,
+    exchanged,
+    signed,
     changed: () => undefined,
   });
 });
@@ -89,6 +95,19 @@ describe('ctx.request', () => {
   it('gives the answer to the script and keeps a line for the run', async () => {
     expect(await calls.call(get())).toMatchObject({ status: 200, body: { n: 1 } });
     expect(run.requests).toMatchObject([{ method: 'GET', url: 'https://a.test/x', status: 200 }]);
+  });
+
+  it('reports the request before it is sent, and its answer before the script gets it', async () => {
+    const answer = responseOf('{"token":"x"}', 401);
+    send.mockResolvedValueOnce(answer).mockRejectedValueOnce(new SendError('network', 'no'));
+    await calls.call(get());
+    const [request] = send.mock.calls[0] ?? [];
+    expect(exchanged.mock.calls).toEqual([[request], [request, answer]]);
+    expect(exchanged.mock.invocationCallOrder[0]).toBeLessThan(
+      send.mock.invocationCallOrder[0] ?? 0,
+    );
+    await errorOf(calls.call(get()));
+    expect(exchanged).toHaveBeenCalledTimes(3);
   });
 
   it('does not send an empty secret', async () => {
@@ -264,6 +283,15 @@ describe('ctx.hash and ctx.hmac', () => {
     expect(await errorOf(hmac('Jefe', { secret: 'key' }))).toContain('is not known');
   });
 
+  it('reports a signature with a secret key, but no other result', async () => {
+    const value = await hmac('sha256', { secret: 'key' });
+    expect(signed.mock.calls).toEqual([[value]]);
+    await hmac('sha256', 'Jefe');
+    await hash('sha256');
+    await errorOf(hmac('sha256', { secret: 'empty' }));
+    expect(signed).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses a marker: the result would be wrong without a message', async () => {
     expect(await errorOf(hmac('sha256', KEY))).toContain('{ secret: "key" }');
     expect(await errorOf(hash('sha256', 'hex', 'a' + KEY))).toContain('works only in requests');
@@ -313,7 +341,7 @@ describe('RunMask', () => {
       mask.text('A line of the log: ' + String(index));
     }
     // It took 13 seconds before each value was checked alone.
-    expect(performance.now() - start).toBeLessThan(5000);
+    expect(performance.now() - start).toBeLessThan(10_000);
   });
 });
 

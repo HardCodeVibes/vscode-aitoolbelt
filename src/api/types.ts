@@ -131,6 +131,7 @@ export interface ApiParameter {
 
 export interface ApiBody {
   contentType: string;
+  required?: true;
   schema: Schema;
   example?: unknown;
 }
@@ -154,6 +155,8 @@ export interface ApiOperation {
   }[];
   /** All parts of the first alternative. [] = none. */
   security: ApiSecurity[];
+  /** A part of the login is missing in "security". "problems" says why. */
+  hasUnsupportedLogin?: true;
   /** For example a web address in a $ref. */
   problems: string[];
 }

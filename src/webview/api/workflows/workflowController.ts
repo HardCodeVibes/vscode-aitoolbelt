@@ -5,7 +5,11 @@
 /** The state of the workflows, and what goes to the extension: typed text, changes and runs. */
 
 import { freeId } from '../../../workflows/ids';
-import type { WorkflowsFromWebview, WorkflowsToWebview } from '../../../workflows/protocol';
+import type {
+  GoToRun,
+  WorkflowsFromWebview,
+  WorkflowsToWebview,
+} from '../../../workflows/protocol';
 import type { WorkflowOperation, WorkflowStep } from '../../../workflows/types';
 import { newStep, type StepKind } from './newSteps';
 import {
@@ -115,6 +119,18 @@ export class WorkflowController {
     }
     if (message.type === 'applied') {
       this.goOn();
+    }
+  }
+
+  /** The user wants to see this run, for example the one of an agent. */
+  goToRun({ workflow, id }: GoToRun): void {
+    if (workflowOf(this.current, workflow)) {
+      this.select(workflow);
+      // Also when it was selected before: the list has a new run.
+      this.post({ type: 'select', workflow });
+      if (id !== undefined) {
+        this.post({ type: 'openRun', id });
+      }
     }
   }
 
@@ -337,6 +353,10 @@ export class WorkflowController {
   openStep(step: string | undefined): void {
     this.flush();
     this.dispatch({ type: 'opened', step });
+  }
+
+  openLinked(index: number, name: string): void {
+    this.post({ type: 'openLinked', index, name });
   }
 
   goTo(step: string, line: number): void {

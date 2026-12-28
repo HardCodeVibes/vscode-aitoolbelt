@@ -17,14 +17,21 @@ function blocksOf(lines: readonly ComparedLine[]): ComparedLine[][] {
   );
 }
 
-export function Comparison({ before, after }: { before: string; after: string }) {
+interface ComparisonProps {
+  before: string;
+  after: string;
+  /** What both sides are. */
+  sides: string;
+}
+
+export function Comparison({ before, after, sides }: ComparisonProps) {
   const lines = useMemo(() => compareTexts(before, after), [before, after]);
   const blocks = useMemo(() => blocksOf(lines), [lines]);
   return (
     <>
       <div className="bar">
         <h1>{t('Comparison')}</h1>
-        <span className="dim">{t('Approved before, and now')}</span>
+        <span className="dim">{sides}</span>
       </div>
       {lines.every(({ kind }) => kind === 'same') && (
         <div className="note">
