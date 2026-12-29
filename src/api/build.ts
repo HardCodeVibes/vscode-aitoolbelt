@@ -11,7 +11,7 @@ import {
   parseTemplate,
 } from '../prompts/template';
 import { basicLogin, encodeLogin, takeLogin } from './basicAuth';
-import { FORM_TYPE, serverText } from './fill';
+import { serverText } from './fill';
 import { HiddenTexts, secretTexts } from './hidden';
 import { type HttpTextProblem, parseHttpText, unifyLineBreaks } from './httpText';
 import {
@@ -23,7 +23,20 @@ import {
   secretOf,
   toPieces,
 } from './pieces';
-import { type HiddenValue, JSON_TYPE, type SecretName } from './types';
+import {
+  bodyPieces,
+  type BodyParts,
+  type BodyProblem,
+  countLines,
+  type FileContent,
+  finishBody,
+  isUpload,
+  readBody,
+  type ShownPart,
+} from './requestBody';
+import type { HiddenValue, SecretName } from './types';
+
+export type { FileContent, FormPart, ShownPart } from './requestBody';
 
 /** Without the tab, and without the ones that are bytes over 127: HTTP allows them. */
 const CONTROL_CHARACTER = /[^\P{Cc}\t\x80-\x9f]/u;
@@ -39,6 +52,10 @@ export interface ApiRequest {
   url: string;
   headers: [string, string][];
   body: Uint8Array;
+  /** Only to show it: the sent parts of a form. Its values can have secrets, like the body. */
+  form?: ShownPart[];
+  /** Only to show it: the file that is the body. */
+  bodyFile?: { fileName: string; size: number };
   /** Names in small letters: headers with a value of "secret", "dotenv" or "env". */
   secretHeaders: string[];
   /** The body has a value of "secret", "dotenv" or "env". */
@@ -58,14 +75,16 @@ export interface ApiRequest {
 
 /**
  * - dotSegment: a value makes a part of the path "." or "..". The text names the placeholders.
- * - backslash: a single "\" in a JSON string is right before a placeholder.
+ * - backslash, formLine, formName, uploadPlace: see BodyProblem. uploadPlace is also for the address and headers.
+ * - bodyTooBig: only for forms and files.
  */
 export type BuildProblem =
   | HttpTextProblem
+  | BodyProblem
   | {
       line: number;
       id:
-        'badAddress' | 'lineBreak' | 'template' | 'dotSegment' | 'backslash' | 'secondContentType';
+        'badAddress' | 'lineBreak' | 'template' | 'dotSegment' | 'secondContentType' | 'bodyTooBig';
       text?: string;
     };
 
@@ -78,14 +97,13 @@ interface HeaderParts {
 }
 
 /** A checked request before its parts are joined, for example for "Copy As". */
-export interface RequestParts {
+export interface RequestParts extends BodyParts {
   method: string;
   /** Without a login: that is in the headers. */
   address: Piece[];
   /** The login of the address, also when an own Authorization header wins and it is not sent. */
   addressLogin?: Piece[];
   headers: HeaderParts[];
-  body: Piece[];
 }
 
 /** "server" is text like the address, see serverText in fill.ts. It is for an address with "/" at its start. */
@@ -109,12 +127,18 @@ export function readRequest(
     }
     return !isBroken;
   };
+  const checkUploads = (pieces: Piece[], line: number): void => {
+    if (pieces.some(isUpload)) {
+      problems.push({ line, id: 'uploadPlace' });
+    }
+  };
 
   const start = base === '' ? '' : serverText({ url: base, typed: true });
   const written = piecesOf(start + request.address, values).map(
     // A placeholder at the start is a base address.
     (piece, index): Piece => (piece.placeholder && index > 0 ? { ...piece, as: 'url' } : piece),
   );
+  checkUploads(written, 1);
   let address: Piece[] = [];
   let login: Piece[] | undefined;
   if (checkLines(written, 1)) {
@@ -130,6 +154,7 @@ export function readRequest(
 
   const headers = request.headers.map(({ name, value: template, line }): HeaderParts => {
     const value = piecesOf(template, values);
+    checkUploads(value, line);
     const own = name.toLowerCase() === 'authorization' ? basicLogin(value) : undefined;
     // A login is encoded, so it can have control characters.
     if (checkLines(value, line) && !own && CONTROL_CHARACTER.test(plainText(value))) {
@@ -146,14 +171,11 @@ export function readRequest(
     problems.push({ line: second.line, id: 'secondContentType' });
   }
 
-  const body = encodeBody(
-    piecesOf(request.body, values),
-    plainText(piecesOf(type?.value ?? '', values)),
+  const body = readBody(request.body, plainText(piecesOf(type?.value ?? '', values)), (template) =>
+    piecesOf(template, values),
   );
   const bodyLine = countLines(unifyLineBreaks(text)) - countLines(request.body) + 1;
-  problems.push(
-    ...body.backslashes.map((line) => ({ line: bodyLine + line, id: 'backslash' as const })),
-  );
+  problems.push(...body.problems.map(({ line, id }) => ({ line: bodyLine + line, id })));
   if (problems.length > 0) {
     return { ok: false, problems: problems.sort((a, b) => a.line - b.line) };
   }
@@ -164,21 +186,32 @@ export function readRequest(
       address,
       ...(login ? { addressLogin: login } : {}),
       headers,
-      body: body.pieces,
+      ...body.parts,
     },
   };
 }
 
+/**
+ * "files" has the content of the "upload" fields, by their names. Throws when the file of a field with a
+ * value is not there: the caller must read it first.
+ */
 export function buildRequest(
   text: string,
   values: Values,
   server: string | undefined,
+  files: ReadonlyMap<string, FileContent> = new Map(),
 ): { ok: true; request: ApiRequest } | { ok: false; problems: BuildProblem[] } {
   const result = readRequest(text, values, server);
   if (!result.ok) {
     return result;
   }
-  const { method, address, addressLogin = [], headers, body } = result.parts;
+  const finished = finishBody(result.parts, values, files);
+  if (!finished) {
+    return { ok: false, problems: [{ line: 1, id: 'bodyTooBig' }] };
+  }
+  const { boundary, ...sentBody } = finished;
+  const { method, address, addressLogin = [], headers } = result.parts;
+  const body = bodyPieces(result.parts);
   const url = encodePieces(address);
   const all = [...address, ...addressLogin, ...headers.flatMap(({ value }) => value), ...body];
   // A name has only one type, see templateProblems.
@@ -204,11 +237,12 @@ export function buildRequest(
     request: {
       method,
       url,
-      headers: headers.map(({ name, value, login }) => [
-        name,
-        login ? 'Basic ' + encodeLogin(login) : encodePieces(value),
-      ]),
-      body: new TextEncoder().encode(encodePieces(body)),
+      headers: headers.map(({ name, value, login }) => {
+        const text = login ? 'Basic ' + encodeLogin(login) : encodePieces(value);
+        const isForm = boundary !== undefined && /^content-type$/i.test(name);
+        return [name, isForm ? text + '; boundary=' + boundary : text];
+      }),
+      ...sentBody,
       secretHeaders: [...new Set(secretHeaders.map(({ name }) => name.toLowerCase()))],
       secretInBody: hasSecret(body),
       secretNames: [...secrets.values()],
@@ -261,10 +295,6 @@ function templateProblems(text: string, server: string): BuildProblem[] {
   }));
 }
 
-function countLines(text: string): number {
-  return text.split('\n').length;
-}
-
 /** "https://a.b/" as base address and "/x" as text are "https://a.b/x". */
 function joinSlashes(address: Piece[]): Piece[] {
   const [base, next] = address;
@@ -311,45 +341,4 @@ function encodeSpaces(piece: Piece): Piece {
   return piece.as === 'raw'
     ? { ...piece, text: piece.text.replace(/[\s\p{Cc}]/gu, (char) => encodeURIComponent(char)) }
     : piece;
-}
-
-/** "backslashes" has the lines of the body, from 0, with a "\" that would escape the start of a value. */
-function encodeBody(
-  pieces: Piece[],
-  contentType: string,
-): { pieces: Piece[]; backslashes: number[] } {
-  const backslashes: number[] = [];
-  if (FORM_TYPE.test(contentType)) {
-    const encoded = pieces.map((piece): Piece =>
-      piece.placeholder ? { ...piece, as: 'url' } : piece,
-    );
-    return { pieces: encoded, backslashes };
-  }
-  if (!JSON_TYPE.test(contentType)) {
-    return { pieces, backslashes };
-  }
-  let isInString = false;
-  let line = 0;
-  const encoded = pieces.map((piece, index): Piece => {
-    if (piece.placeholder) {
-      return isInString ? { ...piece, as: 'json' } : piece;
-    }
-    for (const [token] of piece.text.matchAll(/\\.|"/gs)) {
-      // Outside of a string, a "\" is an error in the JSON text and changes nothing.
-      if (token.endsWith('"') && (token === '"' || !isInString)) {
-        isInString = !isInString;
-      }
-    }
-    line += countLines(piece.text) - 1;
-    // Not a regular expression: it is slow for many "\" that are not at the end.
-    let end = piece.text.length;
-    while (piece.text[end - 1] === '\\') {
-      end--;
-    }
-    if (isInString && (piece.text.length - end) % 2 === 1 && index < pieces.length - 1) {
-      backslashes.push(line);
-    }
-    return piece;
-  });
-  return { pieces: encoded, backslashes };
 }

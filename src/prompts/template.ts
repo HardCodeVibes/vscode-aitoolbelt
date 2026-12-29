@@ -9,7 +9,16 @@ import { englishMessage, type PromptMessageId } from './messages';
 import { EMPTY_MARK_END, EMPTY_MARK_START } from './protocol';
 
 export type PlaceholderType =
-  'text' | 'multiline' | 'file' | 'path' | 'script' | 'env' | 'const' | 'secret' | 'dotenv';
+  | 'text'
+  | 'multiline'
+  | 'file'
+  | 'path'
+  | 'script'
+  | 'env'
+  | 'const'
+  | 'secret'
+  | 'dotenv'
+  | 'upload';
 
 /** The types of .ai-prompt files. */
 export const PLACEHOLDER_TYPES: readonly PlaceholderType[] = [
@@ -27,6 +36,7 @@ export const API_PLACEHOLDER_TYPES: readonly PlaceholderType[] = [
   ...PLACEHOLDER_TYPES,
   'secret',
   'dotenv',
+  'upload',
 ];
 
 export const CONSTANT_NAMES = ['WORKSPACE_NAME', 'WORKSPACE_PATH'] as const;

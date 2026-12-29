@@ -189,3 +189,22 @@ describe('what a workflow does', () => {
     expect(summaryOf(workflow, undefined)).toMatchObject({ hosts: ['https://a.b'], open: ['s2'] });
   });
 });
+
+describe('upload in a workflow', () => {
+  it('is a field with its path', () => {
+    const workflow = workflowOf(["POST https://a.b\n\n${photo:upload:'./a.png'}"]);
+    const { fields, problems } = fieldsOfWorkflow(workflow, undefined);
+    expect(problems).toEqual([]);
+    expect(fields).toEqual([{ name: 'photo', type: 'upload', argument: './a.png' }]);
+    expect(summaryOf(workflow, undefined).files).toEqual([{ name: 'photo', path: './a.png' }]);
+  });
+
+  it('has the path of "fields"', () => {
+    const workflow = workflowOf(
+      ['POST https://a.b\n\n${p:upload}'],
+      [{ name: 'p', type: 'upload', default: './a.png' }],
+    );
+    expect(fieldsOfWorkflow(workflow, undefined).problems).toEqual([]);
+    expect(summaryOf(workflow, undefined).files).toEqual([{ name: 'p', path: './a.png' }]);
+  });
+});

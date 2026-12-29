@@ -240,7 +240,17 @@ it('choosePath stores the path', async () => {
 });
 
 it('setValue takes only text and multiline fields', async () => {
-  const types = ['text', 'multiline', 'file', 'path', 'script', 'env', 'secret', 'dotenv'] as const;
+  const types = [
+    'text',
+    'multiline',
+    'file',
+    'path',
+    'script',
+    'env',
+    'secret',
+    'dotenv',
+    'upload',
+  ] as const;
   const session = open(types.map((type) => ({ name: type, type })));
   const taken: string[] = [];
   for (const type of types) {
@@ -381,4 +391,48 @@ it('uses a default until the user types a value, also an empty one', async () =>
   ]);
   await session.setValue('user', '');
   expect((await session.resolve(false)).values['user']).toBe('');
+});
+
+it('chooses the file of an upload, and takes its default path', async () => {
+  const photo = path.join(folders.prompts, 'photo.png');
+  writeFileSync(photo, 'abc');
+  const session = open([]);
+  session.setFields([{ name: 'P', type: 'upload' }], new Map([['P', './photo.png']]));
+  const withDefault = await session.resolve(false);
+  expect(withDefault.views[0]).toMatchObject({ status: 'ok', size: 3, usedDefault: true });
+  expect(withDefault.uploads.get('P')?.hostPath).toBe(uriOf(photo).fsPath);
+
+  ui.openDialog.mockResolvedValue([uriOf(photo)]);
+  await session.choosePath('P');
+  expect(changed.mock.calls).toEqual([['path']]);
+  const chosen = await session.resolve(false);
+  expect(chosen.values).toMatchObject({ P: 'photo.png' });
+  expect(chosen.views[0]?.usedDefault).toBeUndefined();
+  expect(new TextDecoder().decode(await chosen.uploads.get('P')?.read())).toBe('abc');
+});
+
+it('gives a script nothing of an upload', async () => {
+  writeFileSync(path.join(folders.prompts, 'photo.png'), 'abc');
+  writeFileSync(script, 'export const execute = (ctx) => Object.keys(ctx.values).join();');
+  const session = open([
+    FIELD,
+    { name: 'T', type: 'text' },
+    { name: 'P', type: 'upload', argument: './photo.png' },
+  ]);
+  session.runScript('S');
+  await session.waitForScripts();
+  expect(await viewOf(session)).toMatchObject({ status: 'ok', value: 'T' });
+});
+
+it('a script that reads an upload field ends with an error', async () => {
+  writeFileSync(path.join(folders.prompts, 'photo.png'), 'abc');
+  writeFileSync(script, "export const execute = (ctx) => 'x' + ctx.values.P;");
+  const session = open([FIELD, { name: 'P', type: 'upload', argument: './photo.png' }]);
+  session.runScript('S');
+  await session.waitForScripts();
+  expect(await viewOf(session)).toMatchObject({
+    status: 'error',
+    value: '',
+    message: 'Scripts cannot read the file of the field P.',
+  });
 });

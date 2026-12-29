@@ -71,7 +71,9 @@ export function StepText({ controller, state, workflow, step, isLocked, onRun }:
     const all = workflow.fields ?? [];
     return {
       steps: before.map(({ id }) => id),
-      values: all.filter(({ type }) => !isSecret(type)).map(({ name }) => name),
+      values: all
+        .filter(({ type }) => !isSecret(type) && type !== 'upload')
+        .map(({ name }) => name),
       secrets: all.filter(({ type }) => isSecret(type)).map(({ name }) => name),
     };
   }, [workflow, step.id]);

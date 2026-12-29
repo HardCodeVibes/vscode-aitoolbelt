@@ -206,10 +206,11 @@ function checkServer(value: unknown): void {
   const [problem] = fieldsOfWorkflow(USES_SERVER, value).problems;
   check(problem === undefined, 'server', problem?.message ?? '');
   const { parts, placeholders } = parseTemplate(value, API_PLACEHOLDER_TYPES);
+  const file = placeholders.find(({ type }) => type === 'file' || type === 'upload');
   check(
-    placeholders.every(({ type }) => type !== 'file'),
+    file === undefined,
     'server',
-    'The server cannot have a placeholder of the type "file".',
+    `The server cannot have a placeholder of the type "${file?.type ?? ''}".`,
   );
   // A placeholder at the start holds the scheme too. "1" can be a host, a port and a part of a path.
   const example = parts

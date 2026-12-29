@@ -30,7 +30,7 @@ export type FieldViews = Pick<
 >;
 
 export interface PreparedRun {
-  /** Has the real values, also of secrets. */
+  /** Has the real values, also of secrets, and the host paths of files. Never store or post it. */
   input: Omit<RunInput, 'signal' | 'upTo'>;
   /** The name of the .env file that the values come from. */
   environment: string | undefined;
@@ -159,7 +159,7 @@ export class RunPreparation {
       );
     }
     const resolved = await this.input.resolve(workflow, around, replacements);
-    const { fields, values } = resolved;
+    const { fields, values, uploads } = resolved;
     const views: FieldViews = { fields: resolved.views, problems: fields.problems };
     const [first] = fields.problems;
     if (first) {
@@ -196,6 +196,7 @@ export class RunPreparation {
         ...(around.server === undefined ? {} : { server: around.server.text }),
         hosts: target.hosts,
         values,
+        uploads,
         fields,
       },
       environment: usesDotenv ? (await around.dotenv()).name : undefined,

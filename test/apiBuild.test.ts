@@ -5,27 +5,35 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { encodeLogin, splitLogin } from '../src/api/basicAuth';
-import { type ApiRequest, buildRequest, hostOf, readRequest } from '../src/api/build';
+import {
+  type ApiRequest,
+  buildRequest,
+  type FileContent,
+  hostOf,
+  readRequest,
+} from '../src/api/build';
 import { fillRequest } from '../src/api/fill';
 import { readOpenApi } from '../src/api/openapi';
 import { plainText, sourceText } from '../src/api/pieces';
+import { problemText } from '../src/api/texts';
 import { API_PLACEHOLDER_TYPES, collectFields, parseTemplate } from '../src/prompts/template';
 
 type Values = Record<string, string>;
+type Files = ReadonlyMap<string, FileContent>;
 
-function requestOf(text: string, values: Values = {}, server?: string): ApiRequest {
-  const result = buildRequest(text, values, server);
+function requestOf(text: string, values: Values = {}, server?: string, files?: Files): ApiRequest {
+  const result = buildRequest(text, values, server, files);
   if (!result.ok) {
     throw new Error(JSON.stringify(result.problems));
   }
   return result.request;
 }
 
-function problemsOf(text: string, values: Values = {}, server?: string) {
-  const result = buildRequest(text, values, server);
+function problemsOf(text: string, values: Values = {}, server?: string, files?: Files) {
+  const result = buildRequest(text, values, server, files);
   return result.ok ? [] : result.problems;
 }
 
@@ -606,6 +614,266 @@ describe('problems of JSON and Content-Type', () => {
   it('refuses a second Content-Type', () => {
     const text = 'POST https://a.b\nContent-Type: a/b\nX: 1\ncontent-type: application/json\n\n1';
     expect(problemsOf(text)).toEqual([{ line: 4, id: 'secondContentType' }]);
+  });
+});
+
+describe('forms and files', () => {
+  const FORM = 'POST https://a.b\nContent-Type: multipart/form-data\n\n';
+  const FILES: Files = new Map([['p', { fileName: 'a.png', bytes: Uint8Array.of(0, 255) }]]);
+  const formOf = ({ headers, body }: ApiRequest): Promise<FormData> =>
+    // Deprecated only for bodies that are not trusted. This one is our own.
+    // eslint-disable-next-line @typescript-eslint/no-deprecated
+    new Response(Buffer.from(body), { headers }).formData();
+  const textOf = ({ body }: ApiRequest): string => new TextDecoder().decode(body);
+
+  it('sends a form with a file', async () => {
+    const text = FORM + 't=${t}\nf=${p:upload}\ng=${p:upload}';
+    const form = await formOf(requestOf(text, { t: 'a=b&c\nd', p: 'a.png' }, undefined, FILES));
+    expect(form.get('t')).toBe('a=b&c\nd');
+    for (const name of ['f', 'g']) {
+      const file = form.get(name) as File;
+      expect([file.name, file.type]).toEqual(['a.png', 'image/png']);
+      expect([...new Uint8Array(await file.arrayBuffer())]).toEqual([0, 255]);
+    }
+  });
+
+  it('ignores spaces and tabs around a file', async () => {
+    const text = FORM + 'f= \t${p:upload}\t \ng= ${p:upload} ;type=a/b';
+    const form = await formOf(requestOf(text, { p: 'a.png' }, undefined, FILES));
+    expect((form.get('f') as File).name).toBe('a.png');
+    expect((form.get('g') as File).type).toBe('a/b');
+  });
+
+  it('keeps the characters of a text value', async () => {
+    const form = await formOf(requestOf(FORM + 'a=token=abc==\nb= x & y%20 \na=2'));
+    expect([...form]).toEqual([
+      ['a', 'token=abc=='],
+      ['b', ' x & y%20 '],
+      ['a', '2'],
+    ]);
+  });
+
+  it('escapes a value in a JSON part', async () => {
+    const text = FORM + 'm={"a":"${x}"};type=application/json\nt="${x}"';
+    const form = await formOf(requestOf(text, { x: '"' }));
+    // A part with a type and without a file name is a text for this parser.
+    expect(form.get('m')).toBe('{"a":"\\""}');
+    expect(form.get('t')).toBe('"""');
+  });
+
+  it('writes the type of a part', () => {
+    const text = FORM + 'f=${p:upload};type=image/x-own\nm=1;type=application/json\nt=1';
+    const body = textOf(requestOf(text, { p: 'a.png' }, undefined, FILES));
+    expect(body.match(/^Content-.*$/gm)).toEqual([
+      'Content-Disposition: form-data; name="f"; filename="a.png"',
+      'Content-Type: image/x-own',
+      'Content-Disposition: form-data; name="m"',
+      'Content-Type: application/json',
+      'Content-Disposition: form-data; name="t"',
+    ]);
+  });
+
+  it('adds the boundary to the written header', async () => {
+    const written = 'Multipart/Form-Data; charset=utf-8';
+    const request = requestOf(
+      'POST https://a.b\r\nX: 1\r\ncontent-type: ' + written + '\r\n\r\na=1\r\nb=2\r\n',
+    );
+    expect(request.headers).toEqual([
+      ['X', '1'],
+      [
+        'content-type',
+        expect.stringMatching(/^Multipart\/Form-Data; charset=utf-8; boundary=----AIToolBelt\w+$/),
+      ],
+    ]);
+    expect([...(await formOf(request))]).toEqual([
+      ['a', '1'],
+      ['b', '2'],
+    ]);
+  });
+
+  it('does not change a form with a boundary', () => {
+    const body = '--x\nContent-Disposition: form-data; name="a"\n\n${v}\n--x--\n';
+    const type = 'multipart/form-data; boundary=x';
+    const request = requestOf('POST https://a.b\nContent-Type: ' + type + '\n\n' + body, {
+      v: 'a=b"',
+    });
+    expect(textOf(request)).toBe(body.replace('${v}', 'a=b"'));
+    expect(request.headers).toEqual([['Content-Type', type]]);
+    expect(request).not.toHaveProperty('form');
+  });
+
+  it('sends a file as body', () => {
+    const text = 'PUT https://a.b\nContent-Type: image/png\n\n \n${p:upload}\n';
+    const request = requestOf(text, { p: 'a.png' }, undefined, FILES);
+    expect([...request.body]).toEqual([0, 255]);
+    expect(request.headers).toEqual([['Content-Type', 'image/png']]);
+    expect(request.bodyFile).toEqual({ fileName: 'a.png', size: 2 });
+    expect(request).not.toHaveProperty('form');
+    const untyped = requestOf('PUT https://a.b\n\n${p:upload}', { p: 'a.png' }, undefined, FILES);
+    expect(untyped.headers).toEqual([]);
+    expect([...untyped.body]).toEqual([0, 255]);
+  });
+
+  it('sends nothing for a field without a file', async () => {
+    const request = requestOf(FORM + 'f=${p:upload}\nt=1', { p: '' });
+    expect([...(await formOf(request))]).toEqual([['t', '1']]);
+    expect(request.form).toEqual([{ name: 't', value: '1' }]);
+    const empty = requestOf('PUT https://a.b\n\n${p:upload}\n');
+    expect(empty.body).toHaveLength(0);
+    expect(empty).not.toHaveProperty('bodyFile');
+  });
+
+  it.each([
+    FORM.replace('POST', 'GET').trimEnd(),
+    FORM.replace('POST', 'DELETE'),
+    FORM + '  \n\t\n ',
+    FORM + 'f=${p:upload}\n',
+  ])('sends no body and the written header for %j', (text) => {
+    const request = requestOf(text, { p: '' });
+    expect(request.body).toHaveLength(0);
+    expect(request.headers).toEqual([['Content-Type', 'multipart/form-data']]);
+    expect(request).not.toHaveProperty('form');
+  });
+
+  it.each([FORM + 'f=${p:upload}', 'PUT https://a.b\n\n${p:upload}'])(
+    'throws when the file of %j was not read',
+    (text) => {
+      expect(() => buildRequest(text, { p: 'a.png' }, undefined)).toThrow('p');
+    },
+  );
+
+  it.each([
+    ['GET https://a.b/${p:upload}', 1],
+    ['GET https://${p:upload}@a.b/', 1],
+    ['GET https://a.b\nY: 1\nX: ${p:upload}', 3],
+    [FORM + 't=1\nf=x${p:upload}', 5],
+    [FORM + 'f=${p:upload}${p:upload}', 4],
+    ['POST https://a.b\nContent-Type: application/json\n\n{"a":\n"${p:upload}"}', 5],
+    ['POST https://a.b\nContent-Type: application/json\n\n${p:upload}', 4],
+    ['POST https://a.b\nContent-Type: application/x-www-form-urlencoded\n\n${p:upload}', 4],
+    ['POST https://a.b\nContent-Type: multipart/form-data; boundary=x\n\n${p:upload}', 4],
+    ['POST https://a.b\n\n${t}\n${p:upload}', 4],
+  ])('refuses an upload in %j', (text, line) => {
+    const places = [{ line, id: 'uploadPlace' }];
+    expect(problemsOf(text, { p: 'a.png', t: 'x\ny' }, undefined, FILES)).toEqual(places);
+    // Also when no file is chosen.
+    expect(problemsOf(text)).toEqual(places);
+  });
+
+  it('refuses an upload in the server', () => {
+    const problems = problemsOf('GET /p', { p: 'a.png' }, 'https://a.b/${p:upload}', FILES);
+    expect(problems).toEqual([{ line: 1, id: 'uploadPlace' }]);
+  });
+
+  it('names the lines of the whole request', () => {
+    const text =
+      'POST https://a.b\r\nX: 1\r\nContent-Type: multipart/form-data\r\n\r\n' +
+      'a=1\r\nabc\r\n\r\n=x\r\nm="\\${x}";type=application/json';
+    expect(problemsOf(text, { x: '1\n2' })).toEqual([
+      { line: 6, id: 'formLine' },
+      { line: 8, id: 'formName' },
+      { line: 9, id: 'backslash' },
+    ]);
+  });
+
+  it('protects a secret in a form', () => {
+    const s = 'geheim "1" &x';
+    const request = requestOf(
+      FORM + 'a=${s:secret}\nm={"k":"${s:secret}"};type=application/json\nt=1',
+      { s },
+    );
+    const escaped = 'geheim \\"1\\" &x';
+    expect(request).toMatchObject({
+      secretInBody: true,
+      secretNames: [{ type: 'secret', name: 's' }],
+      hiddenValues: [{ placeholder: '${s:secret}', value: escaped }],
+      secretHeaders: [],
+    });
+    expect(request.secretTexts).toEqual(
+      expect.arrayContaining([s, escaped, encodeURIComponent(s)]),
+    );
+    expect(requestOf(FORM + 'a=1').secretInBody).toBe(false);
+  });
+
+  it.each(['m={"k":"${s:secret}"};type=application/json', 'a=x ${s:secret}'])(
+    'finds a secret that is only in %j',
+    (line) => {
+      const s = 'abc"def';
+      const request = requestOf(FORM + line, { s });
+      expect(request.secretInBody).toBe(true);
+      expect(request.secretNames).toEqual([{ type: 'secret', name: 's' }]);
+      expect(request.secretTexts).toEqual(expect.arrayContaining([s, 'abc\\"def']));
+    },
+  );
+
+  it('hides the parts of a secret address in a form', () => {
+    const u = 'https://hooks.example/services/T0123456789';
+    expect(requestOf(FORM + 'u=${u:secret}', { u }).hiddenValues).toContainEqual({
+      placeholder: '${u:secret}',
+      value: 'T0123456789',
+    });
+  });
+
+  it('shows the parts', () => {
+    const text = FORM + 't=${t}\nm=["${t}"];type=application/json\nf=${p:upload}';
+    const request = requestOf(text, { t: 'a\nb', p: 'a.png' }, undefined, FILES);
+    expect(request.form).toEqual([
+      { name: 't', value: 'a\nb' },
+      { name: 'm', type: 'application/json', value: '["a\\nb"]' },
+      { name: 'f', value: { fileName: 'a.png', size: 2 } },
+    ]);
+    expect(request).not.toHaveProperty('bodyFile');
+  });
+
+  it('gives the parts with the names of the fields', () => {
+    const values = { p: 'a.png', q: '' };
+    const form = readRequest(FORM + 'f=${p:upload};type=a/b\ng=${q:upload}', values, undefined);
+    expect(form).toMatchObject({
+      ok: true,
+      parts: {
+        body: [],
+        form: [
+          { name: 'f', type: 'a/b', value: [], upload: 'p' },
+          { name: 'g', value: [], upload: 'q' },
+        ],
+      },
+    });
+    const file = readRequest('PUT https://a.b\n\n${p:upload}', values, undefined);
+    expect(file).toMatchObject({ ok: true, parts: { body: [], bodyUpload: 'p' } });
+  });
+
+  it('refuses a body over the limit', () => {
+    const mb = 1024 * 1024;
+    const filesOf = (size: number): Files =>
+      new Map([['p', { fileName: 'a.bin', bytes: new Uint8Array(size) }]]);
+    const tooBig = [{ line: 1, id: 'bodyTooBig' }];
+    const values = { p: 'a.bin' };
+    const two = FORM + 'f=${p:upload}\ng=${p:upload}';
+    const makeBoundary = vi.spyOn(globalThis.crypto, 'randomUUID');
+    expect(problemsOf(two, values, undefined, filesOf(26 * mb))).toEqual(tooBig);
+    // It is known before the work with the bytes starts.
+    expect(makeBoundary).not.toHaveBeenCalled();
+    makeBoundary.mockRestore();
+    // Only the lines between the parts are over the limit.
+    expect(problemsOf(two, values, undefined, filesOf(25 * mb))).toEqual(tooBig);
+    expect(problemsOf(two, values, undefined, filesOf(24 * mb))).toEqual([]);
+    const body = 'PUT https://a.b\n\n${p:upload}';
+    expect(problemsOf(body, values, undefined, filesOf(50 * mb + 1))).toEqual(tooBig);
+    expect(problemsOf(body, values, undefined, filesOf(50 * mb))).toEqual([]);
+  });
+
+  it('has texts for the problems', () => {
+    const l10n = { t: (message: string) => message };
+    const textFor = (id: 'formLine' | 'formName' | 'uploadPlace' | 'bodyTooBig'): string =>
+      problemText(l10n, { line: 1, id });
+    expect(textFor('formLine')).toBe('A line of a form needs a name and a value, like title=Shoe.');
+    expect(textFor('formName')).toBe(
+      'The name of a form field cannot be empty or have a placeholder.',
+    );
+    expect(textFor('uploadPlace')).toBe(
+      'An upload works only as the whole value of a form field (multipart/form-data without a boundary), or as the whole body.',
+    );
+    expect(textFor('bodyTooBig')).toBe('The body is larger than 50 MB.');
   });
 });
 

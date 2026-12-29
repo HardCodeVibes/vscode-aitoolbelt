@@ -4,12 +4,21 @@
 
 // Pure: a request as Python code for the package "requests".
 import { hasOnlyAscii, withStrictAddress } from './code';
-import { type CopyLogin, type CopyRequest, fixedText, type Part, type SecretPart } from './parts';
+import {
+  allParts,
+  type CopyFormPart,
+  type CopyLogin,
+  type CopyRequest,
+  fileNameOf,
+  fixedText,
+  type Part,
+  type SecretPart,
+} from './parts';
 
 export function pythonCode(copied: CopyRequest): string {
   // With a single "%" in the address, "requests" escapes the "%" of all other escapes again.
   const request = withStrictAddress(copied);
-  const { method, address, headers, login, body, notes } = request;
+  const { method, address, headers, login, body, form, bodyPath, notes } = request;
   const args = [pyText(method), expression(address)];
   if (headers.length > 0) {
     const lines = headers.map(
@@ -23,7 +32,13 @@ export function pythonCode(copied: CopyRequest): string {
   if (body.length > 0) {
     args.push('data=' + bytes(body));
   }
-  const all = [address, ...headers.map(({ value }) => value), login?.text ?? [], body].flat();
+  if (form) {
+    args.push('files=[\n' + form.map(formEntry).join('') + '    ]');
+  }
+  if (bodyPath !== undefined) {
+    args.push('data=' + openFile(bodyPath));
+  }
+  const all = allParts(request);
   const encodings = new Set(all.map((part) => (typeof part === 'string' ? undefined : part.as)));
   const imports = [
     ...(encodings.has('json') ? ['import json\n'] : []),
@@ -39,6 +54,21 @@ export function pythonCode(copied: CopyRequest): string {
     args.map((arg) => '    ' + arg + ',\n').join('') +
     ')\nprint(response.status_code, response.text)\n'
   );
+}
+
+/** The name of the file is None for a text. */
+function formEntry({ name, type, value, path }: CopyFormPart): string {
+  const content = [
+    ...(path === undefined
+      ? ['None', expression(value)]
+      : [pyText(fileNameOf(path)), openFile(path)]),
+    ...(type === undefined ? [] : [pyText(type)]),
+  ];
+  return '        (' + pyText(name) + ', (' + content.join(', ') + ')),\n';
+}
+
+function openFile(path: string): string {
+  return 'open(' + pyText(path) + ", 'rb')";
 }
 
 /** A text is sent as Latin-1, and other characters are an error. Bytes are sent as they are. */

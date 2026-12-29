@@ -36,7 +36,7 @@ export interface ReviewHost {
 
 export interface ReviewValue {
   name: string;
-  type: 'secret' | 'env' | 'dotenv' | 'file';
+  type: 'secret' | 'env' | 'dotenv' | 'file' | 'upload';
   /** Of a file: written in the workflow. Without it, the user chooses the file. */
   path?: string;
   /** The request steps that send it. */
@@ -353,6 +353,8 @@ export const WORKFLOW_REVIEW_STRINGS = [
   'File',
   'You choose the file before the run.',
   'Sent by step {0}.',
+  'Step {0} sends this file.',
+  'Steps {0} send this file.',
   'Named in script {0}.',
   'Script {0} signs with it (ctx.hmac). The signature can go to each host of this workflow.',
   'Every script of this workflow can send it.',
@@ -457,6 +459,7 @@ export const WORKFLOW_REVIEW_STRINGS = [
   '{0} ms',
   // The code editor
   'Sent as Base64',
+  'Sent as multipart',
   'Find',
   'Replace',
   'Next',

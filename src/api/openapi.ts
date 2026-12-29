@@ -7,6 +7,7 @@
 import { basename } from 'node:path/posix';
 
 import { type Data, isData, own, plainValue, raw, type TextMode, textAt, textOf } from './data';
+import { hasFormLines, isFormName, isPartType } from './multipart';
 import { parseText } from './parse';
 import {
   Budget,
@@ -17,6 +18,7 @@ import {
   schemaTextMode,
   type SourceFile,
 } from './refs';
+import { Sampler } from './sample';
 import type {
   ApiBody,
   ApiEndpoint,
@@ -259,6 +261,14 @@ async function readOperation(
     }
   }
   const body = shape.body && (await readContent(shape.body, refs));
+  if (body && hasFormLines(body.body.contentType)) {
+    // The same fields as in a filled request.
+    for (const { name } of new Sampler().formFields(body.body.schema, body.body.example)) {
+      if (!isFormName(name)) {
+        refs.addProblem(`This form field has a name that cannot be sent: ${name || '(no name)'}`);
+      }
+    }
+  }
   const responses: ApiOperation['responses'] = [];
   for (const { status, ...response } of shape.responses) {
     const content = await readContent(response, refs, false);
@@ -431,10 +441,30 @@ async function readContent(
   const media = (await refs.follow(mediaNode, file)) ?? { value: {}, file };
   const node = own(media.value, 'schema');
   const schema = await refs.schema(node, media.file);
+  const encoding =
+    preferForm && hasFormLines(contentType) ? await readEncoding(media, refs) : undefined;
   return {
-    body: { contentType, schema, ...(await readExample(media, refs, schemaTextMode(schema))) },
+    body: {
+      contentType,
+      schema,
+      ...(await readExample(media, refs, schemaTextMode(schema))),
+      ...(encoding ? { encoding } : {}),
+    },
     hasSchema: node !== undefined,
   };
+}
+
+/** The media types of form fields. Lists of types, patterns and parameters are left out. */
+async function readEncoding(
+  { value, file }: Located,
+  refs: RefReader,
+): Promise<Record<string, string> | undefined> {
+  // follow() counts the keys: many endpoints can share one big object.
+  const encoding = await refs.follow(own(value, 'encoding'), file);
+  const types = entriesOf(encoding?.value)
+    .map(([name, field]): [string, string] => [name, textAt(field, 'contentType').trim()])
+    .filter(([, type]) => isPartType(type));
+  return types.length > 0 ? Object.fromEntries(types) : undefined;
 }
 
 /** The key "example", else the first one of "examples". */

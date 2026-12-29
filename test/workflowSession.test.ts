@@ -1192,7 +1192,10 @@ describe('stored runs of an agent', () => {
         parts,
         tab.document.uri as never,
         {
-          input: { workflow: buy, hosts: [], values: {}, fields: fieldsOfWorkflow(buy, undefined) },
+          input: {
+            ...{ workflow: buy, hosts: [], values: {}, uploads: new Map() },
+            fields: fieldsOfWorkflow(buy, undefined),
+          },
           environment: undefined,
         },
         { agent: 'pi', signal: new AbortController().signal, progress: () => undefined },

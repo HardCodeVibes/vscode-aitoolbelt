@@ -35,6 +35,8 @@ export const PROMPT_MESSAGES = {
   typeConst: 'A known constant. The type can be left out.',
   typeSecret: 'A secret of an API request. VS Code stores it and never shows it.',
   typeDotenv: 'The value of a variable in the .env file beside the OpenAPI file.',
+  typeUpload:
+    "A file of an API request. It is sent as it is. Optional argument: the file path, like './photo.png'.",
   constantWorkspaceName: 'The name of the workspace folder of the coding environment.',
   constantWorkspacePath: 'The path of the workspace in the container: /workspace.',
   usedInFile: 'Already used in this file ({0}).',

@@ -1,9 +1,9 @@
 # API workflows for AI ToolBelt
 
 A workflow sends HTTP requests one after the other. A later step can use the answer of an earlier one, and
-small scripts check or change the data between them. You suggest workflows, the user reviews and runs them.
+scripts check or change the data between them.
 
-**Use a workflow** for calls that belong together and that the user wants to run again. **Do not use one** for a single
+**Use a workflow** for calls that belong together and that the user runs again. **Do not use one** for a single
 request that you need only once.
 
 ## Steps for you
@@ -11,9 +11,9 @@ request that you need only once.
 1. `vscode_get_api_endpoints`: read the endpoints that you need.
 2. `vscode_get_workflows`: look for a workflow that already does it. To change one, read it first with its
    `path` and `id`: you need its `Revision`.
-3. `vscode_submit_workflow`: suggest the workflow. Then stop (see "Suggest and run").
-4. `vscode_run_workflow`: only when a run helps with your task. Then stop again.
-5. `vscode_get_workflow_run`: read the steps, after the result came into your terminal.
+3. `vscode_submit_workflow`: suggest the workflow. Then stop.
+4. `vscode_run_workflow`: only when a run helps with your task. Then stop.
+5. `vscode_get_workflow_run`: read the steps, after the result came.
 
 ## The file
 
@@ -24,7 +24,7 @@ file in the container: use it only with these tools. When the tab is closed, sto
 
 - `version` (required): Always `1`
 - `openapi` (optional): Relative path of the OpenAPI file. Default: the file with the same name beside it
-- `server` (optional): For addresses that start with `/`, for example `https://api.shop.example/v2`. Placeholders are possible, but no `file` and no `steps`. Default: the server of the OpenAPI file
+- `server` (optional): For addresses that start with `/`, for example `https://api.shop.example/v2`. Placeholders are possible, but no `file`, `upload` or `steps`. Default: the server of the OpenAPI file
 - `workflows` (required): List of workflows
 
 A workflow:
@@ -33,27 +33,27 @@ A workflow:
 - `title` (required): One line
 - `description` (optional): Text for the user
 - `hosts` (optional): The only hosts that it may call, with the scheme and without a path, for example `https://api.shop.example`. Always write them
-- `fields` (optional): Values that the user fills in: `name`, `type`, `description`, `default` (see below)
+- `fields` (optional): Values that the user fills in: `name`, `type`, `description`, `default`
 - `steps` (required): Run in this order
 
 A step:
 
 - `id`: Letters, digits and `_`, no digit first. Unique in the workflow
 - `type`: `request` or `script`
-- `title`, `description`: Optional. Texts for the user
+- `title`, `description`: Optional. For the user
 - `timeoutMs`: Optional. Time limit in milliseconds, 1 to 300000. Default: 30000
 - `continueOnError`: Optional. `true`: the next steps run also when this one fails. The run is still failed
 - `request` (in a request): The HTTP request: one text, or a list of lines
-- `expectStatus` (in a request): Optional. List of good status numbers. Default: 200 to 399
+- `expectStatus` (in a request): Optional. Good status numbers. Default: 200 to 399
 - `language` (in a script): `typescript` or `python`
 - `script` (in a script): The code: one text, or a list of lines
 
-A request has the method and the address in the first line, then one header per line, then an empty line and
-the body.
+The first line of a request has method and address. Then come one header per line, an empty line
+and the body.
 
-Redirects are followed, at most 10. The result is the last answer, so a 302 and its headers are not seen. Each
-host of a redirect must be in `hosts`. A POST can become a GET, and secrets are not sent to another host. This is the
-same for `ctx.request`.
+Redirects are followed, at most 10, also for `ctx.request`. The result is the last answer, so a 302 and its headers
+are not seen. Each host of a redirect must be in `hosts`. A POST can become a GET, and secrets are not sent to
+another host.
 
 ## Placeholders in requests
 
@@ -66,31 +66,33 @@ same for `ctx.request`.
 
 Rules:
 
-- When a value of a step is missing, the step fails and names the missing part. Nothing is sent.
-- Placeholders work only in requests and in `server`. In a script, `${...}` is plain text.
+- When a value of a step is missing, the step fails, names it and sends nothing.
+- Placeholders work only in requests and in `server`. In a script, they are plain text.
 - A basic login is `Authorization: Basic ${user}:${password:secret}`. AI ToolBelt makes the Base64 text.
 - **In an address**, a value is percent-encoded, also `/` and `?`. Do not encode it yourself. Only a placeholder at
   the very start can be a whole address, for example `GET ${steps.list.body.next}`.
 - **In a body**, the `Content-Type` decides, so always write this header. With a JSON type, a value between quotes is
   escaped. Without quotes, it is put in as it is: use this for numbers, lists and objects. In a form
   (`application/x-www-form-urlencoded`), it is percent-encoded. With another type or none, nothing is encoded.
+- **To send files**, use `Content-Type: multipart/form-data` without a `boundary`. Each line of the body is one part, for
+  example `title=My cat` and `photo=${photo:upload};type=image/png`. `;type=` is optional. For one file as the whole
+  body, write only `${photo:upload}`. Together at most 50 MB.
 - `body` is data only when the answer has a JSON `Content-Type`. Else it is a text, `""` when it is empty, and
   `null` for binary data.
 
 ## Fields
 
-The types:
-
 - `text`: One line
 - `multiline`: Several lines
 - `secret`: The user types it, VS Code stores it. No `default`
-- `env`: The environment variable with this name, on the machine of VS Code. It is a secret
+- `env`: The environment variable of VS Code with this name
 - `file`: The user chooses a file. The value is its text
-- `dotenv`: Only as a placeholder, not in `fields`: a value of the `.env` file beside the OpenAPI file. It is a secret
+- `upload`: A file that a request step sends. `ctx.values` and `ctx.request` do not have it. Your runs read only files in `workspace`. `default` is a path
+- `dotenv`: Only as a placeholder, not in `fields`: a value of the `.env` file beside the OpenAPI file
 
 Rules:
 
-- A field that is only in requests needs no entry in `fields`. A field that a script uses needs one.
+- A field needs an entry in `fields` only when a script uses it, also with `ctx.secret`.
 - One name has one type in the whole workflow. `path` and `script` do not work here.
 - **Never write a password, a token or a key into a workflow.** Use `secret`, `env` or `dotenv`.
 - AI ToolBelt hides the values of these three types. In answers they are `(hidden)` or their placeholder. Do
@@ -99,8 +101,8 @@ Rules:
 
 ## Scripts
 
-A script has one function `execute`. What it returns is the result of the step. It must be possible as JSON.
-Both examples do the same:
+A script has one function `execute`. It returns the result of the step: only JSON data.
+Both do the same:
 
 ```typescript
 export async function execute(ctx: StepContext) {
@@ -132,14 +134,14 @@ The members of `ctx`:
 
 - `steps`: Results by step id. A request has `status`, `headers`, `body` and `durationMs`, a script has what it returned
 - `values`: Values of the fields, without secrets
-- `await request(method, address, options)`: Sends a request and gives `status`, `headers`, `body`, `durationMs`. Options: `{ headers, body }`, in Python `headers=`, `body=`
+- `await request(method, address, options)`: Sends a request. The answer is like in `steps`. Options: `{ headers, body }`, in Python `headers=`, `body=`
 - `secret(name)`: Stands for a secret in the values of headers and in the body
 - `await hash(algorithm, text, encoding)`: `sha256`, `sha512`, `sha1` or `md5`, as `hex` (default) or `base64`
 - `await hmac(algorithm, key, text, encoding)`: A signature. The key is `{ secret: "name" }`, in Python `{"secret": "name"}`, or a text
 - `debug(name, value)`: Saves debug data with the step. `console.log` and `print` write into its log
 - `fail(text)`: Ends the step as failed
 - `await sleep(ms)`: Waits. This counts for the time limit of the step
-- `uuid()`: Makes a random UUID
+- `uuid()`: A random UUID
 - `base64`, `url`: Each has `encode(text)` and `decode(text)`
 
 Rules:
@@ -154,28 +156,27 @@ Rules:
 ### Secrets and signing
 
 A script never gets a secret. `ctx.secret("password")` is a marker, and AI ToolBelt puts the value in when it
-sends the request. The secret needs an entry in `fields` with the type `secret` or `env`.
+sends the request. The secret has the type `secret` or `env`.
 
 - The marker does not work in an address, in `ctx.hash`, or right after a `$`.
 - Do not encode it. For a basic login, write `"Basic user:" + ctx.secret("password")` as the header.
-- To sign, give the name of the secret to `ctx.hmac`. Sign and send exactly the same text (see the second
-  example below).
+- With `ctx.hmac`, sign and send exactly the same text (see example 2).
 
 ### What scripts do not have
 
-Scripts run isolated: no files, no programs, no packages and no network, only `ctx`.
+Scripts run isolated, only with `ctx`: no files, programs, packages or network.
 
 - TypeScript (QuickJS): no `fetch`, `URL`, `URLSearchParams`, `setTimeout`, `TextEncoder`, `Buffer`, `btoa`,
-  `crypto`, `Intl` and no `import` of packages. Types are removed, not checked.
-- Python (MicroPython): no `asyncio`, `uuid`, `typing`, `dataclasses`, `enum`, `urllib`, `decimal`, `csv` and
-  no packages of pip. You can import `json`, `re`, `datetime`, `time`, `math` and `random`.
+  `crypto` and `Intl`. Types are removed, not checked.
+- Python (MicroPython): no `asyncio`, `uuid`, `typing`, `dataclasses`, `enum`, `urllib`, `decimal` and `csv`.
+  You can import `json`, `re`, `datetime`, `time`, `math` and `random`.
 
 ## Limits
 
 - File: 5 MB, 100 workflows, 100 steps per workflow
 - One request or script: 200 KB
 - Time: 30 seconds per step (at most 300 with `timeoutMs`), 10 minutes per run
-- Requests of one script: 100, at most 6 at the same time (only TypeScript, with `Promise.all`)
+- Requests of one script: 100, at most 6 at the same time (with `Promise.all`)
 - Answer of `ctx.request`: 20 MB, at most 40 MB together that the script did not read yet
 - Open calls of a script: 1000 calls or 10 MB without an answer
 - Result of a script: 1 MB. A request body in a script: 1 MB
@@ -333,8 +334,8 @@ is optional and can only set fields of the types `text` and `multiline`, with at
 
 `vscode_get_workflow_run` reads the result, with the `requestId` of `vscode_run_workflow`. It has
 one line per step: state, status, time and error. With `step` (its id), it has the error, request and response, or
-result, requests, debug data and log of this step, in parts of at most 4000 characters: `part` starts at 1. The user
-decides if you see the steps, or only if the run passed or failed.
+result, requests, debug data and log of this step, in parts of at most 4000 characters: `part` starts at 1. The
+user decides if you see the steps, or only if the run passed or failed.
 
 ## When to stop
 

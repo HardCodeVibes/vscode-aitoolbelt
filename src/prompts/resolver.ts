@@ -22,6 +22,9 @@ import type { FieldDefinition } from './template';
 /** Largest file that a "file" field reads (1 MB). */
 export const MAX_FILE_BYTES = 1_048_576;
 
+/** All files and texts of one request body together (50 MB). So no "upload" file is larger. */
+export const MAX_BODY_BYTES = 50 * 1024 * 1024;
+
 /** English texts. The caller translates them with `vscode.l10n.t`. */
 export const RESOLVE_MESSAGES = {
   noEnvironment: 'This file is not in a coding environment.',
@@ -39,6 +42,8 @@ export const RESOLVE_MESSAGES = {
   notSet: 'The variable is not set.',
   notInDotenv: '{0} is not in {1}.',
   noDotenv: 'There is no .env file for {0}.',
+  uploadTooBig: 'The file is larger than 50 MB.',
+  uploadFailed: 'Cannot read the file.',
 } as const;
 
 export type ResolveMessage = keyof typeof RESOLVE_MESSAGES;
@@ -79,11 +84,12 @@ export interface ResolveInput {
   approved: boolean;
   processEnv: Readonly<Record<string, string | undefined>>;
   platform: NodeJS.Platform;
-  /** Host path of the workspace folder. "file" fields use it when there is no environment. */
+  /** Host path of the workspace folder. "file" and "upload" fields use it when there is no environment. */
   fileRoot?: string;
   /**
-   * Host path of the folder "workspace" for a run that an AI agent asks for. Then "file" fields read only
-   * files that are really in it: the agent can read the text, and it can write the path and make links.
+   * Host path of the folder "workspace" for a run that an AI agent asks for. Then "file" and "upload" fields
+   * read only files that are really in it: the agent can read the text or get the file sent, and it can write
+   * the path and make links.
    */
   agentFileRoot?: string;
   /** Names of the secrets that have a stored value. */
@@ -93,13 +99,31 @@ export interface ResolveInput {
   translate: (key: ResolveMessage, ...args: string[]) => string;
 }
 
+/** The file of an "upload" field. Its bytes are read only when they are sent. */
+export interface UploadFile {
+  /** Without folders. */
+  fileName: string;
+  size: number;
+  /** Only for the user (Copy As). Never in a request, a run or an answer for an agent. */
+  hostPath: string;
+  /** Checks place, type and size again, then reads. Throws only an UploadError. */
+  read(): Promise<Uint8Array>;
+  /** The error when this file and the others of the same body are too big together. */
+  tooBig(): UploadError;
+}
+
+/** "message" is translated and has no path. "cause" can have one. */
+export class UploadError extends Error {}
+
 export interface ResolveResult {
   views: FieldView[];
   /** Values by field name, plus the constants. Always '' for a secret: only its name is known here. */
   values: Record<string, string>;
+  /** Only fields with a file and without an error. */
+  uploads: ReadonlyMap<string, UploadFile>;
 }
 
-const PATH_TYPES: readonly string[] = ['file', 'path', 'script'];
+const PATH_TYPES: readonly string[] = ['file', 'upload', 'path', 'script'];
 
 /**
  * A script result belongs to one run. It is used only when no newer run started for the field
@@ -125,7 +149,7 @@ function own(values: Readonly<Record<string, string>>, name: string): string | u
   return Object.hasOwn(values, name) ? values[name] : undefined;
 }
 
-/** The host path of a file, path or script field: the argument, else the chosen path. */
+/** The host path of a file, upload, path or script field: the argument, else the chosen path. */
 export function fieldHostPath(
   field: FieldDefinition,
   stored: Readonly<Record<string, string>>,
@@ -271,6 +295,57 @@ async function readTextFile(
   }
 }
 
+/** Type and size of an "upload" file, without reading it. "realPath" comes from the inside check. */
+async function statUpload(
+  input: ResolveInput,
+  io: ResolverIo,
+  realPath: string,
+): Promise<{ ok: true; size: number } | { ok: false; message: string }> {
+  const info = await io.stat(realPath);
+  if (!info.isFile) {
+    return { ok: false, message: input.translate('notAFile') };
+  }
+  return info.size > MAX_BODY_BYTES
+    ? { ok: false, message: input.translate('uploadTooBig') }
+    : { ok: true, size: info.size };
+}
+
+/** Why an "upload" file cannot be used. No reason of the system: it can have a path. */
+function uploadError(input: ResolveInput, error: unknown): UploadError {
+  const key = error instanceof PathChangedError ? 'changed' : 'uploadFailed';
+  return new UploadError(input.translate(key), { cause: error });
+}
+
+/** The same checks as for the view, right before the read: the file can be another one by now. */
+async function readUpload(
+  input: ResolveInput,
+  io: ResolverIo,
+  root: string,
+  hostPath: string,
+  outside: ResolveMessage,
+): Promise<Uint8Array> {
+  const check = await checkPlace(input, io, root, hostPath, outside);
+  if (!check.ok) {
+    throw new UploadError(check.message);
+  }
+  const bytes = await readRealPath(
+    check.realPath,
+    async (p) => {
+      const info = await statUpload(input, io, p);
+      if (!info.ok) {
+        throw new UploadError(info.message);
+      }
+      return io.readFile(p);
+    },
+    io.realpath,
+  );
+  // The file can grow between stat and read.
+  if (bytes.length > MAX_BODY_BYTES) {
+    throw new UploadError(input.translate('uploadTooBig'));
+  }
+  return bytes;
+}
+
 function scriptView(
   input: ResolveInput,
   base: FieldView,
@@ -331,7 +406,7 @@ async function resolveField(
   input: ResolveInput,
   io: ResolverIo,
   field: FieldDefinition & { type: FieldView['type'] },
-): Promise<{ view: FieldView; value: string }> {
+): Promise<{ view: FieldView; value: string; upload?: UploadFile }> {
   const base: FieldView = {
     name: field.name,
     type: field.type,
@@ -366,11 +441,12 @@ async function resolveField(
     return dotenvField(input, base);
   }
 
-  // file, path, script
+  // file, upload, path, script
   const environment = input.environment;
-  const agentRoot = field.type === 'file' ? input.agentFileRoot : undefined;
-  const root =
-    agentRoot ?? environment?.dir ?? (field.type === 'file' ? input.fileRoot : undefined);
+  // The content of these goes into the request, so an agent run has its own root for them.
+  const hasContent = field.type === 'file' || field.type === 'upload';
+  const agentRoot = hasContent ? input.agentFileRoot : undefined;
+  const root = agentRoot ?? environment?.dir ?? (hasContent ? input.fileRoot : undefined);
   if (root === undefined) {
     return {
       view: { ...base, status: 'error', message: input.translate('noEnvironment') },
@@ -383,7 +459,7 @@ async function resolveField(
   }
   const withPath: FieldView = { ...base, path: shownPath(field, hostPath, input.promptDir) };
 
-  // Without an environment only "file" gets here.
+  // Without an environment only "file" and "upload" get here.
   if (field.type === 'path' && environment) {
     const workspaceDir = workspaceDirOf(environment);
     const check = await checkPlace(input, io, workspaceDir, hostPath, 'outsideWorkspace');
@@ -408,6 +484,28 @@ async function resolveField(
   if (field.type === 'script') {
     return scriptView(input, withPath, input.scripts.get(field.name));
   }
+  if (field.type === 'upload') {
+    let info: Awaited<ReturnType<typeof statUpload>>;
+    try {
+      info = await readRealPath(check.realPath, (p) => statUpload(input, io, p), io.realpath);
+    } catch (error) {
+      info = { ok: false, message: uploadError(input, error).message };
+    }
+    if (!info.ok) {
+      return { view: { ...withPath, status: 'error', message: info.message }, value: '' };
+    }
+    const upload: UploadFile = {
+      fileName: path.basename(hostPath),
+      size: info.size,
+      hostPath,
+      read: () =>
+        readUpload(input, io, root, hostPath, outside).catch((error: unknown) => {
+          throw error instanceof UploadError ? error : uploadError(input, error);
+        }),
+      tooBig: () => new UploadError(input.translate('uploadTooBig')),
+    };
+    return { view: { ...withPath, size: info.size }, value: upload.fileName, upload };
+  }
   const read = await readTextFile(input, io, check.realPath);
   if (!read.ok) {
     return { view: { ...withPath, status: 'error', message: read.message }, value: '' };
@@ -426,6 +524,7 @@ function isFieldType(
 export async function resolveFields(input: ResolveInput, io: ResolverIo): Promise<ResolveResult> {
   const views: FieldView[] = [];
   const values: Record<string, string> = {};
+  const uploads = new Map<string, UploadFile>();
   const set = (name: string, value: string): void => {
     Object.defineProperty(values, name, {
       value,
@@ -438,14 +537,17 @@ export async function resolveFields(input: ResolveInput, io: ResolverIo): Promis
     if (!isFieldType(field)) {
       continue;
     }
-    const { view, value } = await resolveField(input, io, field);
+    const { view, value, upload } = await resolveField(input, io, field);
     views.push(view);
+    if (upload) {
+      uploads.set(field.name, upload);
+    }
     set(field.name, value);
   }
   for (const [name, value] of Object.entries(constantValues(input.environment))) {
     set(name, value);
   }
-  return { views, values };
+  return { views, values, uploads };
 }
 
 /**

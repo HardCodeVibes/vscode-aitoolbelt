@@ -4,6 +4,7 @@
 
 // Pure: a request as C# code for HttpClient, .NET 6 or newer.
 import {
+  disposition,
   escapeText,
   expression,
   hasOnlyAscii,
@@ -13,7 +14,7 @@ import {
   slashComments,
   usesEncoding,
 } from './code';
-import { type CopyRequest, withoutAddressLogin } from './parts';
+import { type CopyFormPart, type CopyRequest, withoutAddressLogin } from './parts';
 
 /** HttpClient only takes them for the content. */
 const CONTENT_HEADERS = new Set([
@@ -51,7 +52,7 @@ const CSHARP: Language = {
 
 export function csharpCode(copied: CopyRequest): string {
   const request = withoutAddressLogin(copied);
-  const { method, address, headers, body } = request;
+  const { method, address, headers, body, form, bodyPath } = request;
   const isContent = ({ name }: { name: string }): boolean =>
     CONTENT_HEADERS.has(name.toLowerCase());
   const lines = headers
@@ -66,13 +67,19 @@ export function csharpCode(copied: CopyRequest): string {
     lines.push(addHeader('request', '"Authorization"', login));
   }
   const contentHeaders = headers.filter(isContent);
-  if (body.length > 0 || contentHeaders.length > 0) {
+  if (form) {
+    lines.push(FORM, ...form.map(formLine));
+  }
+  if (body.length > 0 || form || bodyPath !== undefined || contentHeaders.length > 0) {
     // StringContent would add a Content-Type.
-    const bytes =
-      body.length > 0
-        ? 'Encoding.UTF8.GetBytes(' + expression(body, CSHARP) + ')'
-        : 'Array.Empty<byte>()';
-    lines.push('request.Content = new ByteArrayContent(' + bytes + ');\n');
+    const content = form
+      ? 'form'
+      : bodyPath !== undefined
+        ? fileContent(bodyPath)
+        : body.length > 0
+          ? 'new ByteArrayContent(Encoding.UTF8.GetBytes(' + expression(body, CSHARP) + '))'
+          : 'new ByteArrayContent(Array.Empty<byte>())';
+    lines.push('request.Content = ' + content + ';\n');
     lines.push(
       ...contentHeaders.map(({ name, value }) =>
         addHeader('request.Content', csharpText(name), expression(value, CSHARP)),
@@ -87,6 +94,7 @@ export function csharpCode(copied: CopyRequest): string {
     : 'new SocketsHttpHandler\n{\n    RequestHeaderEncodingSelector = (_, _) => Encoding.UTF8,\n}';
   const imports = [
     'System',
+    ...(lines.some((line) => line.includes('File.OpenRead(')) ? ['System.IO'] : []),
     'System.Net.Http',
     ...(lines.some((line) => line.includes('Encoding.UTF8')) || handler ? ['System.Text'] : []),
     ...(usesEncoding(request, 'json') ? ['System.Text.Json'] : []),
@@ -105,6 +113,30 @@ export function csharpCode(copied: CopyRequest): string {
     'Console.WriteLine((int)response.StatusCode);\n' +
     'Console.WriteLine(await response.Content.ReadAsStringAsync());\n'
   );
+}
+
+/** With its own names, .NET would write some names without quotes, and others in the encoding of a mail. */
+const FORM =
+  'var form = new MultipartFormDataContent { HeaderEncodingSelector = (_, _) => Encoding.UTF8 };\n' +
+  'void AddPart(HttpContent part, string disposition, string type = "")\n' +
+  '{\n' +
+  '    part.Headers.TryAddWithoutValidation("Content-Disposition", disposition);\n' +
+  '    if (type != "") part.Headers.TryAddWithoutValidation("Content-Type", type);\n' +
+  '    form.Add(part);\n' +
+  '}\n';
+
+function formLine(part: CopyFormPart): string {
+  const { type, value, path } = part;
+  const content =
+    path === undefined
+      ? 'new ByteArrayContent(Encoding.UTF8.GetBytes(' + expression(value, CSHARP) + '))'
+      : fileContent(path);
+  const args = [disposition(part), ...(type === undefined ? [] : [type])].map(csharpText);
+  return 'AddPart(' + [content, ...args].join(', ') + ');\n';
+}
+
+function fileContent(path: string): string {
+  return 'new StreamContent(File.OpenRead(' + csharpText(path) + '))';
 }
 
 /** Without a check, because Add refuses some values or writes them in another way. */

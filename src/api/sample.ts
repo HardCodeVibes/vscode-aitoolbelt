@@ -43,7 +43,22 @@ interface Flat {
 const EXAMPLE_KEYS = ['example', 'examples'];
 const VALUE_KEYS = [...EXAMPLE_KEYS, 'default', 'const', 'enum'];
 const LIST_KEYS = new Set(['examples', 'enum']);
-const SIMPLE_KEYS = [...VALUE_KEYS, 'type', 'format', 'readOnly'];
+const SIMPLE_KEYS = [
+  ...VALUE_KEYS,
+  'type',
+  'format',
+  'readOnly',
+  'contentMediaType',
+  'contentEncoding',
+];
+
+export interface FormField {
+  /** As in the file, not escaped. */
+  name: string;
+  isFile: boolean;
+  /** Converted for a template. Not there for a file. */
+  value?: unknown;
+}
 
 export function escapeTemplate(text: string): string {
   return text.replaceAll('${', () => '$${');
@@ -74,6 +89,55 @@ export class Sampler {
     const schemas = [schema];
     const value = given === undefined ? this.valueOf(schemas, onlyExamples) : given;
     return value === undefined ? undefined : this.convert(value, schemas, 0);
+  }
+
+  /** The fields of a form. An example that is an object gives the names. */
+  formFields(schema: Schema, example: unknown): FormField[] {
+    const schemas = [schema];
+    const flat = this.flat(schemas);
+    const given = [example, this.valueOf(schemas)].find(isData);
+    const choice: [string, Schemas, unknown?][] = given
+      ? Object.entries(given).map(([name, value]) => [name, flat.properties.get(name) ?? [], value])
+      : this.chosenProperties(flat);
+    const fields: FormField[] = [];
+    for (const [name, parts, value] of choice) {
+      if (this.left === 0) {
+        break;
+      }
+      if (!this.spend(name)) {
+        continue;
+      }
+      if (this.areFile(parts)) {
+        fields.push({ name, isFile: true });
+        continue;
+      }
+      const converted =
+        value === undefined ? this.build(parts, name, 1) : this.convert(value, parts, 1);
+      if (converted !== undefined) {
+        fields.push({ name, isFile: false, value: converted });
+      }
+    }
+    return fields;
+  }
+
+  /** The value is the content of a file. A list counts by its items. */
+  isFile(schema: Schema): boolean {
+    return this.areFile([schema]);
+  }
+
+  private areFile(schemas: Schemas): boolean {
+    const flat = this.flat(schemas);
+    const { keys, items } = flat;
+    const type = typeOf(flat);
+    if (type === 'array') {
+      return items !== undefined && this.areFile(items);
+    }
+    return (
+      (type === 'string' && keys.get('format') === 'binary') ||
+      ((type === 'string' || type === undefined) &&
+        keys.has('contentMediaType') &&
+        !keys.has('contentEncoding'))
+    );
   }
 
   /** false: nothing is left for this text. */
@@ -130,13 +194,18 @@ export class Sampler {
     }
   }
 
-  private buildObject(flat: Flat, depth: number): Data {
+  /** The needed properties, else all that can be written. */
+  private chosenProperties(flat: Flat): [string, Schemas][] {
     const writable = [...flat.properties].filter(
       ([, schemas]) => this.flat(schemas).keys.get('readOnly') !== true,
     );
     const needed = writable.filter(([name]) => flat.required.has(name));
+    return needed.length > 0 ? needed : writable;
+  }
+
+  private buildObject(flat: Flat, depth: number): Data {
     const entries: [string, unknown][] = [];
-    for (const [name, schemas] of needed.length > 0 ? needed : writable) {
+    for (const [name, schemas] of this.chosenProperties(flat)) {
       if (this.left === 0) {
         break;
       }

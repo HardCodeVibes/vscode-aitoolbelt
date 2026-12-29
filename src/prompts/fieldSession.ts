@@ -34,16 +34,16 @@ import { translateErrorText, translatePromptMessage, translateResolveMessage } f
 const MAX_VALUE_LENGTH = 1_000_000;
 
 /** A script does not get the values of these fields. */
-const HIDDEN_FROM_SCRIPTS: readonly PlaceholderType[] = ['script', 'secret', 'dotenv'];
+const HIDDEN_FROM_SCRIPTS: readonly PlaceholderType[] = ['script', 'secret', 'dotenv', 'upload'];
 
 export interface FieldSessionHost {
   readonly documentUri: vscode.Uri;
   environment(): vscode.WorkspaceFolder | undefined;
   /** Ask for new views: a script started or ended, a path was chosen, or the scripts were approved. */
   changed(what: 'script' | 'path' | 'approval'): void;
-  /** Host path of the folder that "file" fields can read without an environment. */
+  /** Host path of the folder that "file" and "upload" fields can read without an environment. */
   fileRoot?(): string | undefined;
-  /** Host path of the only folder that "file" fields can read, see "agentFileRoot" of ResolveInput. */
+  /** The only folder that "file" and "upload" fields can read, see "agentFileRoot" of ResolveInput. */
   agentFileRoot?(): string | undefined;
   /** The names of the secrets that have a stored value. */
   secrets?(): Promise<ReadonlySet<string>>;
@@ -62,6 +62,11 @@ function markDefaults(result: ResolveResult, names: ReadonlySet<string>): Resolv
       : view,
   );
   return { ...result, views };
+}
+
+/** Types whose chosen or default value is the path of a file with content for the request. */
+function isContentType(type: PlaceholderType | undefined): boolean {
+  return type === 'file' || type === 'upload';
 }
 
 export class FieldSession implements vscode.Disposable {
@@ -138,9 +143,10 @@ export class FieldSession implements vscode.Disposable {
   }
 
   /**
-   * "defaults" are for "text", "multiline", "env" and "file". The one of a file is a path like in the
-   * template, but the user can choose another file. "replacements" count instead of the stored values until
-   * the next call. Only for "text" and "multiline": for a file, it would be a path that nobody chose.
+   * "defaults" are for "text", "multiline", "env", "file" and "upload". The one of a file is a path like
+   * in the template, but the user can choose another file. "replacements" count instead of the stored
+   * values until the next call. Only for "text" and "multiline": for a file, it would be a path that nobody
+   * chose.
    */
   setFields(
     fields: readonly FieldDefinition[],
@@ -187,7 +193,7 @@ export class FieldSession implements vscode.Disposable {
     const workspaceDir = info ? workspaceDirOf(info) : this.promptDir();
     const defaults = [...this.defaults].map(([name, value]): [string, string] => [
       name,
-      this.fieldByName.get(name)?.type === 'file' && value !== ''
+      isContentType(this.fieldByName.get(name)?.type) && value !== ''
         ? resolveArgumentPath(value, this.promptDir(), workspaceDir)
         : value,
     ]);
@@ -311,7 +317,9 @@ export class FieldSession implements vscode.Disposable {
     const scriptPath = place.realPath;
 
     // ctx.values: the other fields, not the scripts, and nothing that must stay hidden.
-    const secretFields = this.fields.filter((f) => f.type === 'secret' || f.type === 'dotenv');
+    const unreadable = this.fields.filter(
+      ({ type }) => type === 'secret' || type === 'dotenv' || type === 'upload',
+    );
     const others = await this.resolveFor(
       this.fields.filter((f) => !HIDDEN_FROM_SCRIPTS.includes(f.type)),
       environment,
@@ -324,12 +332,14 @@ export class FieldSession implements vscode.Disposable {
       others.views.map((view) => [view.name, others.values[view.name] ?? '']),
     );
     // An error, because "undefined" could get into a request without a word.
-    for (const { name: hidden } of secretFields) {
+    for (const { name: hidden, type } of unreadable) {
       Object.defineProperty(values, hidden, {
         enumerable: false,
         get: () => {
           throw new Error(
-            vscode.l10n.t('Scripts cannot read the secret or .env value {0}.', hidden),
+            type === 'upload'
+              ? vscode.l10n.t('Scripts cannot read the file of the field {0}.', hidden)
+              : vscode.l10n.t('Scripts cannot read the secret or .env value {0}.', hidden),
           );
         },
       });
@@ -540,7 +550,7 @@ export class FieldSession implements vscode.Disposable {
     const field = this.fieldByName.get(name);
     if (
       !field ||
-      (field.type !== 'file' && field.type !== 'path' && field.type !== 'script') ||
+      (!isContentType(field.type) && field.type !== 'path' && field.type !== 'script') ||
       (field.argument !== undefined && field.argument !== '')
     ) {
       return;

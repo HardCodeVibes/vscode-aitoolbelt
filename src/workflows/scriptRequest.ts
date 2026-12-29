@@ -9,6 +9,7 @@
 
 import { TOKEN } from '../api/httpText';
 import { escapeTemplate } from '../api/sample';
+import { hasFormLines } from '../api/types';
 import { type ScriptCall, ScriptCallError } from './engine/client';
 import type { WorkflowField } from './types';
 
@@ -93,6 +94,12 @@ export function scriptRequestText(
       throw new ScriptCallError('The name of a header is not valid.');
     }
     checkOneLine(value, `The value of the header "${name}"`);
+    if (name.toLowerCase() === 'content-type' && hasFormLines(value.trim())) {
+      // The values are already in the text, so a line break in one of them could add a part.
+      throw new ScriptCallError(
+        'ctx.request cannot send a form as multipart/form-data without a boundary. Use a request step.',
+      );
+    }
     lines.push(`${name}: ${secrets.templateOf(value)}`);
   }
 

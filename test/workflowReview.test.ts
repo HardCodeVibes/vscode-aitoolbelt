@@ -357,6 +357,20 @@ describe('reviewContentOf', () => {
     ]);
   });
 
+  it('names a file that a step sends, and that no script gets it', () => {
+    const steps = [
+      requestStep('send', 'POST https://a.test\n\n${p:upload}'),
+      script('read', 'ctx.values["p"]'),
+    ];
+    const fields = [{ name: 'p', type: 'upload' as const, default: './a.png' }];
+    expect(content({ steps, fields }).values).toEqual([
+      {
+        ...{ name: 'p', type: 'upload', path: './a.png' },
+        ...{ steps: [1], namedIn: [], signedIn: [], isForScripts: false },
+      },
+    ]);
+  });
+
   it('says what changes data and which scripts there are', () => {
     expect(content()).toMatchObject({
       changing: [

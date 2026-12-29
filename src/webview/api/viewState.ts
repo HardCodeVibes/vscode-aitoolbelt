@@ -155,5 +155,7 @@ export function stillEmpty({
 
 function isEmpty({ type, status, value }: FieldView): boolean {
   // The value of a file is not known here, and a script can have an empty result.
-  return status !== 'ok' || type === 'file' || (type === 'script' && value === '');
+  return (
+    status !== 'ok' || type === 'file' || type === 'upload' || (type === 'script' && value === '')
+  );
 }

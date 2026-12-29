@@ -9,6 +9,7 @@ import {
   httpLanguage,
   placeholderTag,
   sentAsBase64Lines,
+  sentAsMultipartLines,
   type HttpLanguage,
 } from '../../src/webview/shared/httpLanguage';
 
@@ -148,5 +149,32 @@ describe('sentAsBase64Lines', () => {
     ['Authorization: Bearer a:b'],
   ])('not for %s', (value) => {
     expect(line(value)).toEqual([]);
+  });
+});
+
+describe('sentAsMultipartLines', () => {
+  const lines = (header: string): number[] =>
+    sentAsMultipartLines(['POST /', 'Accept: a/b', header, '', 'a=1']);
+
+  it.each([
+    ['Content-Type: multipart/form-data'],
+    ['content-type:Multipart/Form-Data; charset=utf-8  '],
+  ])('%s', (header) => {
+    expect(lines(header)).toEqual([3]);
+  });
+
+  it.each([
+    ['Content-Type: multipart/form-data; boundary=abc'],
+    ['Content-Type: multipart/mixed'],
+    ['Content-Type: application/json'],
+    ['X-Content-Type: multipart/form-data'],
+  ])('not for %s', (header) => {
+    expect(lines(header)).toEqual([]);
+  });
+
+  it('looks only at the headers', () => {
+    const header = 'Content-Type: multipart/form-data';
+    expect(sentAsMultipartLines([header, '', header])).toEqual([]);
+    expect(sentAsMultipartLines(['POST /', '  ', header])).toEqual([]);
   });
 });

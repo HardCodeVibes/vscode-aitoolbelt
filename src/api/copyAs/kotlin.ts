@@ -15,8 +15,11 @@ import {
   usesEncoding,
 } from './code';
 import {
+  type CopyFormPart,
   type CopyLogin,
   type CopyRequest,
+  fileNameOf,
+  hasBody,
   secretsOf,
   withoutAddressLogin,
   withoutNames,
@@ -28,7 +31,7 @@ const NAMES: ReadonlySet<string> = new Set(
     'as break class continue do else false for fun if in interface is null object package ' +
     'return super this throw true try typealias typeof val var when while ' +
     'main request response json println it java okhttp3 ByteArray Charsets Credentials Headers ' +
-    'OkHttpClient Regex Request RequestBody String URLEncoder'
+    'OkHttpClient Regex Request RequestBody String URLEncoder File MultipartBody'
   ).split(' '),
 );
 
@@ -55,7 +58,7 @@ export function kotlinCode(copied: CopyRequest): string {
     ['GET', 'HEAD'],
     'OkHttp',
   );
-  const { method, address, headers, login, body } = request;
+  const { method, address, headers, login, body, form, bodyPath } = request;
   const calls = ['.url(' + expression(address, KOTLIN) + ')'];
   // This call removes all other headers, so it is the first one.
   const others = headers.filter(({ value }) => !hasOnlyAscii(value));
@@ -72,7 +75,18 @@ export function kotlinCode(copied: CopyRequest): string {
         '                .build(),\n        )',
     );
   }
-  if (body.length > 0 || BODY_METHODS.has(method)) {
+  if (form) {
+    calls.push(
+      '.method(\n' +
+        ('            ' + kotlinText(method) + ',\n') +
+        '            MultipartBody.Builder()\n' +
+        '                .setType(MultipartBody.FORM)\n' +
+        form.map((part) => '                ' + formCall(part) + '\n').join('') +
+        '                .build(),\n        )',
+    );
+  } else if (bodyPath !== undefined) {
+    calls.push('.method(' + kotlinText(method) + ', ' + fileBody(bodyPath, '') + ')');
+  } else if (body.length > 0 || BODY_METHODS.has(method)) {
     // With a text as body, OkHttp adds a charset to the Content-Type.
     const bytes = body.length > 0 ? term(body, KOTLIN) + '.toByteArray()' : 'ByteArray(0)';
     calls.push('.method(' + kotlinText(method) + ', ' + bytes + '.toRequestBody())');
@@ -89,15 +103,23 @@ export function kotlinCode(copied: CopyRequest): string {
     '.build()',
   );
 
+  const parts = form ?? [];
+  const hasFile = bodyPath !== undefined || parts.some(({ path }) => path !== undefined);
+  const hasTypedText = parts.some(({ type, path }) => type !== undefined && path === undefined);
+  const hasBytes = body.length > 0 || (BODY_METHODS.has(method) && !hasBody(request));
   const imports = [
+    ...(hasFile ? ['java.io.File'] : []),
     ...(usesEncoding(request, 'url') ? ['java.net.URLEncoder'] : []),
     ...(login ? ['okhttp3.Credentials'] : []),
     ...(others.length > 0 ? ['okhttp3.Headers'] : []),
+    ...(parts.some(({ type }) => type !== undefined)
+      ? ['okhttp3.MediaType.Companion.toMediaType']
+      : []),
+    ...(form ? ['okhttp3.MultipartBody'] : []),
     'okhttp3.OkHttpClient',
     'okhttp3.Request',
-    ...(body.length > 0 || BODY_METHODS.has(method)
-      ? ['okhttp3.RequestBody.Companion.toRequestBody']
-      : []),
+    ...(hasFile ? ['okhttp3.RequestBody.Companion.asRequestBody'] : []),
+    ...(hasBytes || hasTypedText ? ['okhttp3.RequestBody.Companion.toRequestBody'] : []),
   ];
   const secrets = secretsOf(request);
   return (
@@ -116,6 +138,21 @@ export function kotlinCode(copied: CopyRequest): string {
     '    }\n' +
     '}\n'
   );
+}
+
+function formCall({ name, type, value, path }: CopyFormPart): string {
+  const start = '.addFormDataPart(' + kotlinText(name) + ', ';
+  if (path === undefined && type === undefined) {
+    return start + expression(value, KOTLIN) + ')';
+  }
+  const mediaType = type === undefined ? '' : kotlinText(type) + '.toMediaType()';
+  return path === undefined
+    ? start + 'null, ' + term(value, KOTLIN) + '.toByteArray().toRequestBody(' + mediaType + '))'
+    : start + kotlinText(fileNameOf(path)) + ', ' + fileBody(path, mediaType) + ')';
+}
+
+function fileBody(path: string, mediaType: string): string {
+  return 'File(' + kotlinText(path) + ').asRequestBody(' + mediaType + ')';
 }
 
 function credentials({ text, split }: CopyLogin): string {

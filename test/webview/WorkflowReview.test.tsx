@@ -259,6 +259,27 @@ describe('the overview', () => {
     errors.mockRestore();
   });
 
+  it('says which steps send a file', () => {
+    const base = { type: 'upload' as const, namedIn: [], signedIn: [], isForScripts: false };
+    show({
+      values: [
+        { ...base, name: 'p', path: './a.png', steps: [2] },
+        { ...base, name: 'q', steps: [1, 2] },
+        { ...base, name: 'r', steps: [] },
+      ],
+    });
+    const values = screen.getByRole('region', { name: 'Secrets, Environment and Files' });
+    const rows = within(values)
+      .getAllByRole('listitem')
+      .map((item) => item.textContent);
+    expect(rows[0]).toContain('./a.png');
+    expect(rows[0]).toContain('Step 2 sends this file.');
+    expect(rows[1]).toContain('You choose the file before the run.');
+    expect(rows[1]).toContain('Steps 1, 2 send this file.');
+    expect(rows[2]).toContain('No step sends it.');
+    expect(rows.join()).not.toContain('Sent by step');
+  });
+
   it('names the new host, unknown fields and hidden characters', () => {
     show({
       state: 'newHost',

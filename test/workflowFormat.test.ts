@@ -177,12 +177,19 @@ describe('readWorkflows', () => {
     ["https://${HOST:script:'./host.ts'}", '"script"'],
     ['https://${HOST:path}', '"path"'],
     ["https://${HOST:file:'./host.txt'}", '"file"'],
+    ["https://${HOST:upload:'./host.txt'}", 'cannot have a placeholder of the type "upload"'],
     ['https://${steps.login.body.host}', '"steps.login.body.host"'],
     ['https://${HOST:dotenv}/${HOST:secret}', '"HOST"'],
   ])('refuses the server %s', (server, message) => {
     const found = problem(file({ server }));
     expect(found?.path).toBe('server');
     expect(found?.message.toLowerCase()).toContain(message.toLowerCase());
+  });
+
+  it('takes a field of the type "upload" with a path', () => {
+    const field = { name: 'p', type: 'upload', default: './a.png' };
+    const result = read(withFlow({ fields: [field] }));
+    expect(result.ok && result.file.workflows[0]?.fields).toEqual([field]);
   });
 
   it('gives a server with a placeholder that the hosts and the summary can use', () => {

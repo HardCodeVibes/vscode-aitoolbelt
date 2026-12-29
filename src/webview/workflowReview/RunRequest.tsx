@@ -8,6 +8,7 @@ import { VscodeButton } from '@vscode-elements/react-elements';
 import { type ReactNode, useEffect, useId, useRef } from 'react';
 
 import type { RunDetail } from '../../workflows/agent/runRequestStore';
+import { withMarks } from '../../workflows/hiddenMarks';
 import type {
   ReviewRunRequest,
   WorkflowReviewContent,
@@ -17,7 +18,7 @@ import { stillEmpty } from '../api/viewState';
 import { StateText } from '../api/workflows/parts';
 import { ValueFields } from '../api/workflows/ValueFields';
 import { t } from '../strings';
-import { Facts, Icon, Section } from './Overview';
+import { Facts, Icon, Section, usageText } from './Overview';
 
 type Post = (message: WorkflowReviewFromWebview) => void;
 type Run = NonNullable<ReviewRunRequest['run']>;
@@ -118,7 +119,7 @@ export function RunDetails(props: DetailsProps) {
   );
 }
 
-function Values({ request, isTrusted, clicked, post }: DetailsProps) {
+function Values({ request, content, isTrusted, clicked, post }: DetailsProps) {
   const { agent, fields, agentValues, dotenvFile, empty: names } = request;
   const empty = stillEmpty({ emptyFields: { names }, fields: { fields } });
   const box = useRef<HTMLDivElement>(null);
@@ -133,7 +134,15 @@ function Values({ request, isTrusted, clicked, post }: DetailsProps) {
     }
   }, [clicked, names]);
 
-  const noteOf = (name: string): ReactNode => {
+  /** The user decides here if a run of an agent may send the file. */
+  const uploadNote = (name: string): ReactNode => {
+    // The names of the content have marks for invisible characters.
+    const upload = content.values.find(
+      (value) => value.type === 'upload' && value.name === withMarks(name),
+    );
+    return upload && <p className="field-message">{usageText(upload)}</p>;
+  };
+  const agentNote = (name: string): ReactNode => {
     const value = agentValues.find((item) => item.name === name);
     return (
       value && (
@@ -149,6 +158,12 @@ function Values({ request, isTrusted, clicked, post }: DetailsProps) {
       )
     );
   };
+  const noteOf = (name: string): ReactNode => (
+    <>
+      {uploadNote(name)}
+      {agentNote(name)}
+    </>
+  );
   return (
     <Section title={t('Values')}>
       {fields.length === 0 ? (

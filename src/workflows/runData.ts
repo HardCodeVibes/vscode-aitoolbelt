@@ -27,6 +27,8 @@ export interface StepRun {
   durationMs: number;
   /** The text that was sent. */
   request?: string;
+  /** Of a form: "request" is its text. The values are masked like "request". */
+  form?: { head: string; parts: { name: string; type?: string; value: string }[] };
   response?: ApiResponse;
   /** Of a script. */
   result?: Json;
@@ -35,8 +37,8 @@ export interface StepRun {
   debug: { name: string; value: Json }[];
   log: string[];
   /**
-   * "message" is an English detail. "internal": it comes from Node.js or an engine and can have a path of the
-   * host, so an agent must not get it.
+   * "message" is an English detail. "internal": an agent must not get it. It comes from Node.js or an engine and
+   * can have a path of the host, or it says why a file cannot be read.
    */
   error?: { message: string; line?: number; internal?: true };
 }

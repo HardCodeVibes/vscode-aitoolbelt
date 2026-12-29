@@ -6,6 +6,7 @@ import { VscodeButton } from '@vscode-elements/react-elements';
 import { useRef, useState } from 'react';
 
 import type { SaveChoice } from '../../api/responseView';
+import { API_PLACEHOLDER_TYPES, parseTemplate } from '../../prompts/template';
 import { formatSize } from '../archive/format';
 import { CodeEditor, type CodeEditorHandle } from '../shared/CodeEditor';
 import { t } from '../strings';
@@ -133,6 +134,11 @@ export function ResponsePane(props: Props) {
               </>
             )}
           </div>
+          {isStored && hasUpload(entry.request) && (
+            <p className="note is-info">
+              {t('The files are not in the history. Use This Request reads them again.')}
+            </p>
+          )}
           {isSentOpen && (
             <div className="editor-area is-sent">
               <CodeEditor
@@ -174,6 +180,13 @@ export function ResponsePane(props: Props) {
         <p className="empty-state">{t('Send a request to see the response.')}</p>
       )}
     </section>
+  );
+}
+
+/** "request" is the text with its placeholders. */
+function hasUpload(request: string): boolean {
+  return parseTemplate(request, API_PLACEHOLDER_TYPES).placeholders.some(
+    ({ type }) => type === 'upload',
   );
 }
 

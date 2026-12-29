@@ -5,6 +5,7 @@
 // The steps of a send and their order. No vscode: the editor gives the dialogs, stores and fields.
 
 import type { FieldView } from '../prompts/protocol';
+import type { UploadFile } from '../prompts/resolver';
 import { type ApiRequest, buildRequest, type BuildProblem, hostOf } from './build';
 import { isBodyReplaced, startOfBody } from './entryView';
 import { maskResponse, maskText } from './mask';
@@ -18,6 +19,7 @@ import {
 import type { ResponseText } from './responseView';
 import { SendError } from './send';
 import type { ApiResponse, HiddenValue, HistoryEntry, SecretName } from './types';
+import { readUploads, uploadNames } from './uploads';
 
 export interface Resolved {
   /** Without hidden values. */
@@ -26,6 +28,8 @@ export interface Resolved {
   values: Record<string, string>;
   /** What the user typed or chose. */
   stored: Record<string, string>;
+  /** The files of the "upload" fields. They have host paths: never show, store or log them. */
+  uploads: ReadonlyMap<string, UploadFile>;
 }
 
 export interface SendHost {
@@ -116,7 +120,11 @@ async function prepare(host: SendHost, input: SendInput, wait: Wait): Promise<Re
 
   const { values } = resolved;
   const names = allowEmpty ? [] : emptyNames(request, values);
-  const built = buildRequest(text, values, server);
+  const read = await wait(readUploads(uploadNames(text), resolved.uploads));
+  if (!read.ok) {
+    return { kind: 'fieldError', name: read.name, message: read.error.message };
+  }
+  const built = buildRequest(text, values, server, read.files);
   if (!built.ok) {
     const problems = shownProblems(built.problems, names.length > 0);
     return problems.length > 0 ? { kind: 'problems', problems } : { kind: 'empty', names };

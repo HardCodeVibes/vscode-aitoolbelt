@@ -3,8 +3,9 @@
 // SPDX-License-Identifier: MIT
 
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { createServer, type Server } from 'node:http';
+import { createServer, type IncomingMessage, type Server } from 'node:http';
 import * as path from 'node:path';
+import { buffer } from 'node:stream/consumers';
 
 import { copyFixture } from '../lib/fixtures.ts';
 import type { Scene } from '../lib/stage.ts';
@@ -13,24 +14,57 @@ const PRODUCTS = [
   { id: 'p_1042', name: 'Coffee mug', price: 12.5 },
   { id: 'p_1077', name: 'Desk lamp', price: 39 },
 ];
+const PHOTO = 'coffee-mug.png';
 const ITEM = { name: 'Coffee mug', quantity: 2, total: 25 };
 
 let shop: Server | undefined;
 
+/** The name and the size of the photo that the shop got. Node.js reads the form. */
+async function readPhoto(type: string, body: Buffer): Promise<string> {
+  const form = await new Response(new Uint8Array(body), {
+    headers: { 'Content-Type': type },
+  }).formData();
+  const photo = form.get('photo');
+  if (!(photo instanceof File)) {
+    throw new Error('The form has no photo.');
+  }
+  // One line: there is not much room below the note about files.
+  return `Got ${photo.name}, ${photo.size} bytes`;
+}
+
+async function answerTo(request: IncomingMessage): Promise<object | string> {
+  const body = await buffer(request);
+  if (request.method !== 'POST') {
+    return PRODUCTS;
+  }
+  return request.url?.endsWith('/photos') === true
+    ? readPhoto(request.headers['content-type'] ?? '', body)
+    : ITEM;
+}
+
 /** The shop of the demo. It has only made-up data and listens only on this machine. */
 function startShop(): Promise<number> {
   const server = createServer((request, response) => {
-    const isNew = request.method === 'POST';
-    request.resume();
-    const text = JSON.stringify(isNew ? ITEM : PRODUCTS);
-    // Few headers, so the picture has room for the body.
-    response.sendDate = false;
-    response.removeHeader('Connection');
-    response.writeHead(isNew ? 201 : 200, {
-      'Content-Type': 'application/json',
-      'Content-Length': Buffer.byteLength(text),
-    });
-    response.end(text);
+    const send = (status: number, content: object | string): void => {
+      const isText = typeof content === 'string';
+      const text = isText ? content : JSON.stringify(content);
+      // Few headers, so the picture has room for the body.
+      response.sendDate = false;
+      response.removeHeader('Connection');
+      response.writeHead(status, {
+        'Content-Type': isText ? 'text/plain' : 'application/json',
+        'Content-Length': Buffer.byteLength(text),
+      });
+      response.end(text);
+    };
+    answerTo(request).then(
+      (content) => {
+        send(request.method === 'POST' ? 201 : 200, content);
+      },
+      (error: unknown) => {
+        send(400, { error: String(error) });
+      },
+    );
   });
   // It must not keep the program open when the scene fails.
   server.unref();
@@ -51,6 +85,7 @@ export const scene: Scene = {
   async setup(workDir) {
     const folder = path.join(workDir, 'demo-shop');
     await copyFixture('api', folder);
+    await copyFixture('photos', folder);
     const file = path.join(folder, 'shop-api.yaml');
     const settings = path.join(folder, '.vscode');
     await mkdir(settings);
@@ -83,7 +118,7 @@ export const scene: Scene = {
     await stage.hold(900);
     await stage.click(page.getByRole('button', { name: /Open as API client/i }).first());
     const client = await stage.webview('text=Shop API');
-    await stage.hold(1000);
+    await stage.hold(700);
     await stage.click(client.locator('.endpoint-button'));
     await stage.hold(300);
     await stage.type('item');
@@ -103,16 +138,34 @@ export const scene: Scene = {
     // The token did not go to this server before.
     const dialog = page.locator('.monaco-dialog-box');
     await dialog.waitFor();
-    await stage.hold(1600);
+    await stage.hold(1400);
     await stage.click(dialog.locator('.monaco-button', { hasText: /^Send$/ }));
     await client.locator('.response').getByText('201 Created').first().waitFor();
-    await stage.hold(3200);
+    await stage.hold(1600);
 
-    await stage.click(client.locator('.history-row').nth(1));
-    await client.locator('.response .cm-content').getByText('Desk lamp').first().waitFor();
+    // A form with a file.
+    await stage.click(client.locator('.endpoint-button'));
+    await stage.hold(300);
+    await stage.type('photo');
+    await stage.hold(500);
+    await stage.click(client.locator('.endpoint-row', { hasText: 'Upload a photo of a product' }));
+    const photo = client.locator('[data-field="photo"]');
+    await photo.waitFor();
+    await client.locator('.endpoint-list').waitFor({ state: 'hidden' });
     await stage.hold(1400);
-    // More room for the body.
-    await stage.click(client.locator('.response').getByRole('button', { name: 'Sent Request' }));
+    await stage.click(photo.getByText('Choose...'));
+    const file = page.locator('.quick-input-list .monaco-list-row', { hasText: PHOTO }).first();
+    await file.waitFor();
+    await stage.hold(600);
+    await stage.click(file);
+    await photo.getByText('KB').waitFor();
+    await stage.hold(800);
+    await stage.click(client.getByRole('button', { name: 'Send', exact: true }));
+    await client
+      .locator('.response .cm-content')
+      .getByText('Got ' + PHOTO)
+      .first()
+      .waitFor();
     await stage.hold(2600);
     shop?.close();
   },

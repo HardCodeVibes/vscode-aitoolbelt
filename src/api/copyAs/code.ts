@@ -3,14 +3,19 @@
 // SPDX-License-Identifier: MIT
 
 // Pure: what the languages of "Copy As" share: texts with escapes, expressions and comments.
+import { quoted } from '../multipart';
 import type { PieceEncoding } from '../pieces';
 import {
   allParts,
+  type CopyFormPart,
   type CopyHeader,
   type CopyRequest,
+  fileNameOf,
   fixedLogin,
+  hasBody,
   type Part,
   type SecretPart,
+  withoutBody,
 } from './parts';
 
 /** How a language writes the parts of a text. */
@@ -104,12 +109,19 @@ export function leaveOutBody(
   methods: readonly string[],
   library: string,
 ): CopyRequest {
-  const { method, body, notes } = request;
-  if (body.length === 0 || !methods.includes(method)) {
-    return request;
-  }
-  const note = library + ' cannot send a body with ' + method + '. The body is left out.';
-  return { ...request, body: [], notes: [...notes, note] };
+  const { method } = request;
+  return hasBody(request) && methods.includes(method)
+    ? withoutBody(
+        request,
+        library + ' cannot send a body with ' + method + '. The body is left out.',
+      )
+    : request;
+}
+
+/** The header Content-Disposition of a part, for libraries that would write another one. */
+export function disposition({ name, path }: CopyFormPart): string {
+  const file = path === undefined ? '' : '; filename="' + quoted(fileNameOf(path)) + '"';
+  return 'form-data; name="' + quoted(name) + '"' + file;
 }
 
 /**

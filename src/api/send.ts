@@ -45,6 +45,8 @@ const BODY_HEADERS = new Set([
   'content-language',
   'content-location',
 ]);
+/** Codes of a write after the server closed the connection. */
+const CLOSED_BY_SERVER = new Set(['EPIPE', 'ECONNRESET']);
 
 export class SendError extends Error {
   override readonly name = 'SendError';
@@ -384,6 +386,7 @@ function exchange(hop: Hop, { signal, idleMs, maxBytes, isAllowedHost }: Limits)
         if (/^http:/i.test(sent.path) && hostOf(sent.path) !== url.origin) {
           fail('network', 'An own Host header cannot go through a proxy');
         } else if (hop.body.length > 0) {
+          keepAnswer(value);
           sendBody(sent, hop.body, touch);
         }
       });
@@ -431,6 +434,34 @@ function sendBody(request: http.ClientRequest, body: Uint8Array, touch: () => vo
     });
   };
   sendFrom(0);
+}
+
+/**
+ * A server can answer and close before it has the whole body, for example with 413. The next write then
+ * fails, and Node.js would destroy the socket with the answer in it. So such a write just never ends: the
+ * read side gets the answer, or the end or the error of the connection, and that settles the request.
+ * Limits: the answer is still lost when the system drops received data after a reset, for example on
+ * Windows, and with TLS through an https proxy.
+ */
+function keepAnswer(socket: Socket): void {
+  const hold =
+    (callback: (error?: Error | null) => void) =>
+    (error?: Error | null): void => {
+      if (!error || !CLOSED_BY_SERVER.has(codeOf(error))) {
+        callback(error);
+      }
+    };
+  const write = socket._write.bind(socket);
+  socket._write = (chunk, encoding, callback) => {
+    write(chunk, encoding, hold(callback));
+  };
+  // Node.js writes the headers and the first part of the body together.
+  const writeAll = socket._writev?.bind(socket);
+  if (writeAll) {
+    socket._writev = (chunks, callback) => {
+      writeAll(chunks, hold(callback));
+    };
+  }
 }
 
 /** Names as they are written. Headers with the same name stand together. */

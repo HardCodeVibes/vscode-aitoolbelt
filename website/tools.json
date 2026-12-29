@@ -106,7 +106,7 @@
       "id": "api-client",
       "name": "API client",
       "section": "files",
-      "text": "Open an OpenAPI file, fill in a request and send it. Read the response and older requests in the same tab.",
+      "text": "Open an OpenAPI file, fill in a request and send it, also with files. Read the response and older requests in the same tab.",
       "crop": [505, 150, 450]
     },
     {

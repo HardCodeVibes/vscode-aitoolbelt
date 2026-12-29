@@ -9,6 +9,7 @@ import { runSend, type Resolved, type SendHost, type SendOutcome } from '../src/
 import { SendError } from '../src/api/send';
 import type { ApiResponse } from '../src/api/types';
 import type { FieldView } from '../src/prompts/protocol';
+import { UploadError } from '../src/prompts/resolver';
 
 const TEXT = 'GET https://a.test/x?q=${q}\nAuthorization: Bearer ${token:secret}';
 const SECRET = 'top-secret-1';
@@ -41,6 +42,7 @@ beforeEach(() => {
     views: [view('q'), view('token', { type: 'secret' })],
     values: { q: 'one', token: SECRET },
     stored: { q: 'one' },
+    uploads: new Map(),
   };
   response = {
     httpVersion: '1.1',
@@ -236,5 +238,96 @@ describe('runSend', () => {
     const outcome = await run();
     expect(outcome).toMatchObject({ entry: { values: { other: 'b' } } });
     expect(JSON.stringify(outcome)).not.toContain(SECRET);
+  });
+});
+
+describe('runSend with a file', () => {
+  const FORM = 'POST https://a.test/x\nContent-Type: multipart/form-data\n\nt=1\nf=${photo:upload}';
+  const CONTENT = 'content-of-the-file';
+  const read = vi.fn<() => Promise<Uint8Array>>();
+
+  beforeEach(() => {
+    read.mockReset().mockResolvedValue(bytes(CONTENT));
+    const upload = {
+      fileName: 'a.png',
+      size: CONTENT.length,
+      hostPath: '/host/a.png',
+      read,
+      tooBig: () => new UploadError('Too big.'),
+    };
+    resolved = {
+      views: [view('photo', { type: 'upload', path: './a.png', size: CONTENT.length })],
+      values: { photo: 'a.png' },
+      stored: { photo: './a.png' },
+      uploads: new Map([['photo', upload]]),
+    };
+  });
+
+  const sentBody = (): string => new TextDecoder().decode(send.mock.calls[0]?.[0].body);
+  const chooseNothing = (): void => {
+    resolved = { ...resolved, values: { photo: '' }, stored: {}, uploads: new Map() };
+  };
+
+  it('sends the bytes of the file', async () => {
+    expect(await run({}, FORM)).toMatchObject({ kind: 'done' });
+    expect(sentBody()).toContain('filename="a.png"');
+    expect(sentBody()).toContain(CONTENT);
+    expect(read).toHaveBeenCalledTimes(1);
+
+    send.mockClear();
+    await run({}, 'PUT https://a.test/x\n\n${photo:upload}');
+    expect(sentBody()).toBe(CONTENT);
+  });
+
+  it('a deleted file stops the send', async () => {
+    read.mockRejectedValue(new UploadError('Cannot read the file.'));
+    const store = vi.fn<SendHost['store']>();
+    expect(await run({ store }, FORM)).toEqual({
+      kind: 'fieldError',
+      name: 'photo',
+      message: 'Cannot read the file.',
+    });
+    expect(send).not.toHaveBeenCalled();
+    expect(store).not.toHaveBeenCalled();
+  });
+
+  it('can be cancelled while it reads', async () => {
+    read.mockReturnValue(new Promise(() => undefined));
+    const outcome = run({}, FORM);
+    await vi.waitFor(() => {
+      expect(read).toHaveBeenCalled();
+    });
+    controller.abort();
+    expect(await outcome).toEqual({ kind: 'cancelled' });
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('the stored entry has the path and not the content', async () => {
+    const store = vi.fn<SendHost['store']>().mockResolvedValue('id-1');
+    await run({ store }, FORM);
+    const entry = store.mock.calls[0]?.[0];
+    expect(entry?.text).toContain('${photo:upload}');
+    expect(entry?.values['photo']).toBe('./a.png');
+    expect(JSON.stringify(entry)).not.toContain(CONTENT);
+    expect(JSON.stringify(entry)).not.toContain('/host/');
+  });
+
+  it('Send Anyway leaves out the part', async () => {
+    chooseNothing();
+    expect(await run({}, FORM)).toEqual({ kind: 'empty', names: ['photo'] });
+    expect(send).not.toHaveBeenCalled();
+    expect(await run({}, FORM, true)).toMatchObject({ kind: 'done' });
+    expect(sentBody()).toContain('name="t"');
+    expect(sentBody()).not.toContain('name="f"');
+  });
+
+  it('finds other problems when another field is empty', async () => {
+    resolved.values['q'] = '';
+    const text = FORM + '\ng=${q}';
+    expect(await run({}, text)).toEqual({ kind: 'empty', names: ['q'] });
+    expect(await run({}, text + '\nbroken')).toMatchObject({
+      kind: 'problems',
+      problems: [{ line: 7, id: 'formLine' }],
+    });
   });
 });

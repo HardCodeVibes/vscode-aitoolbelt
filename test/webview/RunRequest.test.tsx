@@ -166,6 +166,41 @@ describe('a request that waits', () => {
     expect(document.querySelector('[data-field="note"]')?.textContent).not.toContain('Value from');
   });
 
+  describe('with a file', () => {
+    const line = (type: 'upload' | 'file', steps: number[], name = 'photo'): string => {
+      const usage = { path: './a.png', steps, namedIn: [], signedIn: [] };
+      const field = { name, type, value: '', path: './a.png', fixed: false, status: 'ok' as const };
+      const shownName = name.replace('\u200b', '[U+200B]');
+      show(
+        { fields: [field], agentValues: [] },
+        {
+          content: { values: [{ ...usage, name: shownName, type, isForScripts: type === 'file' }] },
+        },
+      );
+      return document.querySelector('[data-field]')?.textContent ?? '';
+    };
+
+    it('says which step sends it, beside its path', () => {
+      const shown = line('upload', [2]);
+      expect(shown).toContain('./a.png');
+      expect(shown).toContain('Step 2 sends this file.');
+    });
+
+    it('names several steps', () => {
+      expect(line('upload', [1, 3])).toContain('Steps 1, 3 send this file.');
+    });
+
+    it('says it also for a name with an invisible character', () => {
+      expect(line('upload', [2], 'pho\u200bto')).toContain('Step 2 sends this file.');
+    });
+
+    it('shows a field of the type "file" as before', () => {
+      const shown = line('file', [2]);
+      expect(shown).toContain('./a.png');
+      expect(shown).not.toMatch(/step|script/i);
+    });
+  });
+
   it('sends a changed value before the click on Run Once, and keeps no value in its state', async () => {
     show();
     const user = screen.getByRole('textbox', { name: 'user' });

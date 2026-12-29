@@ -41,15 +41,23 @@ const WRITERS: Readonly<Record<CopyFormat, (request: CopyRequest) => string>> = 
   swift: swiftCode,
 };
 
-/** The values of hidden placeholders are only checked. They are never in the code. */
+/**
+ * The values of hidden placeholders are only checked. They are never in the code. "paths" has the path
+ * for the code by the name of the "upload" field, with "/". The value of such a field is only a file name.
+ */
 export function copyAs(
   format: CopyFormat,
   text: string,
   values: Readonly<Record<string, string>>,
   server: string | undefined,
+  paths: ReadonlyMap<string, string> = new Map(),
 ): { ok: true; code: string } | { ok: false; problems: BuildProblem[] } {
   const result = readRequest(text, values, server);
+  const pathOf = (field: string): string | undefined => {
+    const fileName = Object.hasOwn(values, field) ? values[field] : undefined;
+    return fileName ? (paths.get(field) ?? fileName) : undefined;
+  };
   return result.ok
-    ? { ok: true, code: WRITERS[format](toCopyRequest(result.parts)) }
+    ? { ok: true, code: WRITERS[format](toCopyRequest(result.parts, pathOf)) }
     : { ok: false, problems: result.problems };
 }

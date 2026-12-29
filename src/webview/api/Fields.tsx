@@ -6,6 +6,7 @@ import { VscodeButton } from '@vscode-elements/react-elements';
 import { type ReactNode, useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 
 import type { FieldView } from '../../prompts/protocol';
+import { formatSize } from '../archive/format';
 import { PathInput } from '../prompt/FieldRow';
 import { useTypedValue } from '../shared/useTypedValue';
 import { t } from '../strings';
@@ -149,6 +150,7 @@ function Control(props: LineProps & { id: string }): ReactNode {
       return (
         <div role="group" aria-label={field.name}>
           <PathInput {...{ field, trusted, onValue, onChoose, onRun, onCancel }} />
+          {field.size !== undefined && <p className="field-message">{formatSize(field.size)}</p>}
         </div>
       );
   }

@@ -20,6 +20,21 @@ paths:
           content:
             application/json:
               schema: { type: array, items: { $ref: '#/components/schemas/Product' } }
+  /products/{productId}/photos:
+    parameters:
+      - $ref: '#/components/parameters/ProductId'
+    post:
+      tags: [Products]
+      summary: Upload a photo of a product
+      operationId: uploadPhoto
+      security: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema: { $ref: '#/components/schemas/NewPhoto' }
+      responses:
+        201: { description: The new photo }
   /carts:
     post:
       tags: [Carts]
@@ -66,6 +81,8 @@ components:
     bearerAuth: { type: http, scheme: bearer }
   parameters:
     CartId: { name: cartId, in: path, required: true, schema: { type: string } }
+    ProductId:
+      { name: productId, in: path, required: true, schema: { type: string, example: p_1042 } }
   schemas:
     Product:
       type: object
@@ -79,6 +96,12 @@ components:
       properties:
         productId: { type: string, example: p_1042 }
         quantity: { type: integer, minimum: 1, example: 2 }
+    NewPhoto:
+      type: object
+      required: [title, photo]
+      properties:
+        title: { type: string, example: Front view }
+        photo: { type: string, format: binary }
     CartItem:
       type: object
       properties:

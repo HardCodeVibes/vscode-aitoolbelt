@@ -183,6 +183,25 @@ describe('a request that is refused', () => {
     expect(work).toThrow('The secret "password" cannot be in ' + place + '.');
   });
 
+  it.each(['multipart/form-data', ' Multipart/Form-Data ; charset=utf-8'])(
+    'refuses form lines with the type "%s"',
+    (type) => {
+      const work = () => textOf('/x', { headers: { 'content-TYPE': type }, body: 'a=1' });
+      expect(work).toThrow(ScriptCallError);
+      expect(work).toThrow(
+        'ctx.request cannot send a form as multipart/form-data without a boundary. Use a request step.',
+      );
+    },
+  );
+
+  it('sends a multipart text with a boundary as it is written', () => {
+    const headers = { 'Content-Type': 'multipart/form-data; boundary=x' };
+    const body = '--x\n\na\n--x--';
+    const request = requestOf('/x', { headers, body });
+    expect(request.headers).toEqual(Object.entries(headers));
+    expect(new TextDecoder().decode(request.body)).toBe(body);
+  });
+
   it('refuses a "$" right before a secret', () => {
     expect(() => textOf('/x', { body: '$' + PASSWORD })).toThrow(ScriptCallError);
   });

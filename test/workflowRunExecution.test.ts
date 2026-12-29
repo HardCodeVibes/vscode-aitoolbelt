@@ -30,6 +30,7 @@ vi.mock('../src/workflows/agent/agentMask', async (importOriginal) => ({
 }));
 
 import type { ApiResponse } from '../src/api/types';
+import { UploadError, type UploadFile } from '../src/prompts/resolver';
 import { fileKey } from '../src/utils/folders';
 import type { credentialsOf } from '../src/workflows/agent/agentMask';
 import type {
@@ -40,6 +41,7 @@ import type {
 } from '../src/workflows/engine/client';
 import { executeRun, type FinishedRun } from '../src/workflows/runExecution';
 import type { PreparedRun } from '../src/workflows/runPreparation';
+import { stepView } from '../src/workflows/runViews';
 import type { Json, Workflow } from '../src/workflows/types';
 import { fieldsOfWorkflow } from '../src/workflows/workflowFields';
 import { host } from './helpers/boardVscode';
@@ -86,7 +88,10 @@ function prepared(
 ): PreparedRun {
   const workflow: Workflow = { id: 'buy', title: 'Buy', fields, steps };
   return {
-    input: { workflow, hosts: [HOST], values, fields: fieldsOfWorkflow(workflow, undefined) },
+    input: {
+      ...{ workflow, hosts: [HOST], values, uploads: new Map() },
+      fields: fieldsOfWorkflow(workflow, undefined),
+    },
     environment: undefined,
   };
 }
@@ -184,6 +189,48 @@ describe('executeRun', () => {
     expect(shop.agentFiles()).toBe('');
     // The caller decides what the user sees.
     expect(host.progress.message).not.toHaveBeenCalled();
+  });
+});
+
+describe('a file that a step sends', () => {
+  const HOST_PATH = '/host/secret-folder/a.png';
+  const steps = [
+    {
+      ...request,
+      request: `POST ${HOST}/a\nContent-Type: multipart/form-data\n\nt=x\nf=\${p:upload}`,
+    },
+  ];
+  const withFile = (read: UploadFile['read']): PreparedRun => {
+    const run = prepared(steps, { p: 'a.png' }, [{ name: 'p', type: 'upload' }]);
+    const tooBig = () => new UploadError('too big');
+    const upload = { fileName: 'a.png', size: 12, hostPath: HOST_PATH, read, tooBig };
+    return { ...run, input: { ...run.input, uploads: new Map([['p', upload]]) } };
+  };
+
+  it('is in no stored run and in no message, and the view gets its text only once', async () => {
+    const run = withFile(() => Promise.resolve(Buffer.from('file content')));
+    const { run: done, agentRunId } = await finish(run, { agent: 'Claude Code' });
+    expect(done.state).toBe('passed');
+    const stored = await userRun(done.id);
+    expect(stored?.steps[0]?.form?.parts[1]).toEqual({ name: 'f', value: '[file a.png, 12 B]' });
+    const views = done.steps.map((step) => stepView(step));
+    expect(views[0]?.request).toContain('f=[file a.png, 12 B]');
+    expect(views[0]).not.toHaveProperty('form');
+    const copy = await copyOf(agentRunId);
+    for (const text of [stored, copy, views, progress.mock.calls].map((x) => JSON.stringify(x))) {
+      expect(text).toContain('a.png');
+      expect(text).not.toMatch(/file content|secret-folder/);
+    }
+  });
+
+  it('tells an agent no reason when it cannot be read', async () => {
+    const reason = 'The path must be inside the "workspace" folder of the coding environment.';
+    const run = withFile(() => Promise.reject(new UploadError(reason)));
+    const { run: done, agentRunId } = await finish(run, { agent: 'Claude Code' });
+    expect(done.steps[0]?.error?.message).toBe('"p": ' + reason);
+    const copy = await copyOf(agentRunId);
+    expect(copy?.steps[0]).toMatchObject({ state: 'failed' });
+    expect(shop.agentFiles()).not.toContain('must be inside');
   });
 });
 

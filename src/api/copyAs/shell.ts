@@ -5,13 +5,17 @@
 // Pure: a request as a command of cURL or wget for Bash. It can be pasted into zsh too.
 import {
   allParts,
+  type CopyFormPart,
   type CopyRequest,
   fixedText,
+  hasBody,
   joinParts,
   mapParts,
   type Part,
+  type SecretPart,
   takeHeader,
   withoutEncoding,
+  withoutForm,
 } from './parts';
 
 /** For all texts together. Linux allows 131,072 bytes for one argument. */
@@ -19,11 +23,11 @@ const MAX_TEXT_BYTES = 100_000;
 
 export function curlCommand(copied: CopyRequest): string {
   const request = withoutNul(withoutEncoding(copied));
-  const { method, address, login, body } = request;
+  const { method, address, login, body, form = [], bodyPath } = request;
   const args: string[] = [];
-  if (method === 'HEAD' && body.length === 0) {
+  if (method === 'HEAD' && !hasBody(request)) {
     args.push('-I');
-  } else if (method !== 'GET' || body.length > 0) {
+  } else if (method !== 'GET' || hasBody(request)) {
     args.push('-X ' + (/^[A-Z]+$/.test(method) ? method : bashText(method)));
   }
   if (needsGlobOff(copied.address)) {
@@ -41,15 +45,21 @@ export function curlCommand(copied: CopyRequest): string {
     // Not --data-binary: it reads a file when the text starts with "@".
     lines.push('--data-raw ' + bashWord(body));
   }
+  for (const { name, value } of curlForm(form)) {
+    lines.push((name === 'form' ? '-F ' : '--form-string ') + bashWord(value));
+  }
+  if (bodyPath !== undefined) {
+    lines.push('--data-binary ' + bashText('@' + bodyPath));
+  }
   return bashComments(request) + lines.join(' \\\n  ') + '\n';
 }
 
 export function wgetCommand(copied: CopyRequest): string {
-  const request = withoutNul(withoutEncoding(copied));
-  const { method, address, headers, login, body, addressLogin } = request;
+  const request = withoutNul(withoutEncoding(withoutForm(copied)));
+  const { method, address, headers, login, body, bodyPath, addressLogin } = request;
   // The address is first: old versions of Bash read "!" wrong after a text with line breaks.
   const lines = ['wget -O - ' + bashWord(address)];
-  if (method !== 'GET' || body.length > 0) {
+  if (method !== 'GET' || hasBody(request)) {
     lines.push('--method=' + (/^[A-Z]+$/.test(method) ? method : bashText(method)));
   }
   const { split } = login ?? {};
@@ -71,12 +81,16 @@ export function wgetCommand(copied: CopyRequest): string {
   for (const { name, value } of headers) {
     lines.push('--header=' + bashWord(joinParts([name + ': ', ...value])));
   }
-  if (body.length > 0) {
+  if (hasBody(request)) {
     if (!takeHeader(headers, 'content-type').value) {
       // Else wget sends the type of a form. It can send an empty type, but not none.
       lines.push("--header='Content-Type:'");
     }
-    lines.push('--body-data=' + bashWord(body));
+    lines.push(
+      bodyPath === undefined
+        ? '--body-data=' + bashWord(body)
+        : '--body-file=' + bashText(bodyPath),
+    );
   }
   return bashComments(request) + lines.join(' \\\n  ') + '\n';
 }
@@ -92,20 +106,49 @@ export function needsGlobOff(address: readonly Part[]): boolean {
 }
 
 /** The values of the option -H. */
-export function curlHeaders({ headers, body }: CopyRequest): Part[][] {
+export function curlHeaders({ headers, body, bodyPath }: CopyRequest): Part[][] {
   const values = headers.map(({ name, value }) =>
     // "Name:" removes a header, "Name;" sends an empty one.
     value.length === 0 ? [name + ';'] : joinParts([name + ': ', ...value]),
   );
   // Else cURL sends the type of a form.
-  return body.length > 0 && !takeHeader(headers, 'content-type').value
+  return (body.length > 0 || bodyPath !== undefined) && !takeHeader(headers, 'content-type').value
     ? [...values, ['Content-Type:']]
     : values;
 }
 
+/**
+ * The parts of a form as long options of cURL. "form" reads a file when a value starts with "@" or "<",
+ * and options after a ";". Inside of quotes, a text has no such meaning. "form-string" has none at all,
+ * but it cannot have a type.
+ */
+export function curlForm(
+  form: readonly CopyFormPart[],
+): { name: 'form' | 'form-string'; value: Part[] }[] {
+  return form.map(({ name, type, value, path }) => {
+    if (path === undefined && type === undefined) {
+      return { name: 'form-string', value: joinParts([name + '=', ...value]) };
+    }
+    const content = path === undefined ? value : [path];
+    const inQuotes = content.map((part): Part =>
+      typeof part === 'string' ? part.replace(/["\\]/g, '\\$&') : { ...part, inQuotes: true },
+    );
+    return {
+      name: 'form',
+      value: joinParts([
+        name + (path === undefined ? '="' : '=@"'),
+        ...inQuotes,
+        '"' + (type === undefined ? '' : ';type=' + type),
+      ]),
+    };
+  });
+}
+
 /** A program cannot get a NUL character in an argument. */
 export function withoutNul(request: CopyRequest): CopyRequest {
-  const hasNul = allParts(request).some((part) => typeof part === 'string' && part.includes('\0'));
+  const { form } = request;
+  const texts = [...allParts(request), ...(form ?? []).map(({ name }) => name)];
+  const hasNul = texts.some((part) => typeof part === 'string' && part.includes('\0'));
   if (!hasNul) {
     return request;
   }
@@ -113,7 +156,13 @@ export function withoutNul(request: CopyRequest): CopyRequest {
     typeof part === 'string' ? part.replaceAll('\0', '') : part,
   );
   const note = 'A command cannot have a NUL character. It is left out.';
-  return { ...result, notes: [...request.notes, note] };
+  return {
+    ...result,
+    ...(result.form
+      ? { form: result.form.map((part) => ({ ...part, name: part.name.replaceAll('\0', '') })) }
+      : {}),
+    notes: [...request.notes, note],
+  };
 }
 
 /** zsh runs a pasted comment like a command, so it must not have a character that means something. */
@@ -142,9 +191,14 @@ export function bashWord(parts: readonly Part[]): string {
       word += '"';
       isInQuotes = isDouble;
     }
-    word += typeof part !== 'string' ? '$' + part.secret : isColon ? part : bashText(part);
+    word += typeof part !== 'string' ? bashSecret(part) : isColon ? part : bashText(part);
   }
   return word + (isInQuotes ? '"' : '');
+}
+
+/** For a place in double quotes. */
+function bashSecret({ secret, inQuotes }: SecretPart): string {
+  return inQuotes ? "$(printf '%s' \"$" + secret + '" | sed \'s/[\\\\"]/\\\\&/g\')' : '$' + secret;
 }
 
 /**

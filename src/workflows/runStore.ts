@@ -186,14 +186,27 @@ function toStored(id: string, run: Omit<WorkflowRun, 'id'>): StoredRun {
 }
 
 function toStoredStep(step: StepRun): StoredStep {
-  const { id, state, at, durationMs, request, response, result, requests, debug, log, error } =
-    step;
+  const {
+    id,
+    state,
+    at,
+    durationMs,
+    request,
+    form,
+    response,
+    result,
+    requests,
+    debug,
+    log,
+    error,
+  } = step;
   return {
     id,
     state,
     at,
     durationMs,
     ...(request === undefined ? {} : { request }),
+    ...(form === undefined ? {} : { form }),
     ...(response === undefined ? {} : { response: toStoredResponse(response) }),
     ...(result === undefined ? {} : { result }),
     ...(requests === undefined ? {} : { requests }),
@@ -251,19 +264,32 @@ function isRun(value: unknown): value is StoredRun {
 }
 
 function isStep(step: Record<string, unknown>): boolean {
-  const { id, state, at, durationMs, request, response, requests, debug, log, error } = step;
+  const { id, state, at, durationMs, request, form, response, requests, debug, log, error } = step;
   return (
     isText(id) &&
     ['passed', 'failed', 'cancelled', 'skipped'].includes(state as string) &&
     typeof at === 'number' &&
     typeof durationMs === 'number' &&
     (request === undefined || isText(request)) &&
+    (form === undefined || isForm(form)) &&
     (response === undefined || isStoredResponse(response)) &&
     (requests === undefined || isListOf(requests, isScriptRequest)) &&
     isListOf(debug, (entry) => isText(entry['name']) && Object.hasOwn(entry, 'value')) &&
     Array.isArray(log) &&
     log.every(isText) &&
     (error === undefined || (isObject(error) && isText(error['message'])))
+  );
+}
+
+function isForm(value: unknown): boolean {
+  return (
+    isObject(value) &&
+    isText(value['head']) &&
+    isListOf(
+      value['parts'],
+      ({ name, type, value: text }) =>
+        isText(name) && (type === undefined || isText(type)) && isText(text),
+    )
   );
 }
 

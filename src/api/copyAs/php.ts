@@ -4,7 +4,14 @@
 
 // Pure: a request as PHP code for the extension "curl".
 import { escapeText, expression, type Language, leaveOutBody, slashComments } from './code';
-import { type CopyRequest } from './parts';
+import {
+  blobNotes,
+  type CopyFormPart,
+  type CopyRequest,
+  fileNameOf,
+  hasBody,
+  withoutForm,
+} from './parts';
 import { curlHeaders } from './shell';
 
 const PHP: Language = {
@@ -16,13 +23,25 @@ const PHP: Language = {
 };
 
 export function phpCode(copied: CopyRequest): string {
-  const request = leaveOutBody(copied, ['HEAD'], 'cURL');
-  const { method, address, login, body } = request;
+  // The form is an array, so a name can be there only once.
+  const names = (copied.form ?? []).map(({ name }) => name);
+  const request = leaveOutBody(
+    new Set(names).size < names.length ? withoutForm(copied) : copied,
+    ['HEAD'],
+    'cURL',
+  );
+  const { method, address, login, body, form, bodyPath } = request;
+  const blobs = blobNotes(request);
+  const notes = [
+    ...request.notes,
+    ...blobs,
+    ...(blobs.length > 0 ? ['CURLStringFile needs PHP 8.1.'] : []),
+  ];
   const headers = curlHeaders(request).map((value) => expression(value, PHP));
   const options = [
     ...(method === 'HEAD'
       ? ['CURLOPT_NOBODY => true']
-      : method !== 'GET' || body.length > 0
+      : method !== 'GET' || hasBody(request)
         ? ['CURLOPT_CUSTOMREQUEST => ' + phpText(method)]
         : []),
     ...(headers.length > 0
@@ -34,11 +53,21 @@ export function phpCode(copied: CopyRequest): string {
       : []),
     ...(login ? ['CURLOPT_USERPWD => ' + expression(login.text, PHP)] : []),
     ...(body.length > 0 ? ['CURLOPT_POSTFIELDS => ' + expression(body, PHP)] : []),
+    ...(form
+      ? [
+          'CURLOPT_POSTFIELDS => [\n' +
+            form.map((part) => '        ' + formEntry(part) + ',\n').join('') +
+            '    ]',
+        ]
+      : []),
+    ...(bodyPath === undefined
+      ? []
+      : ['CURLOPT_POSTFIELDS => file_get_contents(' + phpText(bodyPath) + ')']),
     'CURLOPT_RETURNTRANSFER => true',
   ];
   return (
     '<?php\n\n' +
-    slashComments(request.notes) +
+    slashComments(notes) +
     ('$curl = curl_init(' + expression(address, PHP) + ');\n') +
     'curl_setopt_array($curl, [\n' +
     options.map((option) => '    ' + option + ',\n').join('') +
@@ -49,6 +78,17 @@ export function phpCode(copied: CopyRequest): string {
     '}\n' +
     'echo curl_getinfo($curl, CURLINFO_RESPONSE_CODE), "\\n", $response, "\\n";\n'
   );
+}
+
+function formEntry({ name, type, value, path }: CopyFormPart): string {
+  const text = expression(value, PHP);
+  const content =
+    path !== undefined
+      ? 'new CURLFile(' + [path, type ?? '', fileNameOf(path)].map(phpText).join(', ') + ')'
+      : type !== undefined
+        ? 'new CURLStringFile(' + text + ", 'blob', " + phpText(type) + ')'
+        : text;
+  return phpText(name) + ' => ' + content;
 }
 
 const ESCAPES = { '"': '\\"', '\\': '\\\\', $: '\\$', '\n': '\\n', '\r': '\\r', '\t': '\\t' };

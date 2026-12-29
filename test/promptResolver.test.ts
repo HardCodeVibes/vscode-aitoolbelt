@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 import type * as vscode from 'vscode';
-import { afterAll, describe, expect, it } from 'vitest';
+import { afterAll, describe, expect, it, vi } from 'vitest';
 
 import {
   approveScripts,
@@ -17,7 +17,9 @@ import {
   setPromptValue,
 } from '../src/prompts/promptState';
 import {
+  MAX_BODY_BYTES,
   MAX_FILE_BYTES,
+  UploadError,
   constantValues,
   fieldHostPath,
   fieldSignature,
@@ -27,8 +29,10 @@ import {
   selectEnvironmentKey,
   summarizeViews,
   type ResolveInput,
+  type ResolveResult,
   type ResolverIo,
   type ScriptRunState,
+  type UploadFile,
 } from '../src/prompts/resolver';
 import type { FieldDefinition } from '../src/prompts/template';
 
@@ -647,5 +651,230 @@ describe('selectEnvironmentKey', () => {
         ],
       }),
     ).toBeUndefined();
+  });
+});
+
+describe('upload fields', () => {
+  const PHOTO: FieldDefinition = { name: 'photo', type: 'upload', argument: './photo.png' };
+
+  function withPhoto(): ReturnType<typeof makeEnvironment> {
+    const dirs = makeEnvironment();
+    writeFileSync(path.join(dirs.promptDir, 'photo.png'), Buffer.from([0, 255, 10]));
+    return dirs;
+  }
+
+  function uploadOf({ uploads }: ResolveResult): UploadFile {
+    const upload = uploads.get('photo');
+    if (!upload) {
+      throw new Error('There is no upload.');
+    }
+    return upload;
+  }
+
+  /** The error of a read() that must fail. */
+  async function readError(result: ResolveResult): Promise<Error> {
+    const error: unknown = await uploadOf(result)
+      .read()
+      .then(
+        () => undefined,
+        (reason: unknown) => reason,
+      );
+    expect(error).toBeInstanceOf(UploadError);
+    return error as Error;
+  }
+
+  it('checks an upload without reading it', async () => {
+    const dirs = withPhoto();
+    const readFileSpy = vi.fn(io.readFile);
+    const result = await resolveFields(input(dirs, [PHOTO]), { ...io, readFile: readFileSpy });
+    expect(result.views[0]).toMatchObject({ type: 'upload', status: 'ok', size: 3, value: '' });
+    expect(result.views[0]?.path).toBe('./photo.png');
+    expect(result.values).toMatchObject({ photo: 'photo.png' });
+    expect(readFileSpy).not.toHaveBeenCalled();
+    const upload = uploadOf(result);
+    expect(upload).toMatchObject({
+      fileName: 'photo.png',
+      size: 3,
+      hostPath: path.join(dirs.promptDir, 'photo.png'),
+    });
+    expect([...(await upload.read())]).toEqual([0, 255, 10]);
+  });
+
+  it('keeps the chosen path of a link, but reads the real file', async () => {
+    const dirs = withPhoto();
+    const link = path.join(dirs.promptDir, 'inner.png');
+    symlinkSync(path.join(dirs.promptDir, 'photo.png'), link);
+    const readFileSpy = vi.fn(io.readFile);
+    const result = await resolveFields(
+      input(dirs, [{ name: 'photo', type: 'upload' }], { stored: { photo: link } }),
+      { ...io, readFile: readFileSpy },
+    );
+    expect(result.uploads.get('photo')).toMatchObject({ fileName: 'inner.png', hostPath: link });
+    await uploadOf(result).read();
+    expect(readFileSpy.mock.calls).toEqual([[path.join(dirs.promptDir, 'photo.png')]]);
+  });
+
+  it('has no value and no handle without a chosen file', async () => {
+    const dirs = withPhoto();
+    const result = await resolveFields(input(dirs, [{ name: 'photo', type: 'upload' }]), io);
+    expect(result.views[0]).toMatchObject({ status: 'empty' });
+    expect(result.values['photo']).toBe('');
+    expect(result.uploads.size).toBe(0);
+    expect(summarizeViews(result.views).missingChoices).toBe(1);
+  });
+
+  it('accepts an empty file', async () => {
+    const dirs = makeEnvironment();
+    writeFileSync(path.join(dirs.promptDir, 'photo.png'), '');
+    const result = await resolveFields(input(dirs, [PHOTO]), io);
+    expect(result.views[0]).toMatchObject({ status: 'ok', size: 0 });
+    expect(await uploadOf(result).read()).toHaveLength(0);
+  });
+
+  it('refuses a file over the limit', async () => {
+    const dirs = withPhoto();
+    const huge: ResolverIo = {
+      ...io,
+      stat: () => Promise.resolve({ size: MAX_BODY_BYTES + 1, isFile: true }),
+    };
+    const result = await resolveFields(input(dirs, [PHOTO]), huge);
+    expect(result.views[0]).toMatchObject({ status: 'error', message: 'uploadTooBig' });
+    expect(result.values['photo']).toBe('');
+    expect(result.uploads.size).toBe(0);
+  });
+
+  it('a folder is an error', async () => {
+    const dirs = makeEnvironment();
+    const result = await resolveFields(
+      input(dirs, [{ name: 'photo', type: 'upload', argument: '../src' }]),
+      io,
+    );
+    expect(result.views[0]).toMatchObject({ status: 'error', message: 'notAFile' });
+    expect(result.uploads.size).toBe(0);
+  });
+
+  it('gives no reason when the check of the file fails', async () => {
+    const dirs = withPhoto();
+    const broken: ResolverIo = {
+      ...io,
+      stat: (p) => Promise.reject(new Error(`EACCES: ${p}`)),
+    };
+    const result = await resolveFields(input(dirs, [PHOTO]), broken);
+    expect(result.views[0]).toMatchObject({ status: 'error', message: 'uploadFailed' });
+  });
+
+  it('read() fails when the file was replaced by a link that leads out', async () => {
+    const dirs = withPhoto();
+    const result = await resolveFields(input(dirs, [PHOTO]), io);
+    const target = path.join(dirs.promptDir, 'photo.png');
+    rmSync(target);
+    symlinkSync(path.join(dirs.outside, 'secret.txt'), target);
+    const { message } = await readError(result);
+    expect(message).toBe('outsideEnvironment');
+  });
+
+  it('read() fails when the path changes between the check and the read', async () => {
+    const dirs = withPhoto();
+    const target = path.join(dirs.promptDir, 'photo.png');
+    const swapping: ResolverIo = {
+      ...io,
+      readFile: async (p) => {
+        const bytes = await io.readFile(p);
+        rmSync(target);
+        symlinkSync(path.join(dirs.outside, 'secret.txt'), target);
+        return bytes;
+      },
+    };
+    const result = await resolveFields(input(dirs, [PHOTO]), swapping);
+    expect((await readError(result)).message).toBe('changed');
+  });
+
+  it('read() fails when the file grew over the limit', async () => {
+    const dirs = withPhoto();
+    let size = 3;
+    const growing: ResolverIo = { ...io, stat: () => Promise.resolve({ size, isFile: true }) };
+    const readFileSpy = vi.fn(io.readFile);
+    const result = await resolveFields(input(dirs, [PHOTO]), { ...growing, readFile: readFileSpy });
+    size = MAX_BODY_BYTES + 1;
+    expect((await readError(result)).message).toBe('uploadTooBig');
+    expect(readFileSpy).not.toHaveBeenCalled();
+  });
+
+  it('read() checks the bytes against the limit too', async () => {
+    const dirs = withPhoto();
+    const growing: ResolverIo = {
+      ...io,
+      readFile: () => Promise.resolve(new Uint8Array(MAX_BODY_BYTES + 1)),
+    };
+    const result = await resolveFields(input(dirs, [PHOTO]), growing);
+    expect((await readError(result)).message).toBe('uploadTooBig');
+  });
+
+  it('read() has no path in its message, only in the cause', async () => {
+    const dirs = withPhoto();
+    const broken: ResolverIo = {
+      ...io,
+      readFile: (p) => Promise.reject(new Error(`EACCES: ${p}`)),
+    };
+    const result = await resolveFields(input(dirs, [PHOTO]), broken);
+    const error = await readError(result);
+    expect(error.message).toBe('uploadFailed');
+    expect(String(error.cause)).toContain(dirs.promptDir);
+  });
+
+  it('read() fails when the file was deleted', async () => {
+    const dirs = withPhoto();
+    const result = await resolveFields(input(dirs, [PHOTO]), io);
+    rmSync(path.join(dirs.promptDir, 'photo.png'));
+    expect((await readError(result)).message).toBe('missing');
+  });
+
+  it('an agent run refuses a file outside of workspace, also through a link', async () => {
+    const dirs = withPhoto();
+    symlinkSync('../docker-compose.yaml', path.join(dirs.workspace, 'compose.txt'));
+    const fields: FieldDefinition[] = [
+      PHOTO,
+      { name: 'Up', type: 'upload', argument: '../../docker-compose.yaml' },
+      { name: 'Link', type: 'upload', argument: '../compose.txt' },
+      { name: 'Chosen', type: 'upload' },
+    ];
+    const more: Partial<ResolveInput> = {
+      stored: { Chosen: path.join(dirs.env, 'docker-compose.yaml') },
+      agentFileRoot: dirs.workspace,
+    };
+    const { environment } = input(dirs, fields);
+    for (const place of [environment, undefined]) {
+      const { views, values, uploads } = await resolveFields(
+        input(dirs, fields, { ...more, environment: place, fileRoot: dirs.env }),
+        io,
+      );
+      expect(views.map(({ status, message }) => [status, message])).toEqual([
+        ['ok', undefined],
+        ['error', 'outsideWorkspace'],
+        ['error', 'outsideWorkspace'],
+        ['error', 'outsideWorkspace'],
+      ]);
+      expect(values).toMatchObject({ photo: 'photo.png', Up: '', Link: '', Chosen: '' });
+      expect([...uploads.keys()]).toEqual(['photo']);
+    }
+  });
+
+  it('read() of an agent run checks against "workspace" again', async () => {
+    const dirs = withPhoto();
+    const result = await resolveFields(input(dirs, [PHOTO], { agentFileRoot: dirs.workspace }), io);
+    // Inside of the environment, but not of "workspace".
+    const target = path.join(dirs.promptDir, 'photo.png');
+    rmSync(target);
+    symlinkSync(path.join(dirs.env, 'docker-compose.yaml'), target);
+    expect((await readError(result)).message).toBe('outsideWorkspace');
+  });
+
+  it('reads an upload below fileRoot without an environment', async () => {
+    const dirs = withPhoto();
+    const result = await resolveFields(
+      input(dirs, [PHOTO], { environment: undefined, fileRoot: dirs.promptDir }),
+      io,
+    );
+    expect([...(await uploadOf(result).read())]).toEqual([0, 255, 10]);
   });
 });

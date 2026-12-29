@@ -17,6 +17,11 @@ import { sendRequest } from '../src/api/send';
 import { MAX_REDIRECTS } from '../src/api/types';
 import { MAX_BODY_BYTES } from '../src/bridge/protocol';
 import {
+  MAX_BODY_BYTES as MAX_UPLOAD_BYTES,
+  UploadError,
+  type UploadFile,
+} from '../src/prompts/resolver';
+import {
   DENY_PAUSE_MS,
   MAX_RUN_REQUESTS_PER_HOUR,
   RUN_REQUEST_WAIT_MS,
@@ -183,6 +188,7 @@ function readExample(file: object): WorkflowFile {
 async function run(
   { server: address, workflows: [workflow] }: WorkflowFile,
   values: Record<string, string> = {},
+  uploads: ReadonlyMap<string, UploadFile> = new Map(),
 ) {
   if (!workflow) {
     throw new Error('The file has no workflow.');
@@ -202,6 +208,7 @@ async function run(
       ...(address === undefined ? {} : { server: address }),
       hosts: workflow.hosts ?? [],
       values: { ...VALUES, signingKey: SIGNING_KEY, ...values },
+      uploads,
       fields,
       signal: new AbortController().signal,
     },
@@ -429,6 +436,42 @@ describe('the rules', () => {
       expect(problems(type, '${x:' + type + '}')).toBe(0);
       expect(problems(type, '${x}')).toBe(type === 'text' ? 0 : 1);
     }
+  });
+
+  it('a form has one part per line, and a file is a part or the whole body', async () => {
+    const [, title = '', photo = ''] =
+      /for example `(title=.+?)` and `(.+?)`/.exec(sentences) ?? [];
+    expect(photo).toBe('photo=${photo:upload};type=image/png');
+    expect(sentences).toContain('`Content-Type: multipart/form-data` without a `boundary`');
+    expect(sentences).toContain('one file as the whole body, write only `${photo:upload}`');
+    const file: UploadFile = {
+      ...{ fileName: 'cat.png', size: 3, hostPath: '/cat.png' },
+      read: () => Promise.resolve(Buffer.from('cat')),
+      tooBig: () => new UploadError('too big'),
+    };
+    const send = async (type: string, ...body: string[]): Promise<string> => {
+      const text = ['POST /any', 'Content-Type: ' + type, '', ...body];
+      const step = requestStep(text, { expectStatus: [404] });
+      const values = { photo: 'cat.png' };
+      const result = await run(withSteps(step), values, new Map([['photo', file]]));
+      expect(result.steps[0]?.error).toBeUndefined();
+      return bodies.at(-1) ?? '';
+    };
+    const form = await send('multipart/form-data', title, photo);
+    expect(form).toContain('name="title"\r\n\r\n' + title.slice('title='.length) + '\r\n');
+    expect(form).toContain(
+      'name="photo"; filename="cat.png"\r\nContent-Type: image/png\r\n\r\ncat\r\n',
+    );
+    expect(await send('image/png', '${photo:upload}')).toBe('cat');
+  });
+
+  it('says where a file does not work', () => {
+    const [, text = ''] = /- `upload`: (.+?) - `/.exec(sentences) ?? [];
+    expect(text).toContain('`ctx.values` and `ctx.request` do not have it');
+    expect(text).toContain('only files in `workspace`');
+    expect(sentences).toContain(
+      'Together at most ' + String(MAX_UPLOAD_BYTES / 1024 / 1024) + ' MB',
+    );
   });
 
   it('only TypeScript sends requests at the same time', async () => {

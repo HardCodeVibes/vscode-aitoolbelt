@@ -517,6 +517,60 @@ describe('operation', () => {
     });
   });
 
+  /** "POST /a" with a form. */
+  function withForm(content: string, others = ''): string {
+    return (
+      'openapi: 3.1.0\npaths: { /a: { post: { requestBody: { content: { ' +
+      others +
+      'multipart/form-data: { ' +
+      content +
+      ' } } } } } }'
+    );
+  }
+
+  it('reads the media types of form fields', async () => {
+    const schema = 'schema: { properties: { meta: { type: object }, photo: {} } }';
+    const encoding = (entries: string) => withForm(schema + ', encoding: { ' + entries + ' }');
+    const { body } = await operationOf(
+      encoding(
+        [
+          'meta: { contentType: application/vnd.a+json }',
+          'photo: { contentType: "image/png, image/jpeg" }',
+          'any: { contentType: image/* }',
+          'charset: { contentType: text/plain; charset=utf-8 }',
+          'none: { style: form }',
+          'bad: 1',
+        ].join(', '),
+      ),
+      'POST /a',
+    );
+    expect(body?.encoding).toEqual({ meta: 'application/vnd.a+json' });
+    const without = await operationOf(encoding('photo: { contentType: image/* }'), 'POST /a');
+    expect(without.body).not.toHaveProperty('encoding');
+  });
+
+  it('still takes JSON before a form with files', async () => {
+    const form = 'schema: { properties: { "a=b": {} } }, encoding: { a: { contentType: a/b } }';
+    const { body, problems } = await operationOf(
+      withForm(form, 'application/json: {}, '),
+      'POST /a',
+    );
+    expect(body).toEqual({ contentType: 'application/json', schema: {} });
+    expect(problems).toEqual([]);
+  });
+
+  it('names form fields that cannot be sent', async () => {
+    const problem = 'This form field has a name that cannot be sent: ';
+    const names = '{ "a=b": {}, "c\\nd": { type: string, format: binary }, "": {}, ok: {} }';
+    const operation = await operationOf(
+      withForm('schema: { allOf: [{ properties: ' + names + ' }] }'),
+      'POST /a',
+    );
+    expect(operation.problems).toEqual([problem + 'a=b', problem + 'c\nd', problem + '(no name)']);
+    const example = await operationOf(withForm('example: { "x=y": 1 }'), 'POST /a');
+    expect(example.problems).toEqual([problem + 'x=y']);
+  });
+
   it('keeps the address of Swagger 2.0 relative without a host', async () => {
     expect((await infoOf('swagger: "2.0"\nbasePath: /v1\npaths: {}')).servers).toEqual([
       { url: '/v1' },

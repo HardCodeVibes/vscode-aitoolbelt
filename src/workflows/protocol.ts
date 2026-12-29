@@ -22,7 +22,6 @@ import {
   type Workflow,
   type WorkflowOperation,
 } from './types';
-import type { WorkflowFields } from './workflowFields';
 
 export const WORKFLOWS_VIEW_TYPE = 'aitoolbelt.httpWorkflows';
 
@@ -38,7 +37,7 @@ export interface WorkflowRevisions {
 }
 
 /** Bodies as shown text, at most 1 MB. */
-export type StepRunView = Omit<StepRun, 'response'> & {
+export type StepRunView = Omit<StepRun, 'response' | 'form'> & {
   /** Status line and headers. */
   head?: string;
   /**
@@ -85,8 +84,11 @@ export type WorkflowsToWebview =
        * file that has a value for this name: "useSecret" copies it.
        */
       fields: (FieldView & { description?: string; sameSecret?: string })[];
-      /** The workflow does not run with a problem. "message" is an English detail. */
-      problems: WorkflowFields['problems'];
+      /**
+       * The workflow does not run with a problem. "message" is an English detail. The type is written
+       * here again, because workflowFields.ts needs Node.js.
+       */
+      problems: { step?: string; line?: number; message: string }[];
     }
   /**
    * Only in the client: the other workflow files that link to its OpenAPI file. "isVisibleToAgents"

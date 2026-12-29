@@ -167,17 +167,19 @@ file, use **Open With...** > **Archive Editor**. See
 
 ### API client
 
-![Open an OpenAPI file as an API client, fill in a request, send it and see the response](media/demos/api-client.gif)
+![Open an OpenAPI file as an API client, fill in a request and send it, then upload a photo in a form](media/demos/api-client.gif)
 
 Open an OpenAPI or Swagger file and click **Open as API client**. Pick an endpoint, fill in the request and
 send it. The request is plain HTTP text, and older requests stay in a history.
 
 - **Secrets:** `${token:secret}` keeps a value in the secret storage of VS Code, and `${API_TOKEN:dotenv}`
   reads it from a `.env` file beside the OpenAPI file. VS Code asks before a secret goes to a new server.
+- **Send files:** `${photo:upload}` sends a file, as a part of a form (`multipart/form-data`) or as the whole body, up to
+  50 MB. This also works in workflows.
 - **Basic login:** write `user:password` or `${user}:${password:secret}` after `Basic`. AI ToolBelt makes the
   Base64 text.
 - **Copy As** copies the request as code in 16 formats, for example cURL, PowerShell, JavaScript and Python.
-  Secrets are copied only as names.
+  Secrets are copied only as names, and files only as paths. Some formats cannot send a form.
 
 The client also builds workflows, see below.
 
@@ -215,7 +217,7 @@ what the agent gets. Missed the message? **AI Tools: Show workflows from agents*
 
 > Hiding has limits, for example for a changed form of a token or an unknown name. When you share the steps, the agent can
 > also read the text of files that the workflow uses, so look at the secrets and files on the page before you approve. In a run
-> of an agent, `file` fields read only files in the workspace folder, and the agent can read all files there itself. See [API Workflows](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Workflows#workflows-from-agents).
+> of an agent, `file` and `upload` fields read only files in the workspace folder, and the agent can read all files there itself. See [API Workflows](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Workflows#workflows-from-agents).
 
 ## Getting started
 

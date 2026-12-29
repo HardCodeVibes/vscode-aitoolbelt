@@ -80,6 +80,7 @@ const BUY: Workflow = {
     { name: 'user', type: 'text' },
     { name: 'password', type: 'secret' },
     { name: 'API_KEY', type: 'env' },
+    { name: 'clip', type: 'upload' },
   ],
   steps: [
     { id: 'login', type: 'request', title: 'Log in', request: 'POST /login' },
@@ -449,7 +450,7 @@ describe('steps', () => {
     expect(card('Pick').getAttribute('aria-expanded')).toBe('true');
     expect(box('Script').value).toBe('return 1');
     expect(box('Script').dataset['language']).toBe('typescript');
-    // The names for the completion: only earlier steps, and secrets apart.
+    // The names for the completion: only earlier steps, secrets apart, and no files that only a step sends.
     expect(JSON.parse(box('Script').dataset['names'] ?? '')).toEqual({
       steps: ['login'],
       values: ['user'],
@@ -840,6 +841,12 @@ describe('run', () => {
     );
     await userEvent.click(run);
     expect(all('run')).toHaveLength(1);
+  });
+
+  it('shows the size of an upload', () => {
+    const photo = { name: 'photo', type: 'upload', value: '', fixed: false, status: 'ok' } as const;
+    open(fileOf(), fields({ fields: [{ ...photo, path: 'a.png', size: 2048 }] }));
+    expect(screen.getByRole('group', { name: 'photo' }).textContent).toContain('2.0 KB');
   });
 
   it('says why Run to Here is off while another workflow runs', async () => {

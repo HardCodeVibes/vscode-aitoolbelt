@@ -1012,24 +1012,45 @@ describe('a file that the workflow sends', () => {
     expect(firstBody()).toBe('from the workspace');
   });
 
-  it('tells the agent the same for a file outside that is there and one that is missing', async () => {
+  it.skipIf(noLinks).each([
+    ['a path', '../../../host-only.txt'],
+    ['a link', '/workspace/notes.txt'],
+  ])('starts no run with an upload field outside: %s', async (_name, file) => {
     const terminal = addTerminal();
-    const answers: string[] = [];
-    for (const file of ['host-only.txt', 'missing.txt']) {
-      state.data.clear();
-      await put(withPath('../../../' + file));
-      const answer = (await callTool({ values: {} })) as { isError: boolean; text: string };
-      answers.push(answer.text.replace(request().id, 'ID'));
-      await command();
-      const status = await workflowRunTool(parts, environment(), {
-        ...{ requestId: request().id, part: 1 },
-      });
-      answers.push(status.text);
-    }
-    expect(answers.slice(2)).toEqual(answers.slice(0, 2));
-    expect(messages('warning')).toHaveLength(2);
-    expect(terminal.sent).toEqual([]);
+    link('../.git/config');
+    await put(upload("${doc:upload:'" + file + "'}"));
+    const answer = await callTool({ values: {} });
+    await command();
+    expect(messages('warning')[0]?.[0]).toContain(OUTSIDE);
+    expect(pages).toEqual([]);
+    expectNothing(terminal);
+    const args = { requestId: request().id, part: 1 };
+    const status = await workflowRunTool(parts, environment(), args);
+    expect(JSON.stringify([answer, status])).not.toMatch(/host-only|notes\.txt|must be inside/);
+    expect(JSON.stringify([answer, status])).not.toContain(folders.env);
   });
+
+  it.each(['file', 'upload'])(
+    'tells the agent the same for a %s outside that is there and one that is missing',
+    async (type) => {
+      const terminal = addTerminal();
+      const answers: string[] = [];
+      for (const file of ['host-only.txt', 'missing.txt']) {
+        state.data.clear();
+        await put(upload('${doc:' + type + ":'../../../" + file + "'}"));
+        const answer = (await callTool({ values: {} })) as { isError: boolean; text: string };
+        answers.push(answer.text.replace(request().id, 'ID'));
+        await command();
+        const status = await workflowRunTool(parts, environment(), {
+          ...{ requestId: request().id, part: 1 },
+        });
+        answers.push(status.text);
+      }
+      expect(answers.slice(2)).toEqual(answers.slice(0, 2));
+      expect(messages('warning')).toHaveLength(2);
+      expect(terminal.sent).toEqual([]);
+    },
+  );
 });
 
 describe('during the run', () => {

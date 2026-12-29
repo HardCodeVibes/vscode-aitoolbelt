@@ -21,6 +21,13 @@ export const MAX_REDIRECTS = 10;
 /** A Content-Type of JSON. */
 export const JSON_TYPE = /^[^;]*[/+]json\s*(?:;|$)/i;
 
+/** "multipart/form-data" without a boundary. */
+export function hasFormLines(contentType: string): boolean {
+  return (
+    /^multipart\/form-data\s*(?:;|$)/i.test(contentType) && !/;\s*boundary\s*=/i.test(contentType)
+  );
+}
+
 export interface ApiServer {
   url: string;
   description?: string;
@@ -134,6 +141,8 @@ export interface ApiBody {
   required?: true;
   schema: Schema;
   example?: unknown;
+  /** Property -> its media type. Only full types, without "*" and ",". */
+  encoding?: Record<string, string>;
 }
 
 export type ApiSecurity =

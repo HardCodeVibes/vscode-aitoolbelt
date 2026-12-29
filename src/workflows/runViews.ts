@@ -10,7 +10,12 @@ import { responseText } from '../api/responseView';
 import type { StepRunView } from './protocol';
 import type { StepRun } from './runTypes';
 
-export function stepView({ response, ...step }: StepRun, withBody = true): StepRunView {
+/** Without "form": the view shows "request", which has the same text. */
+export function stepView(run: StepRun, withBody = true): StepRunView {
+  const { response } = run;
+  const step = { ...run };
+  delete step.response;
+  delete step.form;
   if (!response) {
     return step;
   }

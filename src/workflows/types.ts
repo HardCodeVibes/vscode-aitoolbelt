@@ -51,7 +51,14 @@ export const WORKFLOW_LIMITS = {
   maxStepMs: 300_000,
 } as const;
 
-export const WORKFLOW_FIELD_TYPES = ['text', 'multiline', 'secret', 'env', 'file'] as const;
+export const WORKFLOW_FIELD_TYPES = [
+  'text',
+  'multiline',
+  'secret',
+  'env',
+  'file',
+  'upload',
+] as const;
 
 export type WorkflowFieldType = (typeof WORKFLOW_FIELD_TYPES)[number];
 

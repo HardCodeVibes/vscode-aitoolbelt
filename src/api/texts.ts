@@ -31,6 +31,16 @@ export function problemText(l10n: L10n, problem: BuildProblem): string {
       return l10n.t('There is a single "\\" before a placeholder. Write two of them.');
     case 'secondContentType':
       return l10n.t('There is already a Content-Type header.');
+    case 'formLine':
+      return l10n.t('A line of a form needs a name and a value, like title=Shoe.');
+    case 'formName':
+      return l10n.t('The name of a form field cannot be empty or have a placeholder.');
+    case 'uploadPlace':
+      return l10n.t(
+        'An upload works only as the whole value of a form field (multipart/form-data without a boundary), or as the whole body.',
+      );
+    case 'bodyTooBig':
+      return l10n.t('The body is larger than 50 MB.');
   }
 }
 

@@ -20,6 +20,7 @@ import {
   secretsOf,
   takeHeader,
   withoutAddressLogin,
+  withoutForm,
   withoutNames,
 } from './parts';
 
@@ -56,14 +57,14 @@ const JSON_FUNCTION =
 export function swiftCode(copied: CopyRequest): string {
   const request = leaveOut(
     leaveOutBody(
-      withStrictAddress(withoutNames(withoutAddressLogin(copied), NAMES)),
+      withStrictAddress(withoutNames(withoutForm(withoutAddressLogin(copied)), NAMES)),
       ['GET', 'HEAD'],
       'URLSession',
     ),
     ({ name }) => /^connection$/i.test(name),
     'URLSession writes these headers itself.',
   );
-  const { method, address, headers, login, body } = request;
+  const { method, address, headers, login, body, bodyPath } = request;
   const lines = headers.map(({ name, value }) => setHeader(swiftText(name), interpolation(value)));
   if (login) {
     const fixed = fixedLogin(login);
@@ -73,14 +74,17 @@ export function swiftCode(copied: CopyRequest): string {
         : swiftText(fixed);
     lines.push(setHeader('"Authorization"', value));
   }
-  if (body.length > 0) {
+  if (body.length > 0 || bodyPath !== undefined) {
     if (!takeHeader(headers, 'content-type').value) {
       // Else URLSession sends the type of a form.
       lines.push(setHeader('"Content-Type"', '""'));
     }
     const hasJson = body.some((part) => typeof part !== 'string' && part.as === 'json');
     lines.push(
-      'request.httpBody = ' + (hasJson ? 'try ' : '') + 'Data(' + interpolation(body) + '.utf8)\n',
+      'request.httpBody = ' +
+        (bodyPath === undefined
+          ? (hasJson ? 'try ' : '') + 'Data(' + interpolation(body) + '.utf8)\n'
+          : 'try Data(contentsOf: URL(fileURLWithPath: ' + swiftText(bodyPath) + '))\n'),
     );
   }
   const secrets = secretsOf(request);

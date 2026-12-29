@@ -4,15 +4,21 @@
 
 // Pure: a request as JavaScript code: fetch, XMLHttpRequest and node:http.
 import {
+  blobNotes,
+  type CopyFormPart,
   type CopyHeader,
   type CopyRequest,
+  fileNameOf,
   fixedLogin,
   fixedText,
+  hasBody,
   type Part,
   type SecretPart,
   secretsOf,
   takeHeader,
   withoutAddressLogin,
+  withoutBody,
+  withoutForm,
   withoutNames,
 } from './parts';
 
@@ -37,9 +43,15 @@ const XHR_NAMES: ReadonlySet<string> = new Set(
 );
 
 export function fetchCode(copied: CopyRequest): string {
-  const request = withoutAddressLogin(copied);
-  const { method, address, body } = request;
-  const notes = [...request.notes, ...methodNotes(method)];
+  const all = withoutAddressLogin(copied);
+  const { method, address } = all;
+  const isRefused = hasBody(all) && (method === 'GET' || method === 'HEAD');
+  const request = isRefused ? withoutBody(all) : all;
+  const { form, bodyPath } = request;
+  const notes = [...request.notes, ...methodNotes(method), ...blobNotes(request)];
+  if (form?.some(hasLineBreak)) {
+    notes.push('fetch sends line breaks in a form as CR LF.');
+  }
   const refused = request.headers.filter(({ name }) => NO_FETCH_HEADER.test(name));
   const headers = request.headers.filter((header) => !refused.includes(header));
   if (refused.length > 0) {
@@ -55,15 +67,20 @@ export function fetchCode(copied: CopyRequest): string {
     ...(method === 'GET' ? [] : ['  method: ' + jsText(method) + ',\n']),
     ...(lines.length > 0 ? ['  headers: {\n' + lines.join('') + '  },\n'] : []),
   ];
-  if (body.length > 0) {
-    if (method === 'GET' || method === 'HEAD') {
-      notes.push('fetch cannot send a body with ' + method + '. The body is left out.');
-    } else {
-      options.push('  body: ' + browserBody(request, envText) + ',\n');
-    }
+  if (isRefused) {
+    notes.push('fetch cannot send a body with ' + method + '. The body is left out.');
+  } else if (form) {
+    options.push('  body: form,\n');
+  } else if (bodyPath !== undefined) {
+    options.push('  body: await openAsBlob(' + jsText(bodyPath) + '),\n');
+  } else if (hasBody(request)) {
+    options.push('  body: ' + browserBody(request, envText) + ',\n');
   }
+  const hasFile = bodyPath !== undefined || form?.some(({ path }) => path !== undefined);
   return (
     comments(notes) +
+    (hasFile ? "import { openAsBlob } from 'node:fs';\n\n" : '') +
+    (form ? 'const form = new FormData();\n' + form.map(formLine).join('') : '') +
     'const response = await fetch(' +
     expression(address, envText) +
     (options.length > 0 ? ', {\n' + options.join('') + '}' : '') +
@@ -71,21 +88,45 @@ export function fetchCode(copied: CopyRequest): string {
   );
 }
 
+/** Only a text without a type: a Blob is sent as it is. */
+function hasLineBreak({ type, value }: CopyFormPart): boolean {
+  return (
+    type === undefined && value.some((part) => typeof part === 'string' && /[\r\n]/.test(part))
+  );
+}
+
+/** A line that adds a part to the form of fetch. */
+function formLine({ name, type, value, path }: CopyFormPart): string {
+  const text = expression(value, envText);
+  const options = ', { type: ' + jsText(type ?? '') + ' })';
+  const content =
+    path !== undefined
+      ? 'await openAsBlob(' + jsText(path) + options + ', ' + jsText(fileNameOf(path))
+      : type !== undefined
+        ? 'new Blob([' + text + ']' + options
+        : text;
+  return 'form.append(' + jsText(name) + ', ' + content + ');\n';
+}
+
 export function xhrCode(copied: CopyRequest): string {
-  const all = withoutNames(withoutAddressLogin(copied), XHR_NAMES);
+  const named = withoutNames(withoutForm(withoutAddressLogin(copied)), XHR_NAMES);
+  const all =
+    named.bodyPath === undefined
+      ? named
+      : withoutBody(named, 'A browser cannot read a file by its path.');
   const { method, address, body } = all;
   const refused = all.headers.filter(({ name }) => BROWSER_HEADER.test(name));
-  const hasBody = body.length > 0 && method !== 'GET' && method !== 'HEAD';
+  const sendsBody = body.length > 0 && method !== 'GET' && method !== 'HEAD';
   const request = {
     ...all,
     headers: all.headers.filter((header) => !refused.includes(header)),
-    body: hasBody ? body : [],
+    body: sendsBody ? body : [],
   };
   const notes = [...request.notes, ...methodNotes(method)];
   if (refused.length > 0) {
     notes.push('A browser does not let a script set these headers: ' + namesOf(refused));
   }
-  if (body.length > 0 && !hasBody) {
+  if (body.length > 0 && !sendsBody) {
     notes.push('A browser cannot send a body with ' + method + '. The body is left out.');
   }
 
@@ -105,23 +146,24 @@ export function xhrCode(copied: CopyRequest): string {
     headers.join('') +
     'xhr.onload = () => console.log(xhr.status, xhr.responseText);\n' +
     "xhr.onerror = () => console.error('The request failed.');\n" +
-    ('xhr.send(' + (hasBody ? browserBody(request, constant) : '') + ');\n')
+    ('xhr.send(' + (sendsBody ? browserBody(request, constant) : '') + ');\n')
   );
 }
 
 export function nodeHttpCode(copied: CopyRequest): string {
-  const request = withoutAddressLogin(copied);
-  const { method, address, body } = request;
+  const request = withoutForm(withoutAddressLogin(copied));
+  const { method, address, body, bodyPath } = request;
   const [first] = address;
   const scheme = typeof first === 'string' ? /^https?(?=:)/i.exec(first)?.[0] : undefined;
   const lines = headerLines(request, envText, bufferLogin);
-  if (body.length > 0) {
+  if (hasBody(request)) {
     // Without it, Node.js sends the body of some methods without a length.
     lines.push("    'Content-Length': Buffer.byteLength(body),\n");
   }
   const url = expression(address, envText);
   return (
     comments(request.notes) +
+    (bodyPath === undefined ? '' : "import { readFileSync } from 'node:fs';\n") +
     (scheme === undefined
       ? "import http from 'node:http';\nimport https from 'node:https';\n\n" +
         ('const url = new URL(' + url + ');\n') +
@@ -130,7 +172,13 @@ export function nodeHttpCode(copied: CopyRequest): string {
         jsText('node:' + scheme) +
         ';\n\n' +
         ('const url = ' + url + ';\n')) +
-    (body.length > 0 ? 'const body = ' + expression(body, envText) + ';\n' : '') +
+    (hasBody(request)
+      ? 'const body = ' +
+        (bodyPath === undefined
+          ? expression(body, envText)
+          : 'readFileSync(' + jsText(bodyPath) + ')') +
+        ';\n'
+      : '') +
     'const options = {\n' +
     ('  method: ' + jsText(method) + ',\n') +
     (lines.length > 0 ? '  headers: {\n' + lines.join('') + '  },\n' : '') +
@@ -140,7 +188,7 @@ export function nodeHttpCode(copied: CopyRequest): string {
     '  res.pipe(process.stdout);\n' +
     '});\n' +
     "req.on('error', console.error);\n" +
-    (body.length > 0 ? 'req.end(body);\n' : 'req.end();\n')
+    (hasBody(request) ? 'req.end(body);\n' : 'req.end();\n')
   );
 }
 

@@ -42,6 +42,7 @@ export const TYPE_DESCRIPTIONS: Readonly<Record<PlaceholderType, PromptMessageId
   const: 'typeConst',
   secret: 'typeSecret',
   dotenv: 'typeDotenv',
+  upload: 'typeUpload',
 };
 
 const CONSTANT_DESCRIPTIONS: Readonly<Record<(typeof CONSTANT_NAMES)[number], PromptMessageId>> = {

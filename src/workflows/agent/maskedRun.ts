@@ -10,6 +10,7 @@
 
 import type { ApiResponse } from '../../api/types';
 import type { ScriptRequestRun, StepRun, WorkflowRun } from '../runData';
+import { formRequest } from '../shownForm';
 import type { Json, Workflow, WorkflowField, WorkflowStep } from '../types';
 import { AgentMask, HIDDEN } from './agentMask';
 
@@ -81,7 +82,8 @@ function maskedDefinition(step: WorkflowStep, mask: AgentMask): WorkflowStep {
 }
 
 function maskedStep(step: StepRun, mask: AgentMask): StepRun {
-  const { id, state, at, durationMs, request, response, result, requests, debug, error } = step;
+  const { id, state, at, durationMs, request, form, response, result, requests, debug, error } =
+    step;
   const answer = response && maskedResponse(response, mask);
   // One text: many single searches are slow.
   const log = step.log.length === 0 ? [] : mask.text(step.log.join('\n')).split('\n');
@@ -90,7 +92,9 @@ function maskedStep(step: StepRun, mask: AgentMask): StepRun {
     state,
     at,
     durationMs,
-    ...(request === undefined ? {} : { request: mask.text(request) }),
+    ...(request === undefined
+      ? {}
+      : { request: form ? formRequest(mask.form(form)) : mask.text(request) }),
     ...(answer === undefined ? {} : { response: answer.response }),
     ...(result === undefined ? {} : { result: mask.json(result) }),
     ...(requests === undefined

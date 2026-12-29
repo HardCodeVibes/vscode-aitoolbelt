@@ -89,6 +89,20 @@ describe('CodeEditor', () => {
     expect(box.querySelectorAll('.cm-line')[1]?.textContent).toContain('Sent as Base64');
   });
 
+  it('shows "Sent as multipart" at the header of a form, and follows the text', () => {
+    const { box, ref } = open({
+      text: 'POST /a\nContent-Type: multipart/form-data\nAuthorization: Basic a:b\n\na=1',
+    });
+    const lines = (): string[] => [...box.querySelectorAll('.cm-line')].map((l) => l.textContent);
+    expect(lines()[1]).toBe('Content-Type: multipart/form-dataSent as multipart');
+    expect(lines()[2]).toContain('Sent as Base64');
+    expect(box.querySelectorAll('.cm-hint')).toHaveLength(2);
+    act(() => {
+      ref.current?.replaceAll('POST /a\nContent-Type: multipart/form-data; boundary=x');
+    });
+    expect(box.querySelector('.cm-hint')).toBeNull();
+  });
+
   it('uses the nonce of the page for its styles', () => {
     open();
     const styles = [...document.querySelectorAll('style')];

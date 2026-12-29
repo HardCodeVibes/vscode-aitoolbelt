@@ -17,7 +17,6 @@ import {
   EditorState,
   type Extension,
   Prec,
-  RangeSetBuilder,
   StateEffect,
   StateField,
 } from '@codemirror/state';
@@ -32,7 +31,13 @@ import {
 import { type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 
 import { t } from '../strings';
-import { httpColors, httpLanguage, type HttpLanguage, sentAsBase64Lines } from './httpLanguage';
+import {
+  httpColors,
+  httpLanguage,
+  type HttpLanguage,
+  sentAsBase64Lines,
+  sentAsMultipartLines,
+} from './httpLanguage';
 import { type ScriptEditorLanguage, scriptLanguage, type ScriptNames } from './scriptLanguage';
 
 export interface CodeEditorHandle {
@@ -123,7 +128,7 @@ export function CodeEditor(props: CodeEditorProps) {
           language === 'http-request' || language === 'http-response'
             ? [httpLanguage(language), httpColors]
             : scriptLanguage(language, () => handlers.current.names),
-          language === 'http-request' ? base64Hints : [],
+          language === 'http-request' ? sendingHints : [],
           problemMarks,
           theme,
         ],
@@ -236,34 +241,42 @@ function markLines(state: EditorState, problems: readonly EditorProblem[]): Deco
   );
 }
 
-class Base64Hint extends WidgetType {
-  override eq(): boolean {
-    return true;
+/** How the client changes what a header line says, before it sends it. */
+class SendingHint extends WidgetType {
+  constructor(private readonly text: string) {
+    super();
+  }
+
+  override eq(other: SendingHint): boolean {
+    return other.text === this.text;
   }
 
   toDOM(): HTMLElement {
     const hint = document.createElement('span');
     hint.className = 'cm-hint';
-    hint.textContent = t('Sent as Base64');
+    hint.textContent = this.text;
     return hint;
   }
 }
 
-const base64Hint = Decoration.widget({ widget: new Base64Hint(), side: 1 });
-
-const base64Hints = StateField.define<DecorationSet>({
+const sendingHints = StateField.define<DecorationSet>({
   create: hintsOf,
   update: (hints, transaction) => (transaction.docChanged ? hintsOf(transaction.state) : hints),
   provide: (field) => EditorView.decorations.from(field),
 });
 
 function hintsOf({ doc }: EditorState): DecorationSet {
-  const builder = new RangeSetBuilder<Decoration>();
-  for (const number of sentAsBase64Lines(doc.iterLines())) {
-    const { to } = doc.line(number);
-    builder.add(to, to, base64Hint);
-  }
-  return builder.finish();
+  const marks = (numbers: number[], text: string) => {
+    const hint = Decoration.widget({ widget: new SendingHint(text), side: 1 });
+    return numbers.map((number) => hint.range(doc.line(number).to));
+  };
+  return Decoration.set(
+    [
+      ...marks(sentAsBase64Lines(doc.iterLines()), t('Sent as Base64')),
+      ...marks(sentAsMultipartLines(doc.iterLines()), t('Sent as multipart')),
+    ],
+    true,
+  );
 }
 
 // ---------- look ----------

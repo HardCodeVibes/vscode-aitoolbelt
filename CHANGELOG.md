@@ -4,6 +4,34 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.7.0] - 2026-12-29
+
+### Added
+
+- **Send files:** `${photo:upload}` sends a file in the API client and in request steps of workflows, as a part of a form
+  (`multipart/form-data`) or as the whole body. You choose the file below the request. All files and texts of one body
+  together can have 50 MB. See
+  [Send files](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/API-Client#send-files).
+- **Forms as short lines:** with `Content-Type: multipart/form-data`, write one line for each part, like `title=Shoe`. The
+  client makes the `multipart` text when it sends, and the editor shows **Sent as multipart**.
+- **API client:** a click on an endpoint also fills in forms with files, and endpoints that take one file as the body.
+- **Copy As** writes code for forms and files, with the path of the file. Some formats cannot send a form. Their code has a
+  comment that says so.
+- **Workflows:** the review page and the page of a run request show which steps send a file. Scripts do not get the file.
+- **Workflows for agents:** a run that an agent asks for sends only files inside of the `workspace` folder. In the
+  requests that the agent can read, a file has only its name and size. When a server sends the content back in its answer, the
+  agent can read it there.
+
+### Changed
+
+- **API client and workflows:** a body with `Content-Type: multipart/form-data` and no `boundary` is now read as form lines.
+  Before, it was sent as it was written, and servers could not read it. With a `boundary`, nothing changes.
+
+### Fixed
+
+- **API client and workflows:** when a server refuses a big body before it has read all of it, for example with the status 413,
+  the client now reads its answer. Before, the answer was often lost, and you saw a network error.
+
 ## [1.6.0] - 2026-12-28
 
 ### Added

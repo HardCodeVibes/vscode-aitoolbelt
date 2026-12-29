@@ -4,6 +4,7 @@
 
 // Pure: a request as Go code for net/http.
 import {
+  disposition,
   escapeText,
   expression,
   hex4,
@@ -14,7 +15,7 @@ import {
   usesEncoding,
   withStrictAddress,
 } from './code';
-import { type CopyRequest, secretsOf, takeHeader } from './parts';
+import { type CopyFormPart, type CopyRequest, secretsOf, takeHeader } from './parts';
 
 const GO: Language = {
   text: goText,
@@ -33,6 +34,23 @@ const JSON_FUNCTION =
 
 const CHECK = '\tif err != nil {\n\t\tpanic(err)\n\t}\n';
 
+/** With the functions of the package, a text could not have a type, and a file only one. */
+const PART_FUNCTION =
+  '\nfunc addPart(form *multipart.Writer, disposition string, mediaType string, data io.Reader) {\n' +
+  '\theader := textproto.MIMEHeader{}\n' +
+  '\theader.Set("Content-Disposition", disposition)\n' +
+  '\tif mediaType != "" {\n\t\theader.Set("Content-Type", mediaType)\n\t}\n' +
+  '\tpart, err := form.CreatePart(header)\n' +
+  CHECK +
+  '\tif _, err := io.Copy(part, data); err != nil {\n\t\tpanic(err)\n\t}\n' +
+  '}\n';
+
+const FILE_FUNCTION =
+  '\nfunc openFile(path string) *os.File {\n' +
+  '\tfile, err := os.Open(path)\n' +
+  CHECK +
+  '\treturn file\n}\n';
+
 export function goCode(copied: CopyRequest): string {
   // Go drops this header without an error.
   const request = leaveOut(
@@ -40,7 +58,7 @@ export function goCode(copied: CopyRequest): string {
     ({ name }) => /^trailer$/i.test(name),
     'net/http cannot send these headers.',
   );
-  const { method, address, login, body } = request;
+  const { method, address, login, body, form, bodyPath } = request;
   const host = takeHeader(request.headers, 'host');
   const hasUrl = usesEncoding(request, 'url');
   const hasJson = usesEncoding(request, 'json');
@@ -48,6 +66,13 @@ export function goCode(copied: CopyRequest): string {
   const lines = host.others.map(({ name, value }) =>
     setHeader(goText(name), expression(value, GO)),
   );
+  if (form) {
+    lines.unshift(setHeader('"Content-Type"', 'form.FormDataContentType()'));
+  }
+  if (bodyPath !== undefined) {
+    // Go does not look for the size of a file, and some servers need it.
+    lines.unshift('\treq.ContentLength = info.Size()\n');
+  }
   if (host.value) {
     // Go ignores the header Host.
     lines.push('\treq.Host = ' + expression(host.value, GO) + '\n');
@@ -65,22 +90,46 @@ export function goCode(copied: CopyRequest): string {
     );
     lines.push(setHeader('"Authorization"', value ?? ''));
   }
+  const hasText = form?.some(({ path }) => path === undefined) ?? body.length > 0;
+  const hasFile = form?.some(({ path }) => path !== undefined) ?? false;
   const imports = [
+    ...(form ? ['bytes'] : []),
     ...(login && !login.split ? ['encoding/base64'] : []),
     ...(hasJson ? ['encoding/json'] : []),
     'fmt',
     'io',
+    ...(form ? ['mime/multipart'] : []),
     'net/http',
+    ...(form ? ['net/textproto'] : []),
     ...(hasUrl ? ['net/url'] : []),
-    ...(secretsOf(request).length > 0 ? ['os'] : []),
-    ...(hasUrl || body.length > 0 ? ['strings'] : []),
+    ...(secretsOf(request).length > 0 || hasFile || bodyPath !== undefined ? ['os'] : []),
+    ...(hasUrl || hasText ? ['strings'] : []),
   ];
-  const reader = body.length > 0 ? 'strings.NewReader(' + expression(body, GO) + ')' : 'nil';
+  const reader = form
+    ? 'body'
+    : bodyPath !== undefined
+      ? 'file'
+      : body.length > 0
+        ? 'strings.NewReader(' + expression(body, GO) + ')'
+        : 'nil';
   return (
     slashComments(request.notes) +
     'package main\n\nimport (\n' +
     imports.map((name) => '\t"' + name + '"\n').join('') +
     ')\n\nfunc main() {\n' +
+    (form
+      ? '\tbody := &bytes.Buffer{}\n\tform := multipart.NewWriter(body)\n' +
+        form.map(formLine).join('') +
+        '\tform.Close()\n'
+      : '') +
+    (bodyPath === undefined
+      ? ''
+      : '\tfile, err := os.Open(' +
+        goText(bodyPath) +
+        ')\n' +
+        CHECK +
+        '\tinfo, err := file.Stat()\n' +
+        CHECK) +
     ('\treq, err := http.NewRequest(' + goText(method) + ', ' + expression(address, GO)) +
     (', ' + reader + ')\n') +
     CHECK +
@@ -91,8 +140,19 @@ export function goCode(copied: CopyRequest): string {
     '\tdata, err := io.ReadAll(res.Body)\n' +
     CHECK +
     '\tfmt.Println(res.StatusCode, string(data))\n}\n' +
-    (hasJson ? JSON_FUNCTION : '')
+    (hasJson ? JSON_FUNCTION : '') +
+    (form ? PART_FUNCTION : '') +
+    (hasFile ? FILE_FUNCTION : '')
   );
+}
+
+function formLine(part: CopyFormPart): string {
+  const { type = '', value, path } = part;
+  const data =
+    path === undefined
+      ? 'strings.NewReader(' + expression(value, GO) + ')'
+      : 'openFile(' + goText(path) + ')';
+  return '\taddPart(form, ' + goText(disposition(part)) + ', ' + goText(type) + ', ' + data + ')\n';
 }
 
 function setHeader(name: string, value: string): string {

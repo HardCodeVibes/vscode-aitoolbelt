@@ -835,6 +835,7 @@ describe('the end of the Worker', () => {
         workflow,
         hosts: [],
         values: {},
+        uploads: new Map(),
         fields: fieldsOfWorkflow(workflow, undefined),
         signal: new AbortController().signal,
       },

@@ -2,12 +2,14 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
+import { createHash } from 'node:crypto';
 import { getEventListeners, once } from 'node:events';
 import http, { type IncomingMessage, type RequestListener, type ServerResponse } from 'node:http';
 import https from 'node:https';
 import net, { type AddressInfo } from 'node:net';
-import { text } from 'node:stream/consumers';
+import { buffer, text } from 'node:stream/consumers';
 import tls from 'node:tls';
+import { Worker } from 'node:worker_threads';
 import zlib from 'node:zlib';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,10 +31,12 @@ interface Seen {
 }
 
 const servers: net.Server[] = [];
+const workers: Worker[] = [];
 
 afterEach(async () => {
   vi.restoreAllMocks();
   https.globalAgent.options.ca = undefined;
+  await Promise.all(workers.splice(0).map((worker) => worker.terminate()));
   await Promise.all(
     servers.splice(0).map((server) => {
       const closed = once(server, 'close');
@@ -85,6 +89,33 @@ async function serveRaw(answer: string, after: (socket: net.Socket) => void = ()
     });
   });
   return { server, url: 'http://127.0.0.1:' + String(await listen(server)) };
+}
+
+/**
+ * A server that writes the answer at the first bytes, reads no more and closes while the client still
+ * writes. It has its own thread: in the thread of the client, it could only close between two writes.
+ */
+async function serveEarlyEnd(isSecure: boolean, answer: string): Promise<number> {
+  const code = `
+    const { parentPort, workerData } = require('node:worker_threads');
+    const { isSecure, answer, key, cert } = workerData;
+    const accept = (socket) => {
+      socket.on('error', () => undefined);
+      socket.once('data', () => {
+        socket.pause();
+        socket.write(answer, () => socket.destroy());
+      });
+    };
+    const server = isSecure
+      ? require('node:tls').createServer({ key, cert }, accept)
+      : require('node:net').createServer(accept);
+    server.listen(0, '127.0.0.1', () => parentPort.postMessage(server.address().port));
+  `;
+  const workerData = { isSecure, answer, key: TEST_ONLY_KEY, cert: TEST_ONLY_CERTIFICATE };
+  const worker = new Worker(code, { eval: true, workerData });
+  workers.push(worker);
+  const [port] = (await once(worker, 'message')) as [number];
+  return port;
 }
 
 function requestTo(url: string, more: Partial<ApiRequest> & { text?: string } = {}): ApiRequest {
@@ -214,6 +245,39 @@ describe('sendRequest: request', () => {
     const body = 'ä'.repeat(MB);
     await send(requestTo(url, { method: 'POST', text: body }));
     expect(requests[0]?.body === body).toBe(true);
+  });
+
+  it('uploads a file without a change', async () => {
+    const content = new Uint8Array(3 * MB).map((_byte, index) => index % 256);
+    // Not our own parser.
+    const listener: RequestListener = (request, response) => {
+      const contentType = request.headers['content-type'] ?? '';
+      void buffer(request)
+        .then((body) =>
+          new Request('http://a.test', {
+            method: 'POST',
+            headers: { 'Content-Type': contentType },
+            body,
+            // Deprecated only for bodies that are not trusted. This one is our own.
+            // eslint-disable-next-line @typescript-eslint/no-deprecated
+          }).formData(),
+        )
+        .then(async (form) => {
+          const file = Buffer.from(await (form.get('photo') as File).arrayBuffer());
+          response.end(createHash('sha256').update(file).digest('hex'));
+        });
+    };
+    const port = await listen(http.createServer(listener));
+    const built = buildRequest(
+      'POST http://127.0.0.1:' +
+        String(port) +
+        '\nContent-Type: multipart/form-data\n\nt=1\nphoto=${p:upload}',
+      { p: 'a.png' },
+      undefined,
+      new Map([['p', { fileName: 'a.png', bytes: content }]]),
+    );
+    const answer = built.ok ? bodyText(await send(built.request)) : '';
+    expect(answer).toBe(createHash('sha256').update(content).digest('hex'));
   });
 
   it('sends header values as UTF-8, and reads UTF-8 and Latin-1', async () => {
@@ -454,6 +518,32 @@ describe('sendRequest: response', () => {
     expect(response.status).toBe(413);
     expect(bodyText(response)).toBe('no');
     await expectNoSockets(server);
+  });
+
+  // Other systems can throw away an answer that was not read when the connection ends.
+  it.runIf(process.platform === 'linux').each([
+    ['http', '413'],
+    ['https', '413'],
+    ['http', 'network'],
+    ['https', 'network'],
+  ])('shows an early 413, and an early end as an error (%s, %s)', async (scheme, expected) => {
+    https.globalAgent.options.ca = TEST_ONLY_CERTIFICATE;
+    const answer = 'HTTP/1.1 413 Too Large\r\nConnection: close\r\nContent-Length: 2\r\n\r\nno';
+    const port = await serveEarlyEnd(scheme === 'https', expected === '413' ? answer : '');
+    const url = scheme + '://127.0.0.1:' + String(port);
+    const request = requestTo(url, { method: 'POST', body: new Uint8Array(20 * MB) });
+    for (let round = 0; round < 20; round++) {
+      const { signal } = new AbortController();
+      const result = await send(request, { signal }).then(
+        (response) => String(response.status) + bodyText(response),
+        (error: unknown) => (error as SendError).id,
+      );
+      expect(result).toBe(expected === '413' ? '413no' : expected);
+      expect(getEventListeners(signal, 'abort')).toEqual([]);
+    }
+    await vi.waitFor(() => {
+      expect(process.getActiveResourcesInfo()).not.toContain('TCPSocketWrap');
+    });
   });
 
   it('ends when the server changes the protocol', async () => {

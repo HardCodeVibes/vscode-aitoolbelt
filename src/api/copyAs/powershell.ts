@@ -4,10 +4,13 @@
 
 // Pure: a request as code for PowerShell, and as a command of cURL for PowerShell. Both work in Windows
 // PowerShell 5.1 and in PowerShell 7.
+import { disposition, hasOnlyAscii } from './code';
 import {
+  type CopyFormPart,
   type CopyRequest,
   fixedLogin,
   fixedText,
+  hasBody,
   joinParts,
   type Part,
   type SecretPart,
@@ -15,7 +18,7 @@ import {
   withoutAddressLogin,
   withoutEncoding,
 } from './parts';
-import { curlHeaders, needsGlobOff, withoutNul } from './shell';
+import { curlForm, curlHeaders, needsGlobOff, withoutNul } from './shell';
 
 /** The methods of -Method. */
 const METHODS = new Set([
@@ -32,9 +35,9 @@ const METHODS = new Set([
 
 export function powershellCode(copied: CopyRequest): string {
   const request = withoutAddressLogin(copied);
-  const { method, address, login, body } = request;
+  const { method, address, login, body, form, bodyPath } = request;
   const type = takeHeader(request.headers, 'content-type');
-  const notes = [...request.notes];
+  const notes = [...request.notes, ...(form ? ['Use PowerShell 7.'] : [])];
 
   const headers = type.others.map(
     ({ name, value }) => '  ' + psText(name) + ' = ' + psExpression(value) + '\n',
@@ -60,7 +63,7 @@ export function powershellCode(copied: CopyRequest): string {
     args.push('-CustomMethod ' + psText(method));
     notes.push('This method needs PowerShell 7.');
   }
-  if (method === 'GET' && body.length > 0) {
+  if (method === 'GET' && hasBody(request)) {
     notes.push('A body with GET needs PowerShell 7.');
   }
   let code = '';
@@ -68,7 +71,7 @@ export function powershellCode(copied: CopyRequest): string {
     code += '$headers = @{\n' + headers.join('') + '}\n';
     args.push('-Headers $headers');
   }
-  if (type.value || body.length > 0) {
+  if (type.value || body.length > 0 || bodyPath !== undefined) {
     // Without this option, PowerShell sends the type of a form.
     args.push('-ContentType ' + psArgument(type.value ?? []));
   }
@@ -76,8 +79,49 @@ export function powershellCode(copied: CopyRequest): string {
     // Windows PowerShell does not send a text as UTF-8.
     code += '$body = [Text.Encoding]::UTF8.GetBytes(' + psExpression(body) + ')\n';
     args.push('-Body $body');
+  } else if (form) {
+    code += '$form = [System.Net.Http.MultipartFormDataContent]::new()\n';
+    code += form.map(psFormPart).join('');
+    args.push('-Body $form');
+  } else if (bodyPath !== undefined) {
+    // -InFile reads these characters as a pattern.
+    args.push(
+      /[[\]*?`]/.test(bodyPath)
+        ? '-Body ([IO.File]::ReadAllBytes(' + psFullPath(bodyPath) + '))'
+        : '-InFile ' + psArgument([bodyPath]),
+    );
   }
   return psComments(notes) + code + args.join(' ') + '\n';
+}
+
+/** The classes of .NET do not know the current folder of PowerShell. */
+function psFullPath(path: string): string {
+  return '(Convert-Path -LiteralPath ' + psArgument([path]) + ')';
+}
+
+function psFormPart(part: CopyFormPart): string {
+  const { type, value, path } = part;
+  const content =
+    path === undefined
+      ? 'ByteArrayContent]::new([Text.Encoding]::UTF8.GetBytes(' + psExpression(value) + '))'
+      : 'StreamContent]::new([IO.File]::OpenRead(' + psFullPath(path) + '))';
+  const text = disposition(part);
+  // .NET writes these headers as Latin-1, so each character stands for one byte of the UTF-8 text.
+  const header = hasOnlyAscii([text])
+    ? psArgument([text])
+    : '[Text.Encoding]::GetEncoding(28591).GetString([Text.Encoding]::UTF8.GetBytes(' +
+      psText(text) +
+      '))';
+  const add = (name: string, header: string): string =>
+    "[void]$part.Headers.TryAddWithoutValidation('" + name + "', " + header + ')\n';
+  return (
+    '$part = [System.Net.Http.' +
+    content +
+    '\n' +
+    add('Content-Disposition', header) +
+    (type === undefined ? '' : add('Content-Type', psText(type))) +
+    '$form.Add($part)\n'
+  );
 }
 
 /** Windows allows 32,767 characters for the command line, with the path of the program. */
@@ -97,25 +141,38 @@ interface CurlText {
 
 export function curlPowerShellCommand(copied: CopyRequest): string {
   const request = withoutNul(withoutEncoding(copied));
-  const { method, address, login, body } = request;
+  const { method, address, login, body, form = [], bodyPath } = request;
   const texts: CurlText[] = [
     { option: '', name: 'url', value: address },
     ...(login ? [{ option: '-u ', name: 'user', value: login.text }] : []),
     ...curlHeaders(request).map((value) => ({ option: '-H ', name: 'header', value })),
     ...(body.length > 0 ? [{ option: '--data-raw ', name: 'data-raw', value: body }] : []),
+    ...(bodyPath === undefined
+      ? []
+      : [{ option: '--data-binary ', name: 'data-binary', value: ['@' + bodyPath] }]),
   ];
+  const parts = curlForm(form).map(({ name, value }): CurlText => ({
+    option: name === 'form' ? '-F ' : '--form-string ',
+    name,
+    value,
+  }));
   const args: { option: string; text: string }[] = [];
   const piped: CurlText[] = [];
   let length = 0;
-  for (const one of texts) {
-    const text = fixedText(one.value);
+  // cURL reads the pipe before the other options. Some servers need the order of the parts, so all parts
+  // of a form take the same way.
+  for (const group of [...texts.map((one) => [one]), parts]) {
+    const safe = group.flatMap(({ option, value }) => {
+      const text = fixedText(value);
+      return text !== undefined && isSafeArgument(text) ? [{ option, text }] : [];
+    });
     // With the option, two quotes and spaces.
-    const size = text === undefined ? 0 : escapeQuotes(text).length + 15;
-    if (text !== undefined && isSafeArgument(text) && length + size <= MAX_COMMAND_LENGTH) {
-      args.push({ option: one.option, text });
+    const size = safe.reduce((sum, { text }) => sum + escapeQuotes(text).length + 15, 0);
+    if (safe.length === group.length && length + size <= MAX_COMMAND_LENGTH) {
+      args.push(...safe);
       length += size;
     } else {
-      piped.push(one);
+      piped.push(...group);
     }
   }
   const configLines = piped.map(configLine);
@@ -127,9 +184,9 @@ export function curlPowerShellCommand(copied: CopyRequest): string {
 
   const options = [
     ...(piped.length > 0 ? ['--config -'] : []),
-    ...(method === 'HEAD' && body.length === 0
+    ...(method === 'HEAD' && !hasBody(request)
       ? ['-I']
-      : method !== 'GET' || body.length > 0
+      : method !== 'GET' || hasBody(request)
         ? ['-X ' + (/^[A-Z]+$/.test(method) ? method : psText(method))]
         : []),
     ...(needsGlobOff(copied.address) ? ['-g'] : []),
@@ -205,14 +262,18 @@ function configLine({ name, value }: CurlText): string {
     ),
     '"',
   ]);
-  return psArgument(line, (secret) => '(Escape $env:' + secret + ')');
+  return psArgument(line, ({ secret, inQuotes }) =>
+    inQuotes
+      ? '(Escape ($env:' + secret + " -replace '[\"\\\\]', '\\$0'))"
+      : '(Escape $env:' + secret + ')',
+  );
 }
 
 function psComments(notes: readonly string[]): string {
   return notes.map((note) => '# ' + note + '\n').join('');
 }
 
-type SecretText = (secret: string, as: SecretPart['as']) => string;
+type SecretText = (part: SecretPart) => string;
 
 /** An expression as the value of a parameter. */
 function psArgument(parts: readonly Part[], secretText: SecretText = psSecret): string {
@@ -228,12 +289,10 @@ function psExpression(parts: readonly Part[]): string {
 function psTerms(parts: readonly Part[], secretText: SecretText): string[] {
   return parts.length === 0
     ? ["''"]
-    : parts.flatMap((part) =>
-        typeof part === 'string' ? psTextTerms(part) : [secretText(part.secret, part.as)],
-      );
+    : parts.flatMap((part) => (typeof part === 'string' ? psTextTerms(part) : [secretText(part)]));
 }
 
-function psSecret(secret: string, as: SecretPart['as']): string {
+function psSecret({ secret, as }: SecretPart): string {
   const value = '$env:' + secret;
   switch (as) {
     case 'raw':

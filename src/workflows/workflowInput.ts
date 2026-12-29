@@ -17,7 +17,7 @@ import type { SecretStore } from '../api/secretStore';
 import { findEnvironmentFolders } from '../environment/detection';
 import { possibleEnvironments } from '../openTabs/sharedFiles';
 import { FieldSession } from '../prompts/fieldSession';
-import type { DotenvInput } from '../prompts/resolver';
+import type { DotenvInput, UploadFile } from '../prompts/resolver';
 import { API_PLACEHOLDER_TYPES, type FieldDefinition, parseTemplate } from '../prompts/template';
 import { isOnDisk } from '../utils/folders';
 import type { OpenApiSource } from './openApiSource';
@@ -50,6 +50,8 @@ export interface ResolvedFields {
   views: FieldsMessage['fields'];
   /** The full values, also of secrets. Never show or store them. */
   values: Values;
+  /** The files of "upload" fields, with host paths. Never show or store them. */
+  uploads: ReadonlyMap<string, UploadFile>;
 }
 
 const USES_SERVER: WorkflowStep = { id: 'server', type: 'request', request: 'GET /' };
@@ -82,7 +84,7 @@ export class WorkflowInput implements vscode.Disposable {
     private readonly secrets: SecretStore,
     private readonly uri: vscode.Uri,
     changed: () => void,
-    /** Only for a run that an agent asks for: "file" fields read nothing outside of this folder. */
+    /** Only for a run that an agent asks for: "file" and "upload" fields read nothing outside of this folder. */
     private readonly agentFileRoot?: vscode.Uri,
   ) {
     this.secretKey = uri.toString();
@@ -154,11 +156,17 @@ export class WorkflowInput implements vscode.Disposable {
     replacements?: Readonly<Values>,
   ): Promise<ResolvedFields> {
     const fields = fieldsOfWorkflow(workflow, around.server?.text);
-    const { views, values } = await this.valuesOf(fields.fields, fields, around, replacements);
+    const { views, values, uploads } = await this.valuesOf(
+      fields.fields,
+      fields,
+      around,
+      replacements,
+    );
     const hidden = hiddenValuesOf({ fields: fields.fields, sources: new Map() }, values);
     return {
       fields,
       values,
+      uploads,
       views: await Promise.all(
         views.map(async (view) => {
           const description = fields.details.get(view.name)?.description;
@@ -248,16 +256,20 @@ export class WorkflowInput implements vscode.Disposable {
     all: WorkflowFields,
     around: Surroundings,
     replacements?: Readonly<Values>,
-  ): Promise<{ views: Awaited<ReturnType<FieldSession['resolve']>>['views']; values: Values }> {
+  ): Promise<Pick<Awaited<ReturnType<FieldSession['resolve']>>, 'views' | 'values' | 'uploads'>> {
     this.use(fields, all, replacements);
     this.dotenv = around.dotenv;
     this.secretValues = this.readSecrets(fields);
-    const [{ views, values }, secrets] = await Promise.all([
+    const [{ views, values, uploads }, secrets] = await Promise.all([
       this.session.resolve(false),
       this.secretValues,
     ]);
     // fromEntries: a field named "__proto__" stays a normal value.
-    return { views, values: Object.fromEntries([...Object.entries(values), ...secrets]) };
+    return {
+      views,
+      values: Object.fromEntries([...Object.entries(values), ...secrets]),
+      uploads,
+    };
   }
 
   /** Only the ones that have a value. */

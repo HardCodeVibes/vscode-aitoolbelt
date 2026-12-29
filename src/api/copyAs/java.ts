@@ -17,7 +17,14 @@ import {
   usesEncoding,
   withStrictAddress,
 } from './code';
-import { type CopyRequest, fixedText, type Part, withoutAddressLogin } from './parts';
+import {
+  type CopyRequest,
+  fixedText,
+  hasBody,
+  type Part,
+  withoutAddressLogin,
+  withoutForm,
+} from './parts';
 
 /** The library throws an error for them, or drops them (Proxy). */
 const REFUSED_HEADER = /^(?:connection|expect|host|proxy-(?:authorization|connection)|upgrade)$/i;
@@ -46,7 +53,7 @@ const JSON_FUNCTION =
 
 export function javaCode(copied: CopyRequest): string {
   const known = leaveOut(
-    withStrictAddress(withoutAddressLogin(copied)),
+    withStrictAddress(withoutForm(withoutAddressLogin(copied))),
     ({ name }) => REFUSED_HEADER.test(name),
     'HttpClient cannot send these headers.',
   );
@@ -55,7 +62,7 @@ export function javaCode(copied: CopyRequest): string {
     ({ value }) => !hasOnlyAscii(value),
     'HttpClient only sends ASCII characters in headers.',
   );
-  const { method, address, headers, body } = request;
+  const { method, address, headers, body, bodyPath } = request;
   const notes = [...request.notes];
   const old = headers.filter(({ name }) => OLD_HEADER.test(name));
   if (old.length > 0) {
@@ -90,8 +97,13 @@ export function javaCode(copied: CopyRequest): string {
   if (login !== undefined) {
     calls.push('.header("Authorization", ' + login + ')');
   }
-  if (method !== 'GET' || body.length > 0) {
-    const publisher = body.length > 0 ? 'ofString(' + javaExpression(body) + ')' : 'noBody()';
+  if (method !== 'GET' || hasBody(request)) {
+    const publisher =
+      bodyPath !== undefined
+        ? 'ofFile(Path.of(' + javaText(bodyPath) + '))'
+        : body.length > 0
+          ? 'ofString(' + javaExpression(body) + ')'
+          : 'noBody()';
     calls.unshift(
       '.method(' + javaText(method) + ', HttpRequest.BodyPublishers.' + publisher + ')',
     );
@@ -106,6 +118,7 @@ export function javaCode(copied: CopyRequest): string {
     'java.net.http.HttpRequest',
     'java.net.http.HttpResponse',
     ...(hasUrl || hasBase64 ? ['java.nio.charset.StandardCharsets'] : []),
+    ...(bodyPath === undefined ? [] : ['java.nio.file.Path']),
     ...(hasBase64 ? ['java.util.Base64'] : []),
   ];
   const uri = 'URI.create(' + javaExpression(address) + ')';

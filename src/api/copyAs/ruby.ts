@@ -12,7 +12,15 @@ import {
   usesEncoding,
   withStrictAddress,
 } from './code';
-import { type CopyLogin, type CopyRequest, takeHeader, withoutAddressLogin } from './parts';
+import {
+  blobNotes,
+  type CopyFormPart,
+  type CopyLogin,
+  type CopyRequest,
+  fileNameOf,
+  takeHeader,
+  withoutAddressLogin,
+} from './parts';
 
 /** The methods that have a class. */
 const METHODS: Readonly<Record<string, string>> = {
@@ -36,19 +44,26 @@ const RUBY: Language = {
 
 export function rubyCode(copied: CopyRequest): string {
   const request = withStrictAddress(withoutAddressLogin(copied));
-  const { method, address, headers, login, body } = request;
+  const { method, address, headers, login, body, form, bodyPath } = request;
   const lines = headers.map(
     ({ name, value }) => 'request[' + rubyText(name) + '] = ' + expression(value, RUBY) + '\n',
   );
   if (login) {
     lines.push('request.basic_auth(' + loginArguments(login) + ')\n');
   }
-  if (body.length > 0) {
+  if (body.length > 0 || bodyPath !== undefined) {
     if (!takeHeader(headers, 'content-type').value) {
       // Else old versions of Ruby send the type of a form.
       lines.push("request['Content-Type'] = ''\n");
     }
-    lines.push('request.body = ' + expression(body, RUBY) + '\n');
+    const content =
+      bodyPath === undefined ? expression(body, RUBY) : 'File.binread(' + rubyText(bodyPath) + ')';
+    lines.push('request.body = ' + content + '\n');
+  }
+  if (form) {
+    lines.push(
+      'request.set_form([\n' + form.map(formEntry).join('') + "], 'multipart/form-data')\n",
+    );
   }
   const imports = [
     ...(usesEncoding(request, 'url') ? ['erb'] : []),
@@ -56,7 +71,7 @@ export function rubyCode(copied: CopyRequest): string {
     'net/http',
   ];
   return (
-    request.notes.map((note) => '# ' + note + '\n').join('') +
+    [...request.notes, ...blobNotes(request)].map((note) => '# ' + note + '\n').join('') +
     imports.map((name) => "require '" + name + "'\n").join('') +
     ('\nuri = URI(' + expression(address, RUBY) + ')\n') +
     'request = Net::' +
@@ -69,6 +84,18 @@ export function rubyCode(copied: CopyRequest): string {
     'end\n' +
     'puts response.code, response.body\n'
   );
+}
+
+/** Ruby only writes a type for a part with a file name. */
+function formEntry({ name, type, value, path }: CopyFormPart): string {
+  const content =
+    path === undefined ? expression(value, RUBY) : 'File.open(' + rubyText(path) + ", 'rb')";
+  const fileName = path === undefined ? 'blob' : fileNameOf(path);
+  const options =
+    type === undefined
+      ? ''
+      : ', { filename: ' + rubyText(fileName) + ', content_type: ' + rubyText(type) + ' }';
+  return '  [' + rubyText(name) + ', ' + content + options + '],\n';
 }
 
 function loginArguments({ text, split }: CopyLogin): string {

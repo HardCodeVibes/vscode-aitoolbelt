@@ -664,6 +664,18 @@ describe('sending', () => {
     expect(sentRequest().url).toBe('https://api.shop.test/run%202');
   });
 
+  it('sends a file, and neither shows nor stores its content or its place', async () => {
+    writeFileSync(path.join(folder, 'photo.png'), 'content-of-the-file');
+    const tab = await openTab();
+    await sendNow(tab, "PUT https://api.shop.test/a\n\n${p:upload:'./photo.png'}");
+    expect(new TextDecoder().decode(sentRequest().body)).toBe('content-of-the-file');
+    expect(tab.last('fields')?.fields[0]).toMatchObject({ path: './photo.png', size: 19 });
+    for (const text of [JSON.stringify(tab.posted), stored()]) {
+      expect(text).not.toContain('content-of-the-file');
+      expect(text).not.toContain(JSON.stringify(path.join(folder, 'photo.png')).slice(1, -1));
+    }
+  });
+
   it('keeps the draft that was typed right after Send', async () => {
     const tab = await openTab();
     tab.send({ type: 'send', text: 'GET /sent', allowEmpty: false });
@@ -950,6 +962,18 @@ describe('copyAs', () => {
     tab.send({ type: 'ready' });
     await quiet(tab);
     expect(tab.last('api')?.copyFormat).toBe('python');
+  });
+
+  it('writes the path of a file from the folder of the OpenAPI file', async () => {
+    mkdirSync(path.join(folder, 'img'));
+    writeFileSync(path.join(folder, 'img', 'photo.png'), 'x');
+    const tab = await openTab();
+    const text = "PUT https://api.shop.test/a\n\n${p:upload:'./img/photo.png'}";
+    tab.send({ type: 'copyAs', format: 'curl', text });
+    await until(() => {
+      expect(api.clipboard).toHaveBeenCalledWith(expect.stringContaining("'@img/photo.png'\n"));
+    });
+    expect(JSON.stringify(api.clipboard.mock.calls)).not.toContain(path.basename(folder));
   });
 
   it('names only the empty fields that it needs', async () => {

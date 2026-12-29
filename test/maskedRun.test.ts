@@ -4,10 +4,11 @@
 
 import { describe, expect, it } from 'vitest';
 
-import type { ApiResponse } from '../src/api/types';
+import { type ApiResponse, MAX_SHOWN_BYTES } from '../src/api/types';
 import { wholeText } from '../src/api/responseView';
 import { maskedRun } from '../src/workflows/agent/maskedRun';
 import type { StepRun, WorkflowRun } from '../src/workflows/runData';
+import { formRequest } from '../src/workflows/shownForm';
 
 const TOKEN = 'q8ZtR4mLw2';
 
@@ -201,5 +202,196 @@ describe('maskedRun', () => {
         },
       ],
     });
+  });
+});
+
+describe('maskedRun of a form', () => {
+  type Form = NonNullable<StepRun['form']>;
+  const HEAD = 'POST https://a.b';
+  /** Like the runner: "request" is the text of the parts. */
+  const formStep = (parts: Form['parts'], more: Partial<StepRun> = {}): StepRun => {
+    const form = { head: HEAD, parts };
+    return step({ request: formRequest(form), form, ...more });
+  };
+  const requestOf = (...parts: Form['parts']): string | undefined =>
+    maskedRun(runOf([formStep(parts)]), []).steps[0]?.request;
+  const PASSWORD = 'my secret words & more#1';
+  const login = { name: 'password', value: PASSWORD };
+
+  it.each([
+    'my secret words',
+    'a&b#c',
+    'one\ntwo',
+    'x;type=text/plain',
+    'hunter2',
+    'abc',
+    '',
+    '${pw:secret} and more',
+  ])('hides the typed password %j', (value) => {
+    const run = runOf([
+      formStep([
+        { name: 'password', value },
+        { name: 't', value: 'x' },
+      ]),
+    ]);
+    const [masked] = maskedRun(run, []).steps;
+    expect(masked?.request).toBe('POST https://a.b\n\npassword=(hidden)\nt=x');
+    expect(masked).not.toHaveProperty('form');
+  });
+
+  it.each(['Password', 'api_key', 'user password', 'login[password]', 'X-Auth-Token'])(
+    'hides the value of a part with the name %j',
+    (name) => {
+      expect(requestOf({ name, value: 'two words' })).toBe(`${HEAD}\n\n${name}=(hidden)`);
+    },
+  );
+
+  it('keeps types, files and normal values', () => {
+    const parts = [
+      { name: 'title', value: 'My cat & me #1' },
+      { name: 'photo', type: 'image/png', value: '[file cat.png, 1.2 MB]' },
+      { name: 'token', type: 'text/plain', value: 'two words' },
+    ];
+    expect(requestOf(...parts)).toBe(
+      `${HEAD}\n\ntitle=My cat & me #1\nphoto=[file cat.png, 1.2 MB];type=image/png\ntoken=(hidden);type=text/plain`,
+    );
+  });
+
+  it('hides a secret field in the JSON of a part, also when the JSON is cut', () => {
+    const meta = { name: 'meta', type: 'application/json' };
+    expect(requestOf({ ...meta, value: '{"id":1,"password":"my secret words"}' })).toBe(
+      `${HEAD}\n\nmeta={"id":1,"password":"(hidden)"};type=application/json`,
+    );
+    expect(requestOf({ ...meta, value: '{"id":1,"password":"my secret wo' })).toBe(
+      `${HEAD}\n\nmeta={"id":1,"password":"(hidden)";type=application/json`,
+    );
+  });
+
+  it('hides a credential in the name of a part and in the head', () => {
+    const jwt = 'eyJhbGciOiJI.eyJzdWIiOiIx.c2lnbmF0dXJl';
+    const form = {
+      head: `${HEAD}/?token=${TOKEN}\nX-Mine: ${jwt}`,
+      parts: [{ name: jwt, value: `is ${TOKEN}` }],
+    };
+    const [masked] = maskedRun(runOf([step({ request: formRequest(form), form })]), []).steps;
+    expect(masked?.request).toBe(
+      `${HEAD}/?token=(hidden)\nX-Mine: (hidden)\n\n(hidden)=is (hidden)`,
+    );
+  });
+
+  it.each(['', '"'])('hides an encoded address with a token after %j', (start) => {
+    const value = `${start}https%3A%2F%2Fx.y%2F%3Ftoken%3Dabcdef123456`;
+    const run = runOf([
+      formStep([{ name: 'next', value }], { log: ['it is abcdef123456'] }),
+      step({ id: 'two', result: { mine: 'abcdef123456' } }),
+    ]);
+    const masked = maskedRun(run, []);
+    const [one, two] = masked.steps;
+    expect(one?.log).toEqual(['it is (hidden)']);
+    expect(two?.result).toEqual({ mine: '(hidden)' });
+    expect(one?.request).toContain(`${HEAD}\n\nnext=${start}`);
+    expect(one?.request).toContain('(hidden)');
+    expect(JSON.stringify(masked)).not.toContain('abcdef123456');
+  });
+
+  it.each([
+    // The value is known, so only the token is replaced.
+    ['https%3A%2F%2Fx.y%2F%3Ftoken%3Dabcdef123456', 'https%3A%2F%2Fx.y%2F%3Ftoken%3D(hidden)'],
+    // Too short to search for it.
+    ['https%3A%2F%2Fx.y%2F%3Ftoken%3Dabc', '(hidden)'],
+    ['https%3A%2F%2Fsam%3Apw%40x.y%2F', '(hidden)'],
+    ['c.d%252F%253Ftoken%253Dabc', '(hidden)'],
+  ])('hides the secret of the encoded address %j', (value, shown) => {
+    expect(requestOf({ name: 'next', value })).toBe(`${HEAD}\n\nnext=${shown}`);
+  });
+
+  it.each([
+    'https://x.y/?page=2&q=a%20b',
+    'https%3A%2F%2Fx.y%2F%3Fpage%3D2',
+    '"https://x.y/a b"',
+    'x=1',
+    '',
+    'one\ntwo=2',
+  ])('keeps the normal value %j', (value) => {
+    expect(requestOf({ name: 'next', value })).toBe(`${HEAD}\n\nnext=${value}`);
+  });
+
+  it('hides a header in the value of a part', () => {
+    expect(requestOf({ name: 'note', value: 'X-Api-Key: two words' })).toBe(
+      `${HEAD}\n\nnote=X-Api-Key: (hidden)`,
+    );
+  });
+
+  it('hides the password also in the answer, a result, a log line and a later request', () => {
+    const run = runOf([
+      formStep([login], {
+        response: response(
+          Buffer.from(JSON.stringify({ echo: `got ${PASSWORD}`, id: 1 })),
+          'application/json',
+        ),
+      }),
+      step({
+        id: 'two',
+        result: { mine: PASSWORD, text: `password=${PASSWORD}` },
+        debug: [{ name: 'seen', value: PASSWORD }],
+        log: ['start', `password=${PASSWORD}`, `it is ${PASSWORD}`],
+        error: { message: `password: no. password=${PASSWORD}` },
+      }),
+      step({ id: 'three', request: `POST https://a.b\n\npassword=${PASSWORD}` }),
+      step({ id: 'four', request: `GET https://a.b/?q=${encodeURIComponent(PASSWORD)}` }),
+      { ...formStep([{ name: 'note', value: `is ${PASSWORD}` }]), id: 'five' },
+    ]);
+    const masked = maskedRun(run, []);
+    expect(bodyOf(masked)).toBe('{"echo":"got (hidden)","id":1}');
+    const [, two, three, four, five] = masked.steps;
+    expect(two?.result).toEqual({ mine: '(hidden)', text: 'password=(hidden)' });
+    expect(two?.debug).toEqual([{ name: 'seen', value: '(hidden)' }]);
+    expect(two?.log).toEqual(['start', 'password=(hidden)', 'it is (hidden)']);
+    expect(three?.request).toBe('POST https://a.b\n\npassword=(hidden)');
+    expect(four?.request).toBe('GET https://a.b/?q=(hidden)');
+    expect(five?.request).toBe(`${HEAD}\n\nnote=is (hidden)`);
+    expect(JSON.stringify(masked)).not.toMatch(/secret words|more#1/);
+  });
+
+  it('hides a password with several lines in JSON and in a text', () => {
+    const value = 'first line\nsecond line';
+    const run = runOf([
+      formStep([{ name: 'password', value }], {
+        response: response(Buffer.from(JSON.stringify({ echo: value })), 'application/json'),
+        result: { text: 'password=' + value },
+      }),
+    ]);
+    const masked = maskedRun(run, []);
+    expect(bodyOf(masked)).toBe('{"echo":"(hidden)"}');
+    expect(masked.steps[0]?.result).toEqual({ text: 'password=(hidden)' });
+  });
+
+  it('still hides other fields when the password is a normal word or a number', () => {
+    for (const value of ['password', '123456']) {
+      const result = { password: 'other words', count: 123456, id: 7 };
+      const masked = maskedRun(runOf([formStep([{ name: 'pwd', value }], { result })]), []);
+      expect(JSON.stringify(masked.steps)).not.toContain('other words');
+      expect(masked.steps[0]?.result).toMatchObject({ id: 7 });
+    }
+  });
+
+  it('keeps the head of a request with an empty form', () => {
+    const request = `${HEAD}\nContent-Type: multipart/form-data`;
+    expect(maskedRun(runOf([step({ request })]), []).steps[0]?.request).toBe(request);
+  });
+
+  it('hides a short password only at its place', () => {
+    const run = runOf([formStep([{ name: 'pin', value: '1 2' }], { log: ['step 1 2 3'] })]);
+    const [masked] = maskedRun(run, []).steps;
+    expect(masked?.request).toBe(`${HEAD}\n\npin=(hidden)`);
+    expect(masked?.log).toEqual(['step 1 2 3']);
+  });
+
+  it('hides a cut value, and cuts the text like the runner', () => {
+    const big = 'a b '.repeat(MAX_SHOWN_BYTES / 4);
+    expect(requestOf({ name: 'password', value: big })).toBe(`${HEAD}\n\npassword=(hidden)`);
+    const normal = [{ name: 't', value: big }];
+    expect(requestOf(...normal)).toBe(formRequest({ head: HEAD, parts: normal }));
+    expect(requestOf(...normal)).toHaveLength(MAX_SHOWN_BYTES);
   });
 });

@@ -7,6 +7,7 @@
 import type { ApiRequest } from '../api/build';
 import type { SendOptions } from '../api/send';
 import type { ApiResponse } from '../api/types';
+import type { UploadFile } from '../prompts/resolver';
 import type { ScriptHost, ScriptJob, ScriptResult } from './engine/client';
 import type { StepRun } from './runData';
 import type { Workflow } from './types';
@@ -59,6 +60,8 @@ export interface RunInput {
   signal: AbortSignal;
   /** The full values, also of secrets. */
   values: Readonly<Record<string, string>>;
+  /** The files of "upload" fields. They have host paths: never store, show or post them. */
+  uploads: ReadonlyMap<string, UploadFile>;
   fields: WorkflowFields;
 }
 

@@ -17,8 +17,13 @@ import { swiftText } from '../src/api/copyAs/swift';
 const LANGUAGES = ['csharp', 'dart', 'go', 'java', 'kotlin', 'php', 'ruby', 'swift'] as const;
 type Language = (typeof LANGUAGES)[number];
 
-function codeOf(format: CopyFormat, text: string, values: Record<string, string> = {}): string {
-  const result = copyAs(format, text, values, undefined);
+function codeOf(
+  format: CopyFormat,
+  text: string,
+  values: Record<string, string> = {},
+  paths?: ReadonlyMap<string, string>,
+): string {
+  const result = copyAs(format, text, values, undefined, paths);
   if (!result.ok) {
     throw new Error(JSON.stringify(result.problems));
   }
@@ -610,6 +615,431 @@ describe('what a library changes without an error', () => {
   it('Python gets an address without a single "%", because "requests" escapes all of them again', () => {
     expect(codeOf('python', 'GET https://a.b/100%/a^b?x=50%&y=%C3%BC')).toContain(
       "'https://a.b/100%25/a%5Eb?x=50%25&y=%C3%BC'",
+    );
+  });
+});
+
+const FORM = 'POST https://a.b/up\nX-A: 1\nContent-Type: multipart/form-data\n\n';
+const FORM_TEXT =
+  FORM +
+  [
+    'title=${title}',
+    'key=${key:secret}',
+    'meta={"a":1};type=application/json',
+    'photo=${photo:upload}',
+    'none=${none:upload}',
+  ].join('\n');
+const FILE_TEXT = 'PUT https://a.b/f\nContent-Type: image/png\n\n${photo:upload}';
+const UPLOAD_VALUES = { title: 'a "b"', key: 's3cret', photo: 'cat.png', none: '' };
+const PATHS = new Map([['photo', 'img/cat.png']]);
+const PATHS_NOTE = 'Paths of files start at the folder of the OpenAPI file.';
+const BLOB_NOTE = 'A text with a type is sent as a file with the name blob.';
+const FORM_NOTE = 'This tool has no simple way to send a form with files. Use cURL or Python.';
+
+const EXPECTED_FORM: Record<Language, string> = {
+  csharp: [
+    '// ' + PATHS_NOTE,
+    'using System;',
+    'using System.IO;',
+    'using System.Net.Http;',
+    'using System.Text;',
+    '',
+    'using var client = new HttpClient();',
+    'using var request = new HttpRequestMessage(HttpMethod.Post, "https://a.b/up");',
+    'request.Headers.TryAddWithoutValidation("X-A", "1");',
+    'var form = new MultipartFormDataContent { HeaderEncodingSelector = (_, _) => Encoding.UTF8 };',
+    'void AddPart(HttpContent part, string disposition, string type = "")',
+    '{',
+    '    part.Headers.TryAddWithoutValidation("Content-Disposition", disposition);',
+    '    if (type != "") part.Headers.TryAddWithoutValidation("Content-Type", type);',
+    '    form.Add(part);',
+    '}',
+    'AddPart(new ByteArrayContent(Encoding.UTF8.GetBytes("a \\"b\\"")), "form-data; name=\\"title\\"");',
+    'AddPart(new ByteArrayContent(Encoding.UTF8.GetBytes(Environment.GetEnvironmentVariable("key"))), "form-data; name=\\"key\\"");',
+    'AddPart(new ByteArrayContent(Encoding.UTF8.GetBytes("{\\"a\\":1}")), "form-data; name=\\"meta\\"", "application/json");',
+    'AddPart(new StreamContent(File.OpenRead("img/cat.png")), "form-data; name=\\"photo\\"; filename=\\"cat.png\\"", "image/png");',
+    'request.Content = form;',
+    'using var response = await client.SendAsync(request);',
+    'Console.WriteLine((int)response.StatusCode);',
+    'Console.WriteLine(await response.Content.ReadAsStringAsync());',
+    '',
+  ].join('\n'),
+
+  dart: [
+    '// ' + PATHS_NOTE,
+    "import 'dart:convert';",
+    '',
+    "import 'package:http/http.dart' as http;",
+    "import 'package:http_parser/http_parser.dart';",
+    '',
+    "const key = ''; // Fill in",
+    '',
+    'Future<void> main() async {',
+    "  final request = http.MultipartRequest('POST', Uri.parse('https://a.b/up'))",
+    '    ..headers.addAll({',
+    "      'X-A': '1',",
+    '    })',
+    "    ..fields['title'] = 'a \"b\"'",
+    "    ..fields['key'] = key",
+    "    ..files.add(http.MultipartFile.fromBytes('meta', utf8.encode('{\"a\":1}'), contentType: MediaType.parse('application/json')))",
+    "    ..files.add(await http.MultipartFile.fromPath('photo', 'img/cat.png', filename: 'cat.png', contentType: MediaType.parse('image/png')));",
+    '  final response = await http.Response.fromStream(await request.send());',
+    '  print(response.statusCode);',
+    '  print(response.body);',
+    '}',
+    '',
+  ].join('\n'),
+
+  go: [
+    '// ' + PATHS_NOTE,
+    'package main',
+    '',
+    'import (',
+    '\t"bytes"',
+    '\t"fmt"',
+    '\t"io"',
+    '\t"mime/multipart"',
+    '\t"net/http"',
+    '\t"net/textproto"',
+    '\t"os"',
+    '\t"strings"',
+    ')',
+    '',
+    'func main() {',
+    '\tbody := &bytes.Buffer{}',
+    '\tform := multipart.NewWriter(body)',
+    '\taddPart(form, "form-data; name=\\"title\\"", "", strings.NewReader("a \\"b\\""))',
+    '\taddPart(form, "form-data; name=\\"key\\"", "", strings.NewReader(os.Getenv("key")))',
+    '\taddPart(form, "form-data; name=\\"meta\\"", "application/json", strings.NewReader("{\\"a\\":1}"))',
+    '\taddPart(form, "form-data; name=\\"photo\\"; filename=\\"cat.png\\"", "image/png", openFile("img/cat.png"))',
+    '\tform.Close()',
+    '\treq, err := http.NewRequest("POST", "https://a.b/up", body)',
+    '\tif err != nil {',
+    '\t\tpanic(err)',
+    '\t}',
+    '\treq.Header.Set("Content-Type", form.FormDataContentType())',
+    '\treq.Header.Set("X-A", "1")',
+    '\tres, err := http.DefaultClient.Do(req)',
+    '\tif err != nil {',
+    '\t\tpanic(err)',
+    '\t}',
+    '\tdefer res.Body.Close()',
+    '\tdata, err := io.ReadAll(res.Body)',
+    '\tif err != nil {',
+    '\t\tpanic(err)',
+    '\t}',
+    '\tfmt.Println(res.StatusCode, string(data))',
+    '}',
+    '',
+    'func addPart(form *multipart.Writer, disposition string, mediaType string, data io.Reader) {',
+    '\theader := textproto.MIMEHeader{}',
+    '\theader.Set("Content-Disposition", disposition)',
+    '\tif mediaType != "" {',
+    '\t\theader.Set("Content-Type", mediaType)',
+    '\t}',
+    '\tpart, err := form.CreatePart(header)',
+    '\tif err != nil {',
+    '\t\tpanic(err)',
+    '\t}',
+    '\tif _, err := io.Copy(part, data); err != nil {',
+    '\t\tpanic(err)',
+    '\t}',
+    '}',
+    '',
+    'func openFile(path string) *os.File {',
+    '\tfile, err := os.Open(path)',
+    '\tif err != nil {',
+    '\t\tpanic(err)',
+    '\t}',
+    '\treturn file',
+    '}',
+    '',
+  ].join('\n'),
+
+  java: [
+    '// ' + FORM_NOTE,
+    'import java.net.URI;',
+    'import java.net.http.HttpClient;',
+    'import java.net.http.HttpRequest;',
+    'import java.net.http.HttpResponse;',
+    '',
+    'public class Main {',
+    '    public static void main(String[] args) throws Exception {',
+    '        HttpRequest request = HttpRequest.newBuilder(URI.create("https://a.b/up"))',
+    '            .method("POST", HttpRequest.BodyPublishers.noBody())',
+    '            .header("X-A", "1")',
+    '            .build();',
+    '        HttpResponse<String> response = HttpClient.newHttpClient()',
+    '            .send(request, HttpResponse.BodyHandlers.ofString());',
+    '        System.out.println(response.statusCode());',
+    '        System.out.println(response.body());',
+    '    }',
+    '}',
+    '',
+  ].join('\n'),
+
+  kotlin: [
+    '// ' + PATHS_NOTE,
+    'import java.io.File',
+    'import okhttp3.MediaType.Companion.toMediaType',
+    'import okhttp3.MultipartBody',
+    'import okhttp3.OkHttpClient',
+    'import okhttp3.Request',
+    'import okhttp3.RequestBody.Companion.asRequestBody',
+    'import okhttp3.RequestBody.Companion.toRequestBody',
+    '',
+    'val key = "" // Fill in',
+    '',
+    'fun main() {',
+    '    val request = Request.Builder()',
+    '        .url("https://a.b/up")',
+    '        .method(',
+    '            "POST",',
+    '            MultipartBody.Builder()',
+    '                .setType(MultipartBody.FORM)',
+    '                .addFormDataPart("title", "a \\"b\\"")',
+    '                .addFormDataPart("key", key)',
+    '                .addFormDataPart("meta", null, "{\\"a\\":1}".toByteArray().toRequestBody("application/json".toMediaType()))',
+    '                .addFormDataPart("photo", "cat.png", File("img/cat.png").asRequestBody("image/png".toMediaType()))',
+    '                .build(),',
+    '        )',
+    '        .header("X-A", "1")',
+    '        .build()',
+    '    OkHttpClient().newCall(request).execute().use { response ->',
+    '        println(response.code)',
+    '        println(response.body.string())',
+    '    }',
+    '}',
+    '',
+  ].join('\n'),
+
+  php: [
+    '<?php',
+    '',
+    '// ' + PATHS_NOTE,
+    '// ' + BLOB_NOTE,
+    '// CURLStringFile needs PHP 8.1.',
+    "$curl = curl_init('https://a.b/up');",
+    'curl_setopt_array($curl, [',
+    "    CURLOPT_CUSTOMREQUEST => 'POST',",
+    '    CURLOPT_HTTPHEADER => [',
+    "        'X-A: 1',",
+    '    ],',
+    '    CURLOPT_POSTFIELDS => [',
+    "        'title' => 'a \"b\"',",
+    "        'key' => getenv('key'),",
+    "        'meta' => new CURLStringFile('{\"a\":1}', 'blob', 'application/json'),",
+    "        'photo' => new CURLFile('img/cat.png', 'image/png', 'cat.png'),",
+    '    ],',
+    '    CURLOPT_RETURNTRANSFER => true,',
+    ']);',
+    '$response = curl_exec($curl);',
+    'if ($response === false) {',
+    '    throw new Exception(curl_error($curl));',
+    '}',
+    'echo curl_getinfo($curl, CURLINFO_RESPONSE_CODE), "\\n", $response, "\\n";',
+    '',
+  ].join('\n'),
+
+  ruby: [
+    '# ' + PATHS_NOTE,
+    '# ' + BLOB_NOTE,
+    "require 'net/http'",
+    '',
+    "uri = URI('https://a.b/up')",
+    'request = Net::HTTP::Post.new(uri)',
+    "request['X-A'] = '1'",
+    'request.set_form([',
+    "  ['title', 'a \"b\"'],",
+    "  ['key', ENV.fetch('key')],",
+    "  ['meta', '{\"a\":1}', { filename: 'blob', content_type: 'application/json' }],",
+    "  ['photo', File.open('img/cat.png', 'rb'), { filename: 'cat.png', content_type: 'image/png' }],",
+    "], 'multipart/form-data')",
+    "response = Net::HTTP.start(uri.hostname, uri.port, use_ssl: uri.scheme == 'https') do |http|",
+    '  http.request(request)',
+    'end',
+    'puts response.code, response.body',
+    '',
+  ].join('\n'),
+
+  swift: [
+    '// ' + FORM_NOTE,
+    'import Foundation',
+    '#if canImport(FoundationNetworking)',
+    'import FoundationNetworking',
+    '#endif',
+    '',
+    'var request = URLRequest(url: URL(string: "https://a.b/up")!)',
+    'request.httpMethod = "POST"',
+    'request.setValue("1", forHTTPHeaderField: "X-A")',
+    'let (data, response) = try await URLSession.shared.data(for: request)',
+    'print((response as? HTTPURLResponse)?.statusCode ?? 0)',
+    'print(String(decoding: data, as: UTF8.self))',
+    '',
+  ].join('\n'),
+};
+
+/** Only the lines that a file changes. The others are the same as for a text. */
+const FILE_LINES: Record<Language, string[]> = {
+  csharp: [
+    'using System.IO;',
+    'request.Content = new StreamContent(File.OpenRead("img/cat.png"));',
+    'request.Content.Headers.TryAddWithoutValidation("Content-Type", "image/png");',
+  ],
+  dart: [
+    "import 'dart:io';",
+    "  final request = http.Request('PUT', Uri.parse('https://a.b/f'))",
+    "    ..bodyBytes = File('img/cat.png').readAsBytesSync();",
+  ],
+  go: [
+    '\t"os"',
+    '\tfile, err := os.Open("img/cat.png")',
+    '\tinfo, err := file.Stat()',
+    '\treq, err := http.NewRequest("PUT", "https://a.b/f", file)',
+    '\treq.ContentLength = info.Size()',
+  ],
+  java: [
+    'import java.nio.file.Path;',
+    '            .method("PUT", HttpRequest.BodyPublishers.ofFile(Path.of("img/cat.png")))',
+  ],
+  kotlin: [
+    'import java.io.File',
+    'import okhttp3.RequestBody.Companion.asRequestBody',
+    '        .method("PUT", File("img/cat.png").asRequestBody())',
+  ],
+  php: ["    CURLOPT_POSTFIELDS => file_get_contents('img/cat.png'),"],
+  ruby: ["request.body = File.binread('img/cat.png')"],
+  swift: ['request.httpBody = try Data(contentsOf: URL(fileURLWithPath: "img/cat.png"))'],
+};
+
+describe('forms and files', () => {
+  /** A form with one line. The file is in "f". */
+  const one = (format: CopyFormat, line: string, value = '', path = 'a.png'): string =>
+    codeOf(format, FORM + line, { v: value, f: 'x' }, new Map([['f', path]]));
+  const file = (format: CopyFormat, path: string, method = 'PUT'): string =>
+    codeOf(format, method + ' https://a.b/\n\n${f:upload}', { f: 'x' }, new Map([['f', path]]));
+
+  it.each(LANGUAGES)('%s writes a form', (format) => {
+    expect(codeOf(format, FORM_TEXT, UPLOAD_VALUES, PATHS)).toBe(EXPECTED_FORM[format]);
+  });
+
+  it.each(LANGUAGES)('%s writes a file as body', (format) => {
+    const code = codeOf(format, FILE_TEXT, UPLOAD_VALUES, PATHS);
+    const lines = code.split('\n');
+    for (const line of FILE_LINES[format]) {
+      expect(lines).toContain(line);
+    }
+    expect(code).toContain(' ' + PATHS_NOTE + '\n');
+    expect(code).toContain('image/png');
+  });
+
+  it.each(COPY_FORMATS)('%s has comments with only harmless characters', (format) => {
+    for (const text of [FORM_TEXT, FORM_TEXT.replace('POST', 'GET'), FILE_TEXT]) {
+      const code = codeOf(format, text, UPLOAD_VALUES, PATHS);
+      for (const line of code.split('\n').filter((one) => /^(?:#(?!if|endif)|\/\/)/.test(one))) {
+        expect(line).toMatch(/^(?:#|\/\/) [\w .-]+$/);
+      }
+    }
+  });
+
+  const HOSTILE = 'a"\'\\$(id)`id`${x}#{x}\\(x)@<;\n\u2028b';
+  /** The text of each language, in its quotes. */
+  const WRITTEN = {
+    csharp: csharpText,
+    dart: dartText,
+    go: goText,
+    java: javaText,
+    kotlin: kotlinText,
+    php: phpText,
+    ruby: rubyText,
+    swift: swiftText,
+  };
+
+  it.each(['csharp', 'dart', 'go', 'kotlin', 'php', 'ruby'] as const)(
+    '%s keeps hostile values, names and paths in their quotes',
+    (format) => {
+      const write = WRITTEN[format];
+      for (const line of ['m=${v}', 'm=${v};type=text/plain']) {
+        expect(one(format, line, HOSTILE)).toContain(write(HOSTILE));
+      }
+      expect(one(format, 'f=${f:upload}', '', 'd/' + HOSTILE)).toContain(write('d/' + HOSTILE));
+      const name = 'a"\'\\$(id)`id`#{x}\\(x)@<;';
+      const written = ['csharp', 'go'].includes(format)
+        ? write('form-data; name="' + name.replace('"', '%22') + '"')
+        : write(name);
+      expect(one(format, name + '=1')).toContain(written);
+    },
+  );
+
+  it.each(LANGUAGES)('%s keeps a hostile path of a body in its quotes', (format) => {
+    expect(file(format, 'd/' + HOSTILE)).toContain(WRITTEN[format]('d/' + HOSTILE));
+  });
+
+  it('PHP has no way for a name that is there twice', () => {
+    const code = one('php', 'tags=a\ntags=b');
+    expect(code).toContain('// ' + FORM_NOTE + '\n');
+    expect(code).not.toContain('CURLOPT_POSTFIELDS');
+    expect(code).not.toContain(PATHS_NOTE);
+  });
+
+  it('Dart keeps both values of a name that is there twice', () => {
+    const code = one('dart', 'tags=a\nx=1\ntags=b');
+    expect(code).toContain("..fields['x'] = '1'");
+    expect(code).toContain("..files.add(http.MultipartFile.fromString('tags', 'a'))");
+    expect(code).toContain("..files.add(http.MultipartFile.fromString('tags', 'b'))");
+    expect(code).not.toContain('http_parser');
+  });
+
+  it('Dart says when it changes the order of the parts', () => {
+    const note = '// Dart sends the text fields before the files.\n';
+    expect(one('dart', 'f=${f:upload}\na=1')).toContain(note);
+    expect(one('dart', 'a=1\nf=${f:upload}')).not.toContain(note);
+    // These texts are sent like files, so they keep their place.
+    expect(one('dart', 'f=${f:upload}\na=1;type=text/plain')).not.toContain(note);
+    expect(one('dart', 'f=${f:upload}\na=1\na=2')).not.toContain(note);
+  });
+
+  it.each([
+    'csharp',
+    'go',
+    'kotlin',
+    'php',
+    'ruby',
+    'fetch',
+    'powershell',
+    'python',
+    'curl',
+  ] as const)('%s keeps the order of the parts', (format) => {
+    const code = one(format, 'p1=1\np2=${f:upload}\np3=3;type=text/plain\np4=${s:secret}\np5=5');
+    const names = [...code.matchAll(/\bp\d\b/g)].map(([name]) => name);
+    expect(names).toEqual(['p1', 'p2', 'p3', 'p4', 'p5']);
+  });
+
+  it('leaves out a form or a file where a library cannot send a body', () => {
+    for (const [format, method] of [
+      ['kotlin', 'GET'],
+      ['php', 'HEAD'],
+    ] as const) {
+      const form = codeOf(format, FORM_TEXT.replace('POST', method), UPLOAD_VALUES, PATHS);
+      for (const code of [form, file(format, 'a.png', method)]) {
+        expect(code).toContain('cannot send a body with ' + method + '. The body is left out.\n');
+        expect(code).not.toContain('.png');
+        expect(code).not.toContain(PATHS_NOTE);
+      }
+    }
+  });
+
+  it('a name of a secret never hides a class that the code needs', () => {
+    const line = 'a=${File:secret}${MultipartBody:secret}${MediaType:secret}\nf=${f:upload}';
+    expect(one('kotlin', line)).toContain('File_2 + MultipartBody_2 + MediaType');
+    expect(one('dart', line)).toContain('File_2 + MultipartBody + MediaType_2');
+  });
+
+  it('no library adds a type to a file as body', () => {
+    expect(file('php', 'a.png')).toContain("'Content-Type:',");
+    expect(file('ruby', 'a.png')).toContain("request['Content-Type'] = ''");
+    expect(file('swift', 'a.png')).toContain(
+      'request.setValue("", forHTTPHeaderField: "Content-Type")',
     );
   });
 });

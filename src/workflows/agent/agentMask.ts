@@ -13,6 +13,7 @@ import { ALL_HIDDEN, maskText } from '../../api/mask';
 import { wholeText } from '../../api/responseView';
 import { type ApiResponse, type HiddenValue, MAX_SHOWN_BYTES } from '../../api/types';
 import type { StepRun, WorkflowRun } from '../runData';
+import type { ShownForm } from '../shownForm';
 import type { Json } from '../types';
 import { decodeFormValue, HIDDEN, hideSecretFields } from './secretFields';
 import { looksSecret } from './secretNames';
@@ -32,6 +33,12 @@ const PLACEHOLDER = /\$\{[^{}]*(?:\}|$)/;
 const SEPARATORS = /^[\s:=|;,.&"']+|[\s:=|;,.&"']+$/g;
 /** The type of a login is no secret. */
 const LOGIN_TYPE = /^(?:bearer|basic|digest|token|api-?key)\s+/i;
+
+/** The search for fields in a text ends at these characters. A value with one of them would be hidden only in part. */
+const FIELD_END = /[\s&#"'\\<;]/;
+
+/** Encoded addresses are only searched in the value of a field. This name is no secret, so it always stays. */
+const AS_FIELD = 'x=';
 
 /** One pair of quotes around a value, for example in YAML. */
 const QUOTED = /^(["'])(.*)\1$/s;
@@ -79,26 +86,52 @@ function wholeNumbers(numbers: readonly string[]): RegExp | undefined {
 export class AgentMask {
   /** All values except numbers. */
   private readonly values: readonly HiddenValue[];
+  /** The ones from the parts of forms that a text can show only in part, see FIELD_END. */
+  private readonly formValues: readonly HiddenValue[];
   private readonly numbers: RegExp | undefined;
   private readonly hasTooMany: boolean;
 
   /** "credentials" are values that the run does not have, see credentialsOf. */
   constructor(run: Pick<WorkflowRun, 'steps'>, credentials: Iterable<string> = []) {
     const collector = new SecretCollector();
+    const ofForms = new SecretCollector();
     for (const step of run.steps) {
       collector.addStep(step);
+      ofForms.addParts(step.form?.parts ?? []);
     }
-    const all = [...new Set([...collector.values, ...credentials].flatMap(searchedTexts))];
+    const found = [...collector.values, ...ofForms.values, ...credentials];
+    const all = [...new Set(found.flatMap(searchedTexts))];
     this.hasTooMany = all.length > MAX_VALUES;
     this.values = all
       .filter((value) => !NUMBER.test(value))
+      .map((value) => ({ placeholder: HIDDEN, value }));
+    this.formValues = [...ofForms.values]
+      .flatMap(searchedTexts)
+      .filter((value) => FIELD_END.test(value))
       .map((value) => ({ placeholder: HIDDEN, value }));
     this.numbers = wholeNumbers(all.filter((value) => NUMBER.test(value)));
   }
 
   /** Also for the text of a request: its headers, and the fields of its body. */
   text(text: string): string {
-    return this.withoutValues(hideSecretFields(text));
+    return this.withoutValues(hideSecretFields(this.withoutFormValues(text)));
+  }
+
+  /** The parts one by one: in the whole text, nobody knows where a value ends. */
+  form({ head, parts }: ShownForm): ShownForm {
+    return {
+      head: this.text(head),
+      parts: parts.map(({ name, type, value }) => ({
+        name: this.text(name),
+        ...(type === undefined ? {} : { type: this.text(type) }),
+        value: looksSecret(name) ? HIDDEN : this.partValue(value),
+      })),
+    };
+  }
+
+  /** Also without the name of a field: the value starts a line, and it can be an encoded address. */
+  private partValue(value: string): string {
+    return hideSecretFields(AS_FIELD + this.text(value)).slice(AS_FIELD.length);
   }
 
   address(url: string): string {
@@ -115,7 +148,11 @@ export class AgentMask {
   json(value: Json): Json {
     try {
       // All texts and names together: thousands of small searches would take too long.
-      return JSON.parse(this.withoutValues(JSON.stringify(this.withoutFields(value)))) as Json;
+      const known =
+        this.formValues.length === 0
+          ? value
+          : (JSON.parse(this.withoutFormValues(JSON.stringify(value))) as Json);
+      return JSON.parse(this.withoutValues(JSON.stringify(this.withoutFields(known)))) as Json;
     } catch {
       // Too deep, or no JSON after the search. It must not be shown then.
       return HIDDEN;
@@ -153,20 +190,26 @@ export class AgentMask {
     );
   }
 
+  /** Before the search for fields: it would hide the start of such a value, and the rest is not found then. */
+  private withoutFormValues(text: string): string {
+    return this.hasTooMany ? HIDDEN : replaceValues(text, this.formValues);
+  }
+
   private withoutValues(text: string): string {
-    if (this.hasTooMany) {
-      return HIDDEN;
-    }
-    // Most texts have no value. The search for all of them together takes much longer.
-    const found = this.values.filter((item) => maskText(text, [item]) !== text);
-    const masked = found.length === 0 ? text : maskText(text, found);
     // Numbers come last: they can be a part of another value.
-    return masked === ALL_HIDDEN ? HIDDEN : this.withoutNumbers(masked);
+    return this.hasTooMany ? HIDDEN : this.withoutNumbers(replaceValues(text, this.values));
   }
 
   private withoutNumbers(text: string): string {
     return this.numbers ? text.replace(this.numbers, HIDDEN) : text;
   }
+}
+
+function replaceValues(text: string, values: readonly HiddenValue[]): string {
+  // Most texts have no value. The search for all of them together takes much longer.
+  const found = values.filter((item) => maskText(text, [item]) !== text);
+  const masked = found.length === 0 ? text : maskText(text, found);
+  return masked === ALL_HIDDEN ? HIDDEN : masked;
 }
 
 /** Collects the values of all fields that look like a secret. */
@@ -176,8 +219,15 @@ class SecretCollector {
     this.addJson(value, name);
   };
 
-  addStep({ request, response, result, requests, debug, log, error }: StepRun): void {
-    const texts = [request, response?.url, error?.message, ...log];
+  /** The parts of a form with a secret name are in addParts. */
+  addStep({ request, form, response, result, requests, debug, log, error }: StepRun): void {
+    const texts = [form ? form.head : request, response?.url, error?.message, ...log];
+    for (const { name, type, value } of form?.parts ?? []) {
+      texts.push(name, type);
+      if (!looksSecret(name)) {
+        texts.push(value, AS_FIELD + value);
+      }
+    }
     for (const { url, error: message } of requests ?? []) {
       texts.push(url, message);
     }
@@ -190,6 +240,15 @@ class SecretCollector {
     this.addJson(result ?? null);
     for (const { name, value } of debug) {
       this.addJson({ [name]: value });
+    }
+  }
+
+  /** Only the parts with a secret name. The whole value is the secret. */
+  addParts(parts: ShownForm['parts']): void {
+    for (const { name, value } of parts) {
+      if (looksSecret(name)) {
+        this.addSecret(name, value);
+      }
     }
   }
 

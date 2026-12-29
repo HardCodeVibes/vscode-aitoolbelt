@@ -4,7 +4,7 @@
 
 // Checks a workflow before its run, without a view. Files, values and approvals are real.
 
-import { writeFileSync } from 'node:fs';
+import { rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -138,6 +138,77 @@ describe('prepare', () => {
       'doc: The path must be inside the "workspace" folder of the coding environment.',
     );
     ofAgent.dispose();
+  });
+
+  describe('with a file to send', () => {
+    const OUTSIDE =
+      'photo: The path must be inside the "workspace" folder of the coding environment.';
+    let environment: string;
+    let ofAgent: WorkflowInput;
+    let agentRun: RunPreparation;
+
+    beforeEach(() => {
+      environment = path.join(shop.folder, '..', '..');
+      writeFileSync(path.join(environment, 'host.png'), 'of the host');
+      writeFileSync(path.join(shop.folder, 'a.png'), 'of the workspace');
+      ofAgent = new WorkflowInput(
+        ...([shop.parts.context, shop.parts.secrets, shop.uri, () => undefined] as const),
+        uriOf(environment, 'workspace') as never,
+      );
+      agentRun = new RunPreparation(shop.parts, shop.uri, ofAgent, () =>
+        Promise.resolve(undefined),
+      );
+    });
+    afterEach(() => {
+      ofAgent.dispose();
+    });
+
+    async function use(file: string): Promise<void> {
+      const fields = [{ name: 'photo', type: 'upload' as const, default: file }];
+      const steps = [{ id: 'send', type: 'request', request: 'POST /x\n\n${photo:upload}' }];
+      shop.write([{ ...buy, fields, steps }], { server: SERVER });
+      await approveNow();
+    }
+    const readPhoto = async (run: Extract<Preparation, { kind: 'ready' }>['run']) =>
+      Buffer.from((await run.input.uploads.get('photo')?.read()) ?? []).toString();
+
+    it('gives the file to the run, and no host path to the views', async () => {
+      await use('./a.png');
+      for (const each of [preparation, agentRun]) {
+        const { run, views, target } = expectKind(await each.prepare('buy', {}), 'ready');
+        expect(run.input.values).toMatchObject({ photo: 'a.png' });
+        expect(await readPhoto(run)).toBe('of the workspace');
+        expect(views.fields).toMatchObject([{ name: 'photo', path: './a.png', size: 16 }]);
+        expect(JSON.stringify([views, target, run])).not.toContain(path.join(shop.folder, 'a.png'));
+      }
+    });
+
+    it('reads a file outside of "workspace" only for a run of the user', async () => {
+      await use('../../host.png');
+      const { run } = expectKind(await preparation.prepare('buy', {}), 'ready');
+      expect(await readPhoto(run)).toBe('of the host');
+      expect(expectKind(await agentRun.prepare('buy', {}), 'problem').text).toBe(OUTSIDE);
+    });
+
+    it('refuses a link that leads out in a run of an agent, also when it is new', async () => {
+      const link = path.join(shop.folder, 'link.png');
+      symlinkSync(path.join(environment, 'host.png'), link);
+      await use('./link.png');
+      expect(expectKind(await agentRun.prepare('buy', {}), 'problem').text).toBe(OUTSIDE);
+
+      await use('./a.png');
+      const { run } = expectKind(await agentRun.prepare('buy', {}), 'ready');
+      rmSync(path.join(shop.folder, 'a.png'));
+      symlinkSync(path.join(environment, 'host.png'), path.join(shop.folder, 'a.png'));
+      await expect(readPhoto(run)).rejects.toThrow('must be inside the "workspace" folder');
+    });
+
+    it('refuses a value for it', async () => {
+      await use('./a.png');
+      expect(await problemOf('buy', { values: { photo: './a.png' } })).toBe(
+        '"photo" is not a text field of this workflow, so it cannot get a value.',
+      );
+    });
   });
 
   it('names the empty fields, before it looks at the approval', async () => {

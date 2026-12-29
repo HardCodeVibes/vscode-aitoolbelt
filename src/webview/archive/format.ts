@@ -5,26 +5,7 @@
 import type { Row } from '../../archives/types';
 
 export { visibleLines, visibleText } from '../../archives/visibleText';
-
-const UNITS = ['KB', 'MB', 'GB', 'TB'] as const;
-
-/** 4310 -> '4.2 KB'. An unknown size is ''. */
-export function formatSize(bytes: number | undefined): string {
-  if (bytes === undefined) {
-    return '';
-  }
-  if (bytes < 1024) {
-    return `${bytes} B`;
-  }
-  let value = bytes / 1024;
-  let unit = 0;
-  // 1023.96 would show as "1024.0".
-  while (value >= 1023.95 && unit < UNITS.length - 1) {
-    value /= 1024;
-    unit++;
-  }
-  return `${value.toFixed(1)} ${UNITS[unit] ?? ''}`;
-}
+export { formatSize } from '../../utils/formatSize';
 
 /** '2026-12-24 18:50' in the local time zone. An unknown or impossible time is ''. */
 export function formatTime(time: number | undefined): string {

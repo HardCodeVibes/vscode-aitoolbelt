@@ -25,7 +25,10 @@ const TYPES = {
   env: 'Environment variable of this computer',
   dotenv: 'Value of the .env file',
   file: 'File',
+  upload: 'File',
 } as const;
+
+const isFile = ({ type }: ReviewValue): boolean => type === 'file' || type === 'upload';
 
 export const stepKind = ({ language }: ReviewStep): string =>
   t(language === undefined ? 'Request' : LANGUAGES[language]);
@@ -220,9 +223,21 @@ function hiddenText(count: number): string {
     : t('{0} invisible characters are in this workflow. They are shown like {1}.', count, example);
 }
 
-function usageText({ steps, namedIn, signedIn, isForScripts }: ReviewValue): string {
+function sentText({ type, steps }: ReviewValue): string {
+  const text =
+    type !== 'upload'
+      ? 'Sent by step {0}.'
+      : steps.length === 1
+        ? 'Step {0} sends this file.'
+        : 'Steps {0} send this file.';
+  return t(text, steps.join(', '));
+}
+
+/** Which steps and scripts use the value. */
+export function usageText(value: ReviewValue): string {
+  const { steps, namedIn, signedIn, isForScripts } = value;
   const texts = [
-    ...(steps.length > 0 ? [t('Sent by step {0}.', steps.join(', '))] : []),
+    ...(steps.length > 0 ? [sentText(value)] : []),
     ...(namedIn.length > 0 ? [t('Named in script {0}.', namedIn.join(', '))] : []),
     ...(signedIn.length > 0
       ? [
@@ -377,13 +392,13 @@ export function Overview({ content, onShowHost, note, approval, children }: Over
             <ul className="rows">
               {values.map((value, index) => (
                 <li key={index}>
-                  <Icon name={value.type === 'file' ? 'file' : 'key'} />
+                  <Icon name={isFile(value) ? 'file' : 'key'} />
                   <div>
                     <code>
                       <bdi>{value.name}</bdi>
                     </code>{' '}
                     <span className="dim">{t(TYPES[value.type])}</span>
-                    {value.type === 'file' && (
+                    {isFile(value) && (
                       <div>
                         {value.path === undefined ? (
                           t('You choose the file before the run.')

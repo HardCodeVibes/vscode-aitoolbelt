@@ -7,13 +7,21 @@
  * steps get the real values, everything in the run is masked. Pure: no vscode import.
  */
 
-import { type ApiRequest, buildRequest, hostOf } from '../api/build';
+import {
+  type ApiRequest,
+  buildRequest,
+  type FileContent,
+  hostOf,
+  type ShownPart,
+} from '../api/build';
 import { isHiddenType } from '../api/pieces';
 import { SendError, shownHost } from '../api/send';
 import { untilCancelled } from '../api/sendFlow';
 import { problemText } from '../api/texts';
 import { type ApiResponse, MAX_SHOWN_BYTES } from '../api/types';
+import { readUploads, uploadNames } from '../api/uploads';
 import { formatMessage } from '../prompts/messages';
+import { formatSize } from '../utils/formatSize';
 import { RunMask } from './runMask';
 import {
   RUN_LIMITS,
@@ -25,6 +33,7 @@ import {
 } from './runTypes';
 import { cutText, ScriptCalls } from './scriptCalls';
 import { secretMarkers } from './secretMarkers';
+import { formRequest, type ShownForm } from './shownForm';
 import { type StepResult, stepValues, toStepResult } from './stepValues';
 import { TimeLimit } from './timeLimit';
 import {
@@ -194,9 +203,10 @@ class Runner {
           : `The step "${id}" has no result.`,
       );
     }
-    const request = this.build(step.request, { ...this.input.values, ...found.values });
+    const files = await this.readFiles(step.request, active.signal);
+    const request = this.build(step.request, { ...this.input.values, ...found.values }, files);
     await this.allow(request, active);
-    run.request = cutText(this.mask.text(sentText(request)), MAX_SHOWN_BYTES);
+    Object.assign(run, shownRequest(request, this.mask));
     this.progress(step.id);
 
     const response = await this.send(request, active);
@@ -210,6 +220,19 @@ class Runner {
     }
   }
 
+  /** The files are only in this step: a run can have many, and nothing may store them. */
+  private async readFiles(
+    text: string,
+    signal: AbortSignal,
+  ): Promise<ReadonlyMap<string, FileContent>> {
+    const read = await untilCancelled(signal, readUploads(uploadNames(text), this.input.uploads));
+    if (!read.ok) {
+      // "internal": the reason would tell an agent about files outside of "workspace".
+      throw new StepError(`"${read.name}": ${read.error.message}`, undefined, true);
+    }
+    return read.files;
+  }
+
   private async runScript(step: ScriptStep, active: Active): Promise<void> {
     const { run, signal } = active;
     const { workflow, values, fields } = this.input;
@@ -218,7 +241,9 @@ class Runner {
     this.mask.addMarkers(declared, markers);
     const steps = this.stepsForScript(run);
     const shownValues = fields.fields.flatMap(({ name, type }) =>
-      isHiddenType(type) || !Object.hasOwn(values, name) ? [] : [[name, values[name] ?? '']],
+      isHiddenType(type) || type === 'upload' || !Object.hasOwn(values, name)
+        ? []
+        : [[name, values[name] ?? '']],
     );
 
     const refusal = new AbortController();
@@ -320,8 +345,12 @@ class Runner {
     return Object.fromEntries(entries.map(({ id, value }) => [id, value]));
   }
 
-  private build(text: string, values: Readonly<Record<string, string>>): ApiRequest {
-    const built = buildRequest(text, values, this.input.server);
+  private build(
+    text: string,
+    values: Readonly<Record<string, string>>,
+    files?: ReadonlyMap<string, FileContent>,
+  ): ApiRequest {
+    const built = buildRequest(text, values, this.input.server, files);
     if (!built.ok) {
       const [problem] = built.problems;
       throw problem
@@ -385,8 +414,43 @@ class Runner {
   }
 }
 
-/** Method, address, headers and body, as they are sent. */
-function sentText({ method, url, headers, body }: ApiRequest): string {
-  const head = [`${method} ${url}`, ...headers.map(([name, value]) => `${name}: ${value}`)];
-  return head.join('\n') + (body.length === 0 ? '' : '\n\n' + new TextDecoder().decode(body));
+/** Method, address, headers and body, as they are sent. A form has its lines, a file only name and size. */
+function shownRequest(
+  { method, url, headers, body, form, bodyFile }: ApiRequest,
+  mask: RunMask,
+): Pick<StepRun, 'request' | 'form'> {
+  const lines = [`${method} ${url}`, ...headers.map(([name, value]) => `${name}: ${value}`)];
+  const head = lines.join('\n');
+  if (form) {
+    const shown = { head: mask.text(head), parts: shownParts(form, mask) };
+    return { request: formRequest(shown), form: shown };
+  }
+  const text = bodyFile ? fileText(bodyFile) : new TextDecoder().decode(body);
+  const all = head + (text === '' ? '' : '\n\n' + text);
+  return { request: cutText(mask.text(all), MAX_SHOWN_BYTES) };
+}
+
+/** All values together have a limit. The parts after it are left out: an empty value would be wrong. */
+function shownParts(form: readonly ShownPart[], mask: RunMask): ShownForm['parts'] {
+  const parts: ShownForm['parts'] = [];
+  let left = MAX_SHOWN_BYTES;
+  for (const { name, type, value } of form) {
+    // Masked before it is cut: a part of a secret would not be found.
+    const full = mask.text(typeof value === 'string' ? value : fileText(value));
+    const text = cutText(full, left);
+    parts.push({
+      name: mask.text(name),
+      ...(type === undefined ? {} : { type: mask.text(type) }),
+      value: text,
+    });
+    left -= Buffer.byteLength(text);
+    if (text !== full || left === 0) {
+      break;
+    }
+  }
+  return parts;
+}
+
+function fileText({ fileName, size }: { fileName: string; size: number }): string {
+  return `[file ${fileName}, ${formatSize(size)}]`;
 }

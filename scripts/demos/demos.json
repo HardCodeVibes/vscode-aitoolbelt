@@ -156,10 +156,10 @@
     {
       "id": "api-client",
       "title": "API client",
-      "alt": "Open an OpenAPI file as an API client, fill in a request, send it and see the response",
+      "alt": "Open an OpenAPI file as an API client, fill in a request and send it, then upload a photo in a form",
       "wikiPage": "API-Client",
       "agent": false,
-      "poster": 16.5,
+      "poster": 15.4,
       "covers": [
         "command:aitoolbelt.openApiClient",
         "command:aitoolbelt.openApiFileAsText",

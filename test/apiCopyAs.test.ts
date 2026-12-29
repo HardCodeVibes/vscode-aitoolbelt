@@ -8,8 +8,14 @@ import { COPY_FORMATS, copyAs, type CopyFormat } from '../src/api/copyAs';
 
 type Values = Record<string, string>;
 
-function codeOf(format: CopyFormat, text: string, values: Values = {}, server?: string): string {
-  const result = copyAs(format, text, values, server);
+function codeOf(
+  format: CopyFormat,
+  text: string,
+  values: Values = {},
+  server?: string,
+  paths?: ReadonlyMap<string, string>,
+): string {
+  const result = copyAs(format, text, values, server, paths);
   if (!result.ok) {
     throw new Error(JSON.stringify(result.problems));
   }
@@ -695,5 +701,487 @@ describe('headers and body', () => {
     expect(codeOf('powershell', 'GET https://a.b/\nCookie: a=1')).toMatch(
       /^# Windows PowerShell 5\.1 does not send the header Cookie\. Use PowerShell 7\.\n/,
     );
+  });
+});
+
+const FORM = 'POST https://a.b/up\nX-A: 1\nContent-Type: multipart/form-data\n\n';
+const FORM_TEXT =
+  FORM +
+  [
+    'title=${title}',
+    'key=${key:secret}',
+    'meta={"a":1};type=application/json',
+    'photo=${photo:upload}',
+    'none=${none:upload}',
+  ].join('\n');
+const FILE_TEXT = 'PUT https://a.b/f\nContent-Type: image/png\n\n${photo:upload}';
+const UPLOAD_VALUES = { title: "it's", key: 's3cret', photo: 'cat.png', none: '' };
+const PATHS = new Map([['photo', 'img/cat.png']]);
+const PATHS_NOTE = 'Paths of files start at the folder of the OpenAPI file.';
+const FORM_NOTE = 'This tool has no simple way to send a form with files. Use cURL or Python.';
+
+const uploadCode = (format: CopyFormat, text: string): string =>
+  codeOf(format, text, UPLOAD_VALUES, undefined, PATHS);
+
+/** The other formats are in apiCopyAsLanguages.test.ts. */
+const EXPECTED_FORM: Partial<Record<CopyFormat, string>> = {
+  curl: [
+    '# ' + PATHS_NOTE,
+    "curl -X POST 'https://a.b/up' \\",
+    "  -H 'X-A: 1' \\",
+    "  --form-string 'title=it'\\''s' \\",
+    '  --form-string \'key=\'"$key" \\',
+    '  -F \'meta="{\\"a\\":1}";type=application/json\' \\',
+    '  -F \'photo=@"img/cat.png";type=image/png\'',
+    '',
+  ].join('\n'),
+
+  curlPowerShell: [
+    '# ' + PATHS_NOTE,
+    '& {',
+    '  $OutputEncoding = [Text.UTF8Encoding]::new($false)',
+    "  function Escape($text) { $text -replace '[\"\\\\]', '\\$0' -replace '\\n', '\\n' -replace '\\r', '\\r' }",
+    "  '',",
+    "  'form-string = \"title=it''s\"',",
+    "  ('form-string = \"key=' + (Escape $env:key) + '\"'),",
+    '  \'form = "meta=\\"{\\\\\\"a\\\\\\":1}\\";type=application/json"\',',
+    '  \'form = "photo=@\\"img/cat.png\\";type=image/png"\' |',
+    "  curl.exe --config - -X POST 'https://a.b/up' `",
+    "    -H 'X-A: 1'",
+    '}',
+    '',
+  ].join('\n'),
+
+  powershell: [
+    '# ' + PATHS_NOTE,
+    '# Use PowerShell 7.',
+    '$headers = @{',
+    "  'X-A' = '1'",
+    '}',
+    '$form = [System.Net.Http.MultipartFormDataContent]::new()',
+    "$part = [System.Net.Http.ByteArrayContent]::new([Text.Encoding]::UTF8.GetBytes('it''s'))",
+    "[void]$part.Headers.TryAddWithoutValidation('Content-Disposition', 'form-data; name=\"title\"')",
+    '$form.Add($part)',
+    '$part = [System.Net.Http.ByteArrayContent]::new([Text.Encoding]::UTF8.GetBytes($env:key))',
+    "[void]$part.Headers.TryAddWithoutValidation('Content-Disposition', 'form-data; name=\"key\"')",
+    '$form.Add($part)',
+    '$part = [System.Net.Http.ByteArrayContent]::new([Text.Encoding]::UTF8.GetBytes(\'{"a":1}\'))',
+    "[void]$part.Headers.TryAddWithoutValidation('Content-Disposition', 'form-data; name=\"meta\"')",
+    "[void]$part.Headers.TryAddWithoutValidation('Content-Type', 'application/json')",
+    '$form.Add($part)',
+    "$part = [System.Net.Http.StreamContent]::new([IO.File]::OpenRead((Convert-Path -LiteralPath 'img/cat.png')))",
+    '[void]$part.Headers.TryAddWithoutValidation(\'Content-Disposition\', \'form-data; name="photo"; filename="cat.png"\')',
+    "[void]$part.Headers.TryAddWithoutValidation('Content-Type', 'image/png')",
+    '$form.Add($part)',
+    "Invoke-WebRequest -UseBasicParsing -Uri 'https://a.b/up' -Method POST -Headers $headers -Body $form",
+    '',
+  ].join('\n'),
+
+  wget: [
+    '# ' + FORM_NOTE,
+    "wget -O - 'https://a.b/up' \\",
+    '  --method=POST \\',
+    "  --header='X-A: 1'",
+    '',
+  ].join('\n'),
+
+  fetch: [
+    '// ' + PATHS_NOTE,
+    '// A text with a type is sent as a file with the name blob.',
+    "import { openAsBlob } from 'node:fs';",
+    '',
+    'const form = new FormData();',
+    "form.append('title', 'it\\'s');",
+    "form.append('key', process.env.key);",
+    "form.append('meta', new Blob(['{\"a\":1}'], { type: 'application/json' }));",
+    "form.append('photo', await openAsBlob('img/cat.png', { type: 'image/png' }), 'cat.png');",
+    "const response = await fetch('https://a.b/up', {",
+    "  method: 'POST',",
+    '  headers: {',
+    "    'X-A': '1',",
+    '  },',
+    '  body: form,',
+    '});',
+    'console.log(response.status, await response.text());',
+    '',
+  ].join('\n'),
+
+  xhr: [
+    '// ' + FORM_NOTE,
+    'const xhr = new XMLHttpRequest();',
+    "xhr.open('POST', 'https://a.b/up');",
+    "xhr.setRequestHeader('X-A', '1');",
+    'xhr.onload = () => console.log(xhr.status, xhr.responseText);',
+    "xhr.onerror = () => console.error('The request failed.');",
+    'xhr.send();',
+    '',
+  ].join('\n'),
+
+  nodeHttp: [
+    '// ' + FORM_NOTE,
+    "import { request } from 'node:https';",
+    '',
+    "const url = 'https://a.b/up';",
+    'const options = {',
+    "  method: 'POST',",
+    '  headers: {',
+    "    'X-A': '1',",
+    '  },',
+    '};',
+    'const req = request(url, options, (res) => {',
+    '  console.log(res.statusCode);',
+    '  res.pipe(process.stdout);',
+    '});',
+    "req.on('error', console.error);",
+    'req.end();',
+    '',
+  ].join('\n'),
+
+  python: [
+    '# ' + PATHS_NOTE,
+    'import os',
+    '',
+    'import requests',
+    '',
+    'response = requests.request(',
+    "    'POST',",
+    "    'https://a.b/up',",
+    '    headers={',
+    "        'X-A': '1',",
+    '    },',
+    '    files=[',
+    "        ('title', (None, 'it\\'s')),",
+    '        (\'key\', (None, os.environ["key"])),',
+    "        ('meta', (None, '{\"a\":1}', 'application/json')),",
+    "        ('photo', ('cat.png', open('img/cat.png', 'rb'), 'image/png')),",
+    '    ],',
+    ')',
+    'print(response.status_code, response.text)',
+    '',
+  ].join('\n'),
+};
+
+const EXPECTED_FILE: Partial<Record<CopyFormat, string>> = {
+  curl: [
+    '# ' + PATHS_NOTE,
+    "curl -X PUT 'https://a.b/f' \\",
+    "  -H 'Content-Type: image/png' \\",
+    "  --data-binary '@img/cat.png'",
+    '',
+  ].join('\n'),
+
+  curlPowerShell: [
+    '# ' + PATHS_NOTE,
+    "curl.exe -X PUT 'https://a.b/f' `",
+    "  -H 'Content-Type: image/png' `",
+    "  --data-binary '@img/cat.png'",
+    '',
+  ].join('\n'),
+
+  powershell: [
+    '# ' + PATHS_NOTE,
+    "Invoke-WebRequest -UseBasicParsing -Uri 'https://a.b/f' -Method PUT -ContentType 'image/png' -InFile 'img/cat.png'",
+    '',
+  ].join('\n'),
+
+  wget: [
+    '# ' + PATHS_NOTE,
+    "wget -O - 'https://a.b/f' \\",
+    '  --method=PUT \\',
+    "  --header='Content-Type: image/png' \\",
+    "  --body-file='img/cat.png'",
+    '',
+  ].join('\n'),
+
+  fetch: [
+    '// ' + PATHS_NOTE,
+    "import { openAsBlob } from 'node:fs';",
+    '',
+    "const response = await fetch('https://a.b/f', {",
+    "  method: 'PUT',",
+    '  headers: {',
+    "    'Content-Type': 'image/png',",
+    '  },',
+    "  body: await openAsBlob('img/cat.png'),",
+    '});',
+    'console.log(response.status, await response.text());',
+    '',
+  ].join('\n'),
+
+  xhr: [
+    '// A browser cannot read a file by its path.',
+    'const xhr = new XMLHttpRequest();',
+    "xhr.open('PUT', 'https://a.b/f');",
+    "xhr.setRequestHeader('Content-Type', 'image/png');",
+    'xhr.onload = () => console.log(xhr.status, xhr.responseText);',
+    "xhr.onerror = () => console.error('The request failed.');",
+    'xhr.send();',
+    '',
+  ].join('\n'),
+
+  nodeHttp: [
+    '// ' + PATHS_NOTE,
+    "import { readFileSync } from 'node:fs';",
+    "import { request } from 'node:https';",
+    '',
+    "const url = 'https://a.b/f';",
+    "const body = readFileSync('img/cat.png');",
+    'const options = {',
+    "  method: 'PUT',",
+    '  headers: {',
+    "    'Content-Type': 'image/png',",
+    "    'Content-Length': Buffer.byteLength(body),",
+    '  },',
+    '};',
+    'const req = request(url, options, (res) => {',
+    '  console.log(res.statusCode);',
+    '  res.pipe(process.stdout);',
+    '});',
+    "req.on('error', console.error);",
+    'req.end(body);',
+    '',
+  ].join('\n'),
+
+  python: [
+    '# ' + PATHS_NOTE,
+    'import requests',
+    '',
+    'response = requests.request(',
+    "    'PUT',",
+    "    'https://a.b/f',",
+    '    headers={',
+    "        'Content-Type': 'image/png',",
+    '    },',
+    "    data=open('img/cat.png', 'rb'),",
+    ')',
+    'print(response.status_code, response.text)',
+    '',
+  ].join('\n'),
+};
+
+describe('forms and files', () => {
+  const formats = COPY_FORMATS.filter((format) => EXPECTED_FORM[format] !== undefined);
+  const one = (format: CopyFormat, line: string, values: Values = {}, path = 'a.png'): string =>
+    codeOf(
+      format,
+      FORM + line,
+      { f: path.replace(/.*\//s, ''), ...values },
+      undefined,
+      new Map([['f', path]]),
+    );
+  const file = (format: CopyFormat, path: string): string =>
+    codeOf(
+      format,
+      'PUT https://a.b/\n\n${f:upload}',
+      { f: 'x' },
+      undefined,
+      new Map([['f', path]]),
+    );
+
+  it.each(formats)('%s writes a form', (format) => {
+    expect(uploadCode(format, FORM_TEXT)).toBe(EXPECTED_FORM[format]);
+  });
+
+  it.each(formats)('%s writes a file as body', (format) => {
+    expect(uploadCode(format, FILE_TEXT)).toBe(EXPECTED_FILE[format]);
+  });
+
+  it.each(COPY_FORMATS)('%s has no value of a secret in a form', (format) => {
+    for (const type of ['secret', 'dotenv', "env:'V'"]) {
+      const v = '${v:' + type + '}';
+      const text =
+        FORM +
+        'a=' +
+        v +
+        '\nb=x' +
+        v +
+        ';type=text/plain\nc={"d":"' +
+        v +
+        '"};type=application/json';
+      const code = codeOf(format, text, { v: 'hidden "ü' });
+      expect(code).not.toContain('hidden');
+      expect(code).not.toMatch(/undefined|object Object/);
+    }
+  });
+
+  it.each(COPY_FORMATS)('%s sends nothing for fields without a file', (format) => {
+    const empty = codeOf(format, FORM + 'f=${f:upload}', { f: '' });
+    expect(empty).toBe(codeOf(format, FORM.trimEnd()));
+    expect(codeOf(format, 'PUT https://a.b/\n\n${f:upload}', { f: '' })).toBe(
+      codeOf(format, 'PUT https://a.b/'),
+    );
+  });
+
+  it('two variables of a form have two names', () => {
+    const code = codeOf('curl', FORM + 'a=${a-b:secret}\nb=${a.b:secret}');
+    expect(code).toContain('--form-string \'a=\'"$a_b"');
+    expect(code).toContain('--form-string \'b=\'"$a_b_2"');
+  });
+
+  it('cURL never reads a text value as a file or an option', () => {
+    for (const value of ['@/etc/passwd', '<x', '(', '"a";type=text/html', 'a;filename=b,c\\']) {
+      expect(one('curl', 'm=${v}', { v: value })).toContain("  --form-string 'm=" + value + "'\n");
+      const quoted = value.replace(/["\\]/g, '\\$&');
+      expect(one('curl', 'm=${v};type=text/plain', { v: value })).toContain(
+        '  -F \'m="' + quoted + '";type=text/plain\'\n',
+      );
+    }
+    // A config file needs its own escapes.
+    expect(one('curlPowerShell', 'm=${v};type=text/plain', { v: '@"ü' })).toContain(
+      '\'form = "m=\\"@\\\\\\"ü\\";type=text/plain"\' |\n',
+    );
+    expect(one('curlPowerShell', 'm=${v}', { v: '@ü' })).toContain('\'form-string = "m=@ü"\' |\n');
+  });
+
+  /** The names of the parts in the pipe and on the command line of cURL for PowerShell. */
+  const places = (code: string): { piped: string[]; args: string[] } => {
+    const names = (pattern: RegExp): string[] =>
+      [...code.matchAll(pattern)].map(([, name = '']) => name);
+    return {
+      piped: names(/form(?:-string)? = "(\w+)=/g),
+      args: names(/(?:-F|--form-string) '(\w+)=/g),
+    };
+  };
+
+  it.each([
+    ['a file with a space', 'key=1\npolicy=2\nfile=${f:upload}', 'img/my cat.png'],
+    ['a secret between two texts', 'key=1\npolicy=${s:secret}\nfile=3', 'a.png'],
+    ['a long text', 'key=1\npolicy=${long}\nfile=${f:upload}', 'a.png'],
+    ['other characters than ASCII', 'key=1\npolicy=2\nfile=ü', 'a.png'],
+  ])('cURL for PowerShell keeps the order of the parts: %s', (_, lines, path) => {
+    const code = one('curlPowerShell', lines, { long: 'x'.repeat(30_000) }, path);
+    expect(places(code)).toEqual({ piped: ['key', 'policy', 'file'], args: [] });
+    // The other options stay on the command line.
+    expect(code).toContain("-H 'X-A: 1'\n");
+  });
+
+  it('cURL for PowerShell keeps the order of two parts with the same name', () => {
+    const code = one('curlPowerShell', 'tag=1\ntag=ü\ntag=3');
+    expect([...code.matchAll(/form-string = "tag=(.)"/g)].map(([, value]) => value)).toEqual([
+      '1',
+      'ü',
+      '3',
+    ]);
+    expect(places(code).args).toEqual([]);
+  });
+
+  it('cURL for PowerShell writes a simple form on the command line', () => {
+    const code = one('curlPowerShell', 'key=1\nfile=${f:upload}');
+    expect(places(code)).toEqual({ piped: [], args: ['key', 'file'] });
+  });
+
+  it('fetch says when it changes the line breaks of a text', () => {
+    const note = '// fetch sends line breaks in a form as CR LF.\n';
+    expect(one('fetch', 'm=${v}', { v: 'a\nb' })).toContain(note);
+    expect(one('fetch', 'm=${v}', { v: 'ab' })).not.toContain(note);
+    // A Blob keeps them, and the value of a secret is not known.
+    expect(one('fetch', 'm=${v};type=text/plain', { v: 'a\nb' })).not.toContain(note);
+    expect(one('fetch', 'm=${k:secret}', { k: 'a\nb' })).not.toContain(note);
+  });
+
+  it('cURL cannot end the quotes of a value with a secret', () => {
+    const line = 'm=x${k:secret}y;type=text/plain';
+    expect(one('curl', line)).toContain(
+      "  -F 'm=\"x'\"$(printf '%s' \"$k\" | sed 's/[\\\\\"]/\\\\&/g')\"'y\";type=text/plain'\n",
+    );
+    expect(one('curlPowerShell', line)).toContain(
+      "  ('form = \"m=\\\"x' + (Escape ($env:k -replace '[\"\\\\]', '\\$0')) + 'y\\\";type=text/plain\"') |\n",
+    );
+  });
+
+  it('cURL gets the encoded value of a secret in a JSON part', () => {
+    const line = 'm={"a":"${k:secret}"};type=application/json';
+    for (const format of ['curl', 'curlPowerShell'] as const) {
+      expect(one(format, line)).toContain(
+        '# k must hold the value with the escapes of a JSON text.\n',
+      );
+    }
+    expect(one('fetch', line)).toContain('JSON.stringify(process.env.k).slice(1, -1)');
+  });
+
+  it('cURL reads a file name with special characters as one file', () => {
+    const path = 'a",b;type=x\\\'$(id)`.png';
+    expect(one('curl', 'f=${f:upload}', {}, path)).toContain(
+      "  -F 'f=@\"a\\\",b;type=x\\\\'\\''$(id)`.png\";type=image/png'\n",
+    );
+    expect(file('curl', path)).toContain("  --data-binary '@a\",b;type=x\\'\\''$(id)`.png'\n");
+    expect(file('wget', path)).toContain("  --body-file='a\",b;type=x\\'\\''$(id)`.png'\n");
+  });
+
+  it('a path is never the standard input, an option or another address', () => {
+    const expected = {
+      '-': './-',
+      '-o x': './-o x',
+      '~/x': './~/x',
+      '@x': './@x',
+      '|id': './|id',
+      'data:,x': './data:,x',
+      'a:b/x': './a:b/x',
+      'ü.png': 'ü.png',
+      '../a.png': '../a.png',
+      '/a:b/x': '/a:b/x',
+      'D:/x.png': 'D:/x.png',
+    };
+    for (const [path, written] of Object.entries(expected)) {
+      expect(file('curl', path)).toContain("--data-binary '@" + written + "'\n");
+      expect(one('curl', 'f=${f:upload}', {}, path)).toContain('=@"' + written + '";');
+      expect(file('php', path)).toContain("file_get_contents('" + written + "')");
+      expect(file('ruby', path)).toContain("File.binread('" + written + "')");
+    }
+  });
+
+  it('PowerShell reads no pattern in a path', () => {
+    expect(file('powershell', 'a[1].png')).toContain(
+      "-ContentType '' -Body ([IO.File]::ReadAllBytes((Convert-Path -LiteralPath 'a[1].png')))\n",
+    );
+    expect(one('powershell', 'f=${f:upload}', {}, 'a[1].png')).toContain(
+      "(Convert-Path -LiteralPath 'a[1].png')",
+    );
+  });
+
+  it('PowerShell writes other characters than ASCII in a name as UTF-8', () => {
+    expect(one('powershell', 'ü=1')).toContain(
+      '[Text.Encoding]::GetEncoding(28591).GetString([Text.Encoding]::UTF8.GetBytes(\'form-data; name="ü"\'))',
+    );
+  });
+
+  it('a name cannot end its quotes', () => {
+    const line = 'a"\'$(id)`;@<=1';
+    expect(one('curl', line)).toContain("--form-string 'a\"'\\''$(id)`;@<=1'\n");
+    expect(one('powershell', line)).toContain("'form-data; name=\"a%22''$(id)`;@<\"'");
+    expect(one('fetch', line)).toContain("form.append('a\"\\'$(id)`;@<', '1');");
+    expect(one('python', line)).toContain("('a\"\\'$(id)`;@<', (None, '1')),");
+    expect(one('curl', 'a\x1b\0b=1')).toContain("--form-string $'a\\x1bb=1'\n");
+  });
+
+  it('a value with line breaks stays in its quotes', () => {
+    const values = { v: "a'\n;id" };
+    expect(one('curl', 'm=${v}', values)).toContain("--form-string 'm=a'\\''\n;id'\n");
+    expect(one('fetch', 'm=${v}', values)).toContain("form.append('m', 'a\\'\\n;id');");
+    expect(one('python', 'm=${v}', values)).toContain("(None, 'a\\'\\n;id')");
+  });
+
+  it('cURL sends no type of a form with a file as body', () => {
+    expect(file('curl', 'a')).toContain("-H 'Content-Type:' ");
+    expect(file('curlPowerShell', 'a')).toContain("-H 'Content-Type:' ");
+    expect(file('wget', 'a')).toContain("--header='Content-Type:' ");
+    expect(one('curl', 'a=1')).not.toContain('Content-Type');
+  });
+
+  it.each(['', ' \n', 'f=${none:upload}'])(
+    'keeps the written type for the empty form %j',
+    (body) => {
+      for (const format of ['curl', 'fetch', 'python'] as const) {
+        expect(uploadCode(format, FORM + body)).toContain('multipart/form-data');
+      }
+    },
+  );
+
+  it('fetch leaves out a form with GET', () => {
+    const code = codeOf('fetch', FORM.replace('POST', 'GET') + 'f=${f:upload}', { f: 'a.png' });
+    expect(code).toMatch(
+      /^\/\/ fetch cannot send a body with GET\. The body is left out\.\nconst r/,
+    );
+    expect(code).not.toContain('a.png');
   });
 });

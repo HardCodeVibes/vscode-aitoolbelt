@@ -7,6 +7,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
+import { readRequest } from '../src/api/build';
 import { fillRequest, type RequestServer, serverText } from '../src/api/fill';
 import { readOpenApi } from '../src/api/openapi';
 import { MAX_SAMPLE_VALUES, Sampler } from '../src/api/sample';
@@ -49,6 +50,32 @@ function fillBody(body: Partial<ApiBody>, changes: Partial<ApiOperation> = {}): 
 function bodyOf(body: Partial<ApiBody>, changes: Partial<ApiOperation> = {}): string {
   const text = fillBody(body, changes);
   return text.slice(text.indexOf('\n\n') + 2);
+}
+
+/** Like fillBody, and the text can be sent as it is. */
+function fillSendable(body: Partial<ApiBody>, changes: Partial<ApiOperation> = {}): string {
+  const text = fillBody(body, changes);
+  expect(readRequest(text, {}, undefined)).toMatchObject({ ok: true });
+  return text;
+}
+
+const MULTIPART = 'multipart/form-data';
+const file = { type: 'string', format: 'binary' };
+
+/** The lines of a filled form. */
+function formOf(body: Partial<ApiBody>, changes: Partial<ApiOperation> = {}): string {
+  const text = fillSendable({ contentType: MULTIPART, ...body }, changes);
+  return text.slice(text.indexOf('\n\n') + 2);
+}
+
+/** The body and the problems of "POST /a", read from the text of a file. */
+async function readBodyOf(text: string) {
+  const result = await readOpenApi(text, 'api.yaml', () => Promise.resolve(undefined));
+  const found = result.ok ? await result.document.operation('POST /a') : undefined;
+  if (!found?.body) {
+    throw new Error('no body');
+  }
+  return { body: found.body, problems: found.problems };
 }
 
 describe('fillRequest', () => {
@@ -272,7 +299,7 @@ describe('fillRequest', () => {
       'POST https://a.b/p\nContent-Type: application/xml',
     );
     expect(bodyOf({ contentType: 'text/plain', example: 'hi' })).toBe('hi');
-    expect(fillBody({ contentType: '*/*' })).toBe('POST https://a.b/p');
+    expect(fillBody({ contentType: '*/*', schema: { type: 'object' } })).toBe('POST https://a.b/p');
   });
 
   it('writes numbers that JavaScript cannot hold without quotes', () => {
@@ -374,6 +401,244 @@ describe('fillRequest', () => {
         type: 'text',
       })),
     );
+  });
+});
+
+describe('fillRequest with files', () => {
+  it('fills a form with files', () => {
+    const schema = {
+      type: 'object',
+      properties: {
+        title: { type: 'string', example: 'Shoe' },
+        photo: file,
+        more: { type: 'array', items: file },
+        meta: { type: 'object', properties: { a: { type: 'integer' } } },
+        tags: { type: 'array', items: { type: 'string' }, example: ['x', 'y'] },
+      },
+    };
+    expect(formOf({ schema })).toBe(
+      'title=Shoe\nphoto=${photo:upload}\nmore=${more:upload}\nmeta={"a":0};type=application/json\ntags=x\ntags=y',
+    );
+  });
+
+  it('takes the needed fields, else all that can be written', () => {
+    const properties = { id: { type: 'string', readOnly: true }, a: {}, photo: file };
+    expect(formOf({ schema: { properties, required: ['photo'] } })).toBe('photo=${photo:upload}');
+    expect(formOf({ schema: { properties } })).toBe('a=${a}\nphoto=${photo:upload}');
+    expect(formOf({ schema: { allOf: [{ properties }, { required: ['a'] }] } })).toBe('a=${a}');
+  });
+
+  it('knows a file by its media type, but not when it is encoded as text', async () => {
+    const { body } = await readBodyOf(
+      [
+        'openapi: 3.1.0',
+        'paths:',
+        '  /a:',
+        '    post:',
+        '      requestBody:',
+        '        content:',
+        '          multipart/form-data:',
+        '            schema:',
+        '              properties:',
+        '                a: { contentMediaType: image/png }',
+        '                b: { type: string, contentMediaType: image/png, contentEncoding: base64 }',
+        '                c: { type: array, items: { type: string, contentMediaType: image/png } }',
+        '                d: { type: object, contentMediaType: application/json }',
+      ].join('\n'),
+    );
+    expect(formOf(body)).toBe('a=${a:upload}\nb=${b}\nc=${c:upload}\nd={};type=application/json');
+  });
+
+  it('fills a file of Swagger 2.0', async () => {
+    const { body } = await readBodyOf(
+      [
+        'swagger: 2.0',
+        'paths:',
+        '  /a:',
+        '    post:',
+        '      parameters:',
+        '        - { name: n, in: formData, type: string }',
+        '        - { name: f, in: formData, type: file }',
+      ].join('\n'),
+    );
+    expect(formOf(body)).toBe('n=${n}\nf=${f:upload}');
+  });
+
+  it('writes the media types of the encoding', () => {
+    const schema = {
+      properties: {
+        text: { example: 'a' },
+        photo: file,
+        meta: { example: { a: 'x\ny' } },
+        rows: { example: [{ a: 1 }, 2] },
+        tags: { example: [1, null] },
+      },
+    };
+    const encoding = {
+      text: 'text/markdown',
+      photo: 'image/png',
+      meta: 'application/vnd.a+json',
+      tags: 'text/plain',
+    };
+    expect(formOf({ schema, encoding })).toBe(
+      [
+        'text=a;type=text/markdown',
+        'photo=${photo:upload};type=image/png',
+        'meta={"a":"x\\ny"};type=application/vnd.a+json',
+        'rows=[{"a":1},2];type=application/json',
+        'tags=1;type=text/plain',
+        'tags=null;type=text/plain',
+      ].join('\n'),
+    );
+  });
+
+  it('uses the names of an example, but a file stays a file', () => {
+    const schema = { properties: { title: {}, photo: file, other: {} }, required: ['other'] };
+    const example = { photo: 'cat.png', title: 'Cat', extra: 1 };
+    const expected = 'photo=${photo:upload}\ntitle=Cat\nextra=1';
+    expect(formOf({ schema, example })).toBe(expected);
+    expect(formOf({ schema: { ...schema, example } })).toBe(expected);
+  });
+
+  it('ignores an example of a form that is one text', () => {
+    const schema = { properties: { photo: file } };
+    expect(formOf({ schema, example: '--x\r\nContent-Disposition: form-data' })).toBe(
+      'photo=${photo:upload}',
+    );
+    expect(formOf({ schema: { ...schema, example: 'a=b' } })).toBe('photo=${photo:upload}');
+  });
+
+  it('makes a placeholder from a value that a line cannot have', () => {
+    const properties = {
+      title: { example: 'a\nb' },
+      cr: { example: 'a\rb' },
+      typed: { example: 'a;type=text/plain ' },
+      list: { example: ['a', 'b\n'] },
+      fine: { example: 'token=abc==&x; type=a/b' },
+    };
+    expect(formOf({ schema: { properties }, encoding: { title: 'text/markdown' } })).toBe(
+      [
+        'title=${title};type=text/markdown',
+        'cr=${cr}',
+        'typed=${typed}',
+        'list=a',
+        'list=${list}',
+        'fine=token=abc==&x; type=a/b',
+      ].join('\n'),
+    );
+  });
+
+  it('keeps ${ in names and values of a form as text', () => {
+    const properties = {
+      'k${x}': { example: 'v${y:upload}' },
+      'f${x}': file,
+      m: { example: { '${a}': '\\${b}' } },
+    };
+    const text = fillSendable({ contentType: MULTIPART, schema: { properties } });
+    expect(text.slice(text.indexOf('\n\n') + 2)).toBe(
+      'k$${x}=v$${y:upload}\nf$${x}=${f__x_:upload}\nm={"$${a}":"\\\\$${b}"};type=application/json',
+    );
+    const read = readRequest(text, {}, undefined);
+    expect(read.ok && read.parts.form?.map(({ name }) => name)).toEqual(['k${x}', 'f${x}', 'm']);
+  });
+
+  it('gives a file its own name', () => {
+    const parameters = [parameter({ name: 'photo' }), parameter({ name: 'file' })];
+    const names = { photo: file, WORKSPACE_NAME: file, meta: { properties: { a: {} } }, a: file };
+    expect(formOf({ schema: { properties: names } }, { parameters })).toBe(
+      [
+        'photo=${photo_2:upload}',
+        'WORKSPACE_NAME=${WORKSPACE_NAME_:upload}',
+        'meta={"a":"${a}"};type=application/json',
+        'a=${a_2:upload}',
+      ].join('\n'),
+    );
+    expect(fillSendable({ contentType: 'image/png' }, { parameters })).toContain(
+      '\n\n${file_2:upload}',
+    );
+  });
+
+  it('leaves out fields whose name cannot be sent', () => {
+    const properties = { 'a=b': {}, 'c\nd': file, 'e\rf': {}, '': {}, ok: { example: 1 } };
+    expect(formOf({ schema: { properties } })).toBe('ok=1');
+    expect(fillSendable({ contentType: MULTIPART, schema: {} })).toBe(
+      'POST https://a.b/p\nContent-Type: multipart/form-data',
+    );
+  });
+
+  it.each(['image/png', 'application/pdf', 'application/octet-stream'])(
+    'fills %s with a file',
+    (contentType) => {
+      const expected = 'POST https://a.b/p\nContent-Type: ' + contentType + '\n\n${file:upload}';
+      expect(fillSendable({ contentType, schema: {} })).toBe(expected);
+      expect(fillSendable({ contentType, schema: file, example: 'x' })).toBe(expected);
+    },
+  );
+
+  it.each(['image/*', '*/*'])('writes %s as application/octet-stream', (contentType) => {
+    for (const schema of [{}, file]) {
+      expect(fillSendable({ contentType, schema })).toBe(
+        'POST https://a.b/p\nContent-Type: application/octet-stream\n\n${file:upload}',
+      );
+    }
+  });
+
+  it.each([
+    'text/plain',
+    'text/csv',
+    'application/xml',
+    'image/svg+xml',
+    'multipart/mixed',
+    'multipart/form-data; boundary=x',
+  ])('leaves %s as before', (contentType) => {
+    const head = 'POST https://a.b/p\nContent-Type: ' + contentType;
+    expect(fillSendable({ contentType, schema: {} })).toBe(head);
+    expect(fillSendable({ contentType, schema: file })).toBe(head);
+    expect(fillSendable({ contentType, example: 'hi' })).toBe(head + '\n\nhi');
+  });
+
+  it('leaves other types with a schema that is no file as before', () => {
+    const body = { contentType: 'application/yaml', schema: { type: 'string' } };
+    expect(fillBody(body)).toBe('POST https://a.b/p\nContent-Type: application/yaml');
+    expect(fillBody({ ...body, example: 'a: 1' })).toContain('\n\na: 1');
+    expect(fillBody({ contentType: '', schema: {} })).toBe('POST https://a.b/p');
+  });
+
+  it.each(['application/x-ndjson', 'application/yaml', 'application/graphql', 'image/png'])(
+    'fills %s without a schema with its example text',
+    (contentType) => {
+      const head = 'POST https://a.b/p\nContent-Type: ' + contentType + '\n\n';
+      expect(fillSendable({ contentType, schema: {}, example: 'a: 1' })).toBe(head + 'a: 1');
+      expect(fillSendable({ contentType, schema: {} })).toBe(head + '${file:upload}');
+      expect(fillSendable({ contentType, schema: file, example: 'a: 1' })).toBe(
+        head + '${file:upload}',
+      );
+    },
+  );
+
+  it('writes a binary value in JSON and in a simple form as before', () => {
+    const schema = { properties: { photo: file } };
+    expect(bodyOf({ schema })).toBe('{\n  "photo": "${photo}"\n}');
+    expect(bodyOf({ contentType: 'application/x-www-form-urlencoded', schema })).toBe(
+      'photo=${photo}',
+    );
+  });
+
+  it('stays small and fast for very big forms', () => {
+    const names = Array.from({ length: 100_000 }, (_, index) => 'p' + String(index));
+    const long = 'x'.repeat(1000);
+    const schemas: Schema[] = [
+      { properties: Object.fromEntries(names.map((name) => [name, file])) },
+      { example: Object.fromEntries(names.map((name) => [name, [long, long]])) },
+      { properties: { a: { example: names.map(() => ({ a: long })) } } },
+    ];
+    const start = performance.now();
+    for (const schema of schemas) {
+      const body = formOf({ schema });
+      expect(body.split('\n').length).toBeLessThanOrEqual(MAX_SAMPLE_VALUES);
+      expect(body.length).toBeLessThan(10_000_000);
+    }
+    expect(performance.now() - start).toBeLessThan(3000);
   });
 });
 

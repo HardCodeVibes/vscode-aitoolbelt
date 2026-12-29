@@ -50,7 +50,7 @@ const KNOWN = {
   script: ['language', 'script'],
   step: ['id', 'type', 'title', 'description', 'timeoutMs', 'continueOnError'],
 };
-const SHOWN_TYPES: readonly PlaceholderType[] = ['secret', 'env', 'dotenv', 'file'];
+const SHOWN_TYPES: readonly PlaceholderType[] = ['secret', 'env', 'dotenv', 'file', 'upload'];
 
 /** The hosts that are known without a value of a placeholder. */
 export function writtenHosts(workflow: Workflow, server: string | undefined): string[] {
@@ -234,9 +234,11 @@ function valuesOf(workflow: Workflow, server: string | undefined): ReviewValue[]
       return [];
     }
     const path = files.find((file) => file.name === name)?.path;
-    // ctx.secret has only the secrets of "fields". ctx.values has the text of every file.
+    // ctx.secret has only the secrets of "fields". ctx.values has the text of every "file", and no "upload".
     const isForScripts =
-      hasScripts && (type === 'file' || declared.some((field) => field.name === name));
+      hasScripts &&
+      type !== 'upload' &&
+      (type === 'file' || declared.some((field) => field.name === name));
     const quoted = ['"', "'", '`'].map((quote) => quote + name + quote);
     return [
       {

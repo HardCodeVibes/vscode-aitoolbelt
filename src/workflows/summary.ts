@@ -56,7 +56,7 @@ export function summaryOf(workflow: Workflow, server: string | undefined): Workf
     })),
     secrets: fieldsWith('secret').map(({ name }) => name),
     environment: fieldsWith('env', 'dotenv').map(({ name }) => name),
-    files: fieldsWith('file').map(({ name, argument }) => {
+    files: fieldsWith('file', 'upload').map(({ name, argument }) => {
       const path = [argument, details.get(name)?.default].find((text) => text);
       return path === undefined ? { name } : { name, path };
     }),

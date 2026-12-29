@@ -780,7 +780,7 @@ class ApiTab {
   private async resolve(startScripts: boolean): Promise<Resolved> {
     const { request } = this.current;
     this.secrets = this.readSecrets();
-    const [{ views, values }, secrets] = await Promise.all([
+    const [{ views, values, uploads }, secrets] = await Promise.all([
       this.session.resolve(startScripts),
       this.secrets,
     ]);
@@ -798,6 +798,7 @@ class ApiTab {
           return value === undefined ? [] : [[name, value] as const];
         }),
       ),
+      uploads,
     };
   }
 
@@ -949,7 +950,7 @@ class ApiTab {
     await this.changeDraft({ text });
     this.takeDraft();
     const { server, request } = this.current;
-    const { views, values } = await this.resolve(false);
+    const { views, values, uploads } = await this.resolve(false);
     // Secrets are only names in the code, so they do not need a value.
     const failed = views.find(({ status, type }) => status === 'error' && !isHiddenType(type));
     if (failed) {
@@ -960,7 +961,10 @@ class ApiTab {
       warn(vscode.l10n.t('Allow or run the scripts of this file first.'));
       return;
     }
-    const result = copyAs(format, text, values, server);
+    const paths = new Map(
+      [...uploads].map(([name, { hostPath }]) => [name, this.copyPath(hostPath)] as const),
+    );
+    const result = copyAs(format, text, values, server, paths);
     if (result.ok) {
       await vscode.env.clipboard.writeText(result.code);
       void vscode.window.showInformationMessage(vscode.l10n.t('The request is in the clipboard.'));
@@ -975,6 +979,12 @@ class ApiTab {
       this.post({ type: 'emptyFields', names });
       warn(vscode.l10n.t('Fill in these fields first: {0}', names.join(', ')));
     }
+  }
+
+  /** From the folder of the OpenAPI file. Between two drives of Windows there is only the full path. */
+  private copyPath(hostPath: string): string {
+    const relative = path.relative(path.dirname(this.document.uri.fsPath), hostPath);
+    return (path.isAbsolute(relative) ? hostPath : relative).replaceAll(path.sep, '/');
   }
 
   // ----- history -----

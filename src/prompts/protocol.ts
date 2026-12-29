@@ -18,9 +18,9 @@ export type FieldStatus = 'ok' | 'empty' | 'error' | 'running' | 'needsApproval'
 export interface FieldView {
   name: string;
   type: Exclude<PlaceholderType, 'const'>;
-  /** Text value; resolved value for env and path; result for script; empty for file, secret and dotenv. */
+  /** Text value; resolved value for env and path; result for script; empty for file, upload, secret and dotenv. */
   value: string;
-  /** Shown path of file, path and script (relative to the prompt file when possible). */
+  /** Shown path of file, upload, path and script (relative to the prompt file when possible). */
   path?: string;
   /** True when the path comes from the template. */
   fixed: boolean;
@@ -28,6 +28,8 @@ export interface FieldView {
   message?: string;
   usedDefault?: boolean;
   durationMs?: number;
+  /** Bytes of an "upload" file. */
+  size?: number;
 }
 
 export interface PromptState {

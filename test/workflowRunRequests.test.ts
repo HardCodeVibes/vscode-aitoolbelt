@@ -62,6 +62,7 @@ const workflowWith = (id: string) => ({
     { name: 'password', type: 'secret' },
     { name: 'photo', type: 'file' },
     { name: 'HOME', type: 'env' },
+    { name: 'clip', type: 'upload' },
   ],
   steps: [{ id: 'load', type: 'request', request: 'GET /' + id }],
 });
@@ -190,6 +191,7 @@ describe('a run request', () => {
     [{ values: { password: 'a' } }, '"password" has the type secret'],
     [{ values: { photo: '/etc/passwd' } }, '"photo" has the type file'],
     [{ values: { HOME: '/' } }, '"HOME" has the type env'],
+    [{ values: { clip: '/etc/passwd' } }, '"clip" has the type upload'],
     // An input for one line would show another text than the one that runs.
     [{ values: { user: 'a\nb' } }, '"user" can have only one line'],
     [{ detail: 'steps' }, 'detail'],

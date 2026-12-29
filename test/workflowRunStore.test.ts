@@ -123,6 +123,21 @@ describe('add, read and list', () => {
     expect(await filesOf(FILE)).toEqual([`${id}.0.body`, `${id}.json`]);
   });
 
+  it('keeps the parts of a form, and leaves out a run with a broken one', async () => {
+    const form = {
+      head: 'POST https://a.test/x',
+      parts: [
+        { name: 't', value: 'x' },
+        { name: 'f', type: 'a/b', value: '[file a.png, 12 B]' },
+      ],
+    };
+    const id = await store.add(FILE, run([step('a', { form })]));
+    expect((await open().read(FILE, id))?.steps[0]?.form).toEqual(form);
+    const broken = { head: 'POST https://a.test/x', parts: [{ name: 't', value: 1 }] };
+    const other = await store.add(FILE, run([step('a', { form: broken as never })]));
+    expect(await open().read(FILE, other)).toBeUndefined();
+  });
+
   it('keeps the agent of a run, and reads old runs without one', async () => {
     const old = await store.add(FILE, run());
     const id = await store.add(FILE, run([step('a')], { agent: 'Claude Code', agentRunId: old }));

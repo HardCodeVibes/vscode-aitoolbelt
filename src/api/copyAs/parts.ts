@@ -6,13 +6,17 @@
 // value of a "secret", "dotenv" or "env" placeholder is never in them, only the name of its variable.
 import { encodeLogin, splitLogin } from '../basicAuth';
 import type { RequestParts } from '../build';
+import { mediaTypeOf } from '../multipart';
 import { encodePiece, hasSecret, type Piece, type PieceEncoding, secretOf } from '../pieces';
+import { bodyPieces } from '../requestBody';
 
 /** A secret never comes as a value, only as a name. "as" says how the copied code must encode it. */
 export interface SecretPart {
   /** Only A-Z, a-z, 0-9 and "_", and no digit at the start. */
   secret: string;
   as: PieceEncoding;
+  /** Only for cURL: the value is inside of the quotes of a form part, so it needs their escapes. */
+  inQuotes?: true;
 }
 
 /** A text is finished: it is encoded for its place in the request, but not for a language. */
@@ -31,6 +35,16 @@ export interface CopyLogin {
   split?: { user: Part[]; password: Part[] };
 }
 
+export interface CopyFormPart {
+  name: string;
+  /** Always there for a file. */
+  type?: string;
+  /** [] for a file. */
+  value: Part[];
+  /** The path of the file, with "/". */
+  path?: string;
+}
+
 export interface CopyRequest {
   method: string;
   /** Without a "#" part. Without secrets it is as the URL parser writes it. */
@@ -44,7 +58,12 @@ export interface CopyRequest {
    * not take a login from an address calls withoutAddressLogin.
    */
   addressLogin?: string;
+  /** Only one of body, form and bodyPath has content. */
   body: Part[];
+  /** Never empty. Then there is no Content-Type header: the tool writes it. */
+  form?: CopyFormPart[];
+  /** The path of the file that is the body, with "/". */
+  bodyPath?: string;
   /** For comments. Only letters, digits, "_", spaces, "." and "-": they have no meaning in any shell. */
   notes: string[];
 }
@@ -52,7 +71,13 @@ export interface CopyRequest {
 /** Headers that only the program that sends can know. */
 const SENDER_HEADERS = new Set(['content-length', 'transfer-encoding']);
 
-export function toCopyRequest(parts: RequestParts): CopyRequest {
+const PATHS_NOTE = 'Paths of files start at the folder of the OpenAPI file.';
+
+/** "pathOf" gives the path for the name of an "upload" field. undefined: no file is chosen. */
+export function toCopyRequest(
+  parts: RequestParts,
+  pathOf: (field: string) => string | undefined = () => undefined,
+): CopyRequest {
   const { names, changed } = variableNames(parts);
   const convert = (pieces: readonly Piece[]): Part[] =>
     joinParts(
@@ -71,6 +96,26 @@ export function toCopyRequest(parts: RequestParts): CopyRequest {
     body: convert(parts.body),
     notes,
   };
+  const form = (parts.form ?? []).flatMap(({ name, type, value, upload }): CopyFormPart[] => {
+    const part = { name: name.toWellFormed(), ...(type === undefined ? {} : { type }) };
+    if (upload === undefined) {
+      return [{ ...part, value: convert(value) }];
+    }
+    const path = pathOf(upload);
+    return path === undefined
+      ? []
+      : [{ ...part, type: type ?? mediaTypeOf(path), value: [], path: plainPath(path) }];
+  });
+  if (form.length > 0) {
+    request.form = form;
+  }
+  const bodyPath = parts.bodyUpload === undefined ? undefined : pathOf(parts.bodyUpload);
+  if (bodyPath !== undefined) {
+    request.bodyPath = plainPath(bodyPath);
+  }
+  if (bodyPath !== undefined || form.some(({ path }) => path !== undefined)) {
+    notes.push(PATHS_NOTE);
+  }
 
   const [base] = parts.address;
   const baseName = base && secretOf(base) ? names.get(base.placeholder?.name ?? '') : undefined;
@@ -98,6 +143,9 @@ export function toCopyRequest(parts: RequestParts): CopyRequest {
     if (SENDER_HEADERS.has(name.toLowerCase()) || (login === addressLogin && isInBase)) {
       continue;
     }
+    if (request.form && name.toLowerCase() === 'content-type') {
+      continue;
+    }
     if (login && isOnlyLogin && hasFixedScheme(value)) {
       request.login = toLogin(login, convert);
       continue;
@@ -119,6 +167,50 @@ export function toCopyRequest(parts: RequestParts): CopyRequest {
     }
   }
   return request;
+}
+
+/**
+ * "-" is the standard input for some tools, "~" the home folder, and "data:" an address. With "./"
+ * before it, a path is always a file.
+ */
+function plainPath(path: string): string {
+  const isPlain = /^(?:\/|[a-z]:\/|[\p{L}\p{N}._][^:]*$)/iu.test(path);
+  return isPlain ? path : './' + path;
+}
+
+/** The name of the file, without its folders. */
+export function fileNameOf(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1);
+}
+
+export function hasBody({ body, form, bodyPath }: CopyRequest): boolean {
+  return body.length > 0 || form !== undefined || bodyPath !== undefined;
+}
+
+/** Without a path in the code, its note has no meaning. */
+export function withoutBody(request: CopyRequest, ...notes: string[]): CopyRequest {
+  const kept = request.notes.filter((note) => note !== PATHS_NOTE);
+  const result: CopyRequest = { ...request, body: [], notes: [...kept, ...notes] };
+  delete result.form;
+  delete result.bodyPath;
+  return result;
+}
+
+/** For tools without forms: no body, and a note. */
+export function withoutForm(request: CopyRequest): CopyRequest {
+  return request.form
+    ? withoutBody(
+        request,
+        'This tool has no simple way to send a form with files. Use cURL or Python.',
+      )
+    : request;
+}
+
+/** For tools that send each text with a type as a file. */
+export function blobNotes({ form = [] }: CopyRequest): string[] {
+  return form.some(({ type, path }) => type !== undefined && path === undefined)
+    ? ['A text with a type is sent as a file with the name blob.']
+    : [];
 }
 
 /** All variables, in the order of the request. */
@@ -278,20 +370,27 @@ function addHeader(headers: CopyHeader[], name: string, value: Part[]): void {
 }
 
 /** All parts that are sent. */
-export function allParts({ address, headers, login, body }: CopyRequest): Part[] {
-  return [...address, ...headers.flatMap(({ value }) => value), ...(login?.text ?? []), ...body];
+export function allParts({ address, headers, login, body, form = [] }: CopyRequest): Part[] {
+  return [
+    ...address,
+    ...headers.flatMap(({ value }) => value),
+    ...(login?.text ?? []),
+    ...body,
+    ...form.flatMap(({ value }) => value),
+  ];
 }
 
 /** The same request with other parts. */
 export function mapParts(request: CopyRequest, map: (part: Part) => Part): CopyRequest {
   const change = (parts: Part[]): Part[] => joinParts(parts.map(map));
-  const { login } = request;
+  const { login, form } = request;
   return {
     ...request,
     address: change(request.address),
     headers: request.headers.map(({ name, value }) => ({ name, value: change(value) })),
     ...(login ? { login: mapLogin(login, change) } : {}),
     body: change(request.body),
+    ...(form ? { form: form.map((part) => ({ ...part, value: change(part.value) })) } : {}),
   };
 }
 
@@ -323,7 +422,7 @@ function variableNames(parts: RequestParts): {
     ...parts.address,
     ...(parts.addressLogin ?? []),
     ...parts.headers.flatMap(({ value }) => value),
-    ...parts.body,
+    ...bodyPieces(parts),
   ].filter((piece) => secretOf(piece));
   const names = new Map<string, string>();
   const changed = new Map<string, string>();

@@ -78,6 +78,10 @@ export function translatePromptMessage(
       return l10n.t('A secret of an API request. VS Code stores it and never shows it.');
     case 'typeDotenv':
       return l10n.t('The value of a variable in the .env file beside the OpenAPI file.');
+    case 'typeUpload':
+      return l10n.t(
+        "A file of an API request. It is sent as it is. Optional argument: the file path, like './photo.png'.",
+      );
     case 'constantWorkspaceName':
       return l10n.t('The name of the workspace folder of the coding environment.');
     case 'constantWorkspacePath':
@@ -138,6 +142,10 @@ export function translateResolveMessage(
       return l10n.t('{0} is not in {1}.', args[0] ?? '', args[1] ?? '');
     case 'noDotenv':
       return l10n.t('There is no .env file for {0}.', args[0] ?? '');
+    case 'uploadTooBig':
+      return l10n.t('The file is larger than 50 MB.');
+    case 'uploadFailed':
+      return l10n.t('Cannot read the file.');
   }
 }
 

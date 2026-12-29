@@ -13,7 +13,7 @@ import {
 import type { Extension } from '@codemirror/state';
 import { Tag, tags } from '@lezer/highlight';
 
-import { JSON_TYPE } from '../../api/types';
+import { hasFormLines, JSON_TYPE } from '../../api/types';
 
 export type HttpLanguage = 'http-request' | 'http-response';
 
@@ -244,11 +244,8 @@ export const httpColors: Extension = syntaxHighlighting(
   ]),
 );
 
-/**
- * The numbers of the lines with a basic login in plain text. The first one is 1. Whether the value of a
- * placeholder has a ":" is not known here, so only a ":" in the text counts.
- */
-export function sentAsBase64Lines(lines: Iterable<string>): number[] {
+/** The numbers of the header lines that "isMarked" takes. The first line of the text is 1. */
+function headerLines(lines: Iterable<string>, isMarked: (line: string) => boolean): number[] {
   const found: number[] = [];
   let number = 0;
   for (const line of lines) {
@@ -256,10 +253,28 @@ export function sentAsBase64Lines(lines: Iterable<string>): number[] {
     if (number > 1 && line.trim() === '') {
       break;
     }
-    const [, login] = /^authorization\s*:\s*basic\s+(.*)$/i.exec(line) ?? [];
-    if (number > 1 && login?.replace(/\$\{[^}]*\}/g, '').includes(':')) {
+    if (number > 1 && isMarked(line)) {
       found.push(number);
     }
   }
   return found;
+}
+
+/**
+ * The numbers of the lines with a basic login in plain text. The first one is 1. Whether the value of a
+ * placeholder has a ":" is not known here, so only a ":" in the text counts.
+ */
+export function sentAsBase64Lines(lines: Iterable<string>): number[] {
+  return headerLines(lines, (line) => {
+    const [, login] = /^authorization\s*:\s*basic\s+(.*)$/i.exec(line) ?? [];
+    return login?.replace(/\$\{[^}]*\}/g, '').includes(':') === true;
+  });
+}
+
+/** The numbers of the header lines of a body that the client builds from form lines. */
+export function sentAsMultipartLines(lines: Iterable<string>): number[] {
+  return headerLines(lines, (line) => {
+    const [, type] = /^content-type\s*:\s*(.*)$/i.exec(line) ?? [];
+    return type !== undefined && hasFormLines(type.trim());
+  });
 }

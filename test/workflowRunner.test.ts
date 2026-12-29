@@ -8,8 +8,9 @@ import * as path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ApiRequest } from '../src/api/build';
+import { MAX_BODY_BYTES, UploadError, type UploadFile } from '../src/prompts/resolver';
 import { SendError, type SendOptions } from '../src/api/send';
-import type { ApiResponse } from '../src/api/types';
+import { type ApiResponse, MAX_SHOWN_BYTES } from '../src/api/types';
 import {
   type ScriptCall,
   ScriptCallError,
@@ -125,6 +126,7 @@ function run(steps: WorkflowStep[], change: Partial<RunInput> & { fields?: never
     hosts: [HOST],
     signal: controller.signal,
     values: { password: PASSWORD },
+    uploads: new Map(),
     ...change,
     fields: fieldsOfWorkflow(workflow, change.server),
   });
@@ -856,5 +858,191 @@ describe('secrets', () => {
       values: { password: 'k-123456' },
     });
     expect(result.server).toBe('https://x.test/${password:secret}');
+  });
+});
+
+describe('files', () => {
+  const HOST_PATH = '/host/secret-folder/a.png';
+  const FORM = `POST ${HOST}/a\nContent-Type: multipart/form-data\n\n`;
+  const FIELDS: WorkflowField[] = [{ name: 'p', type: 'upload' }, ...SECRET_FIELD];
+  const read = vi.fn<UploadFile['read']>();
+  const upload: UploadFile = {
+    fileName: 'a.png',
+    size: 12,
+    hostPath: HOST_PATH,
+    read,
+    tooBig: () => new UploadError('The file is larger than 50 MB.'),
+  };
+
+  beforeEach(() => {
+    read.mockReset().mockImplementation(() => Promise.resolve(Buffer.from('file content')));
+  });
+
+  const runFiles = (steps: WorkflowStep[], change: Partial<RunInput> & { fields?: never } = {}) =>
+    run([], {
+      workflow: { id: 'w', title: 'W', fields: FIELDS, steps },
+      values: { p: 'a.png', password: PASSWORD, t: 'x' },
+      uploads: new Map([['p', upload]]),
+      ...change,
+    });
+  const sentRequest = (): ApiRequest => {
+    const [first] = send.mock.calls;
+    if (!first) {
+      throw new Error('Nothing was sent.');
+    }
+    return first[0];
+  };
+  const sentText = (): string => new TextDecoder().decode(sentRequest().body);
+
+  it('sends a file in a request step and does not show its content', async () => {
+    const result = await runFiles([get('a', { request: FORM + 't=x\nf=${p:upload}' })]);
+    expect(result.state).toBe('passed');
+    expect(sentText()).toContain('file content');
+    const [step] = result.steps;
+    expect(step?.request).toMatch(/\n\nt=x\nf=\[file a\.png, 12 B\]$/);
+    expect(step?.form?.parts).toEqual([
+      { name: 't', value: 'x' },
+      { name: 'f', value: '[file a.png, 12 B]' },
+    ]);
+    expect(step?.request?.startsWith(`${step.form?.head ?? '-'}\n\n`)).toBe(true);
+    const all = JSON.stringify([result, progress.mock.calls]);
+    expect(all).not.toContain('file content');
+    expect(all).not.toContain('secret-folder');
+  });
+
+  it('shows the written type of a part, and reads a file of two parts once', async () => {
+    const text = FORM + 'm={"a":1};type=application/json\nf=${p:upload};type=a/b\ng=${p:upload}';
+    const { steps } = await runFiles([get('a', { request: text })]);
+    expect(steps[0]?.request).toMatch(
+      /\n\nm=\{"a":1\};type=application\/json\nf=\[file a\.png, 12 B\];type=a\/b\ng=\[file a\.png, 12 B\]$/,
+    );
+    expect(steps[0]?.form?.parts[1]).toEqual({
+      name: 'f',
+      type: 'a/b',
+      value: '[file a.png, 12 B]',
+    });
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends one file as the body and shows its name and size', async () => {
+    const text = `PUT ${HOST}/a\nContent-Type: image/png\n\n\${p:upload}`;
+    const { steps } = await runFiles([get('a', { request: text })]);
+    expect(sentText()).toBe('file content');
+    expect(steps[0]?.request).toBe(`PUT ${HOST}/a\nContent-Type: image/png\n\n[file a.png, 12 B]`);
+    expect(steps[0]).not.toHaveProperty('form');
+  });
+
+  it('hides a secret in the text and in the parts of a form', async () => {
+    const text = FORM + 'password=${password:secret}\nj={"a":"${password:secret}"};type=a/json';
+    const result = await runFiles([get('a', { request: text })]);
+    expect(sentText()).toContain(PASSWORD);
+    const [step] = result.steps;
+    expect(step?.form?.parts).toEqual([
+      { name: 'password', value: '${password:secret}' },
+      { name: 'j', type: 'a/json', value: '{"a":"${password:secret}"}' },
+    ]);
+    expect(step?.request).toContain(
+      '\n\npassword=${password:secret}\nj={"a":"${password:secret}"}',
+    );
+    const all = JSON.stringify([result, progress.mock.calls]);
+    expect(all).not.toContain('ss/w');
+  });
+
+  it('has no form for another body', async () => {
+    const { steps } = await runFiles([get('a', { request: `POST ${HOST}/a\n\nt=x` })]);
+    expect(steps[0]?.request).toBe(`POST ${HOST}/a\n\nt=x`);
+    expect(steps[0]).not.toHaveProperty('form');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('cuts the values of a form together', async () => {
+    const values = { p: 'a.png', a: 'ä'.repeat(MAX_SHOWN_BYTES / 2 - 1), b: 'b'.repeat(10) };
+    const { steps } = await runFiles([get('a', { request: FORM + 'a=${a}\nb=${b}\nc=c' })], {
+      values,
+    });
+    const [step] = steps;
+    expect(step?.form?.parts).toEqual([
+      { name: 'a', value: values.a },
+      { name: 'b', value: 'bb' },
+    ]);
+    expect(Buffer.byteLength(step?.request ?? '')).toBeLessThanOrEqual(MAX_SHOWN_BYTES);
+    expect(sentText()).toContain(values.b);
+  });
+
+  it('leaves out a file that is not chosen', async () => {
+    const steps = [get('a', { request: FORM + 't=x\nf=${p:upload}' })];
+    const result = await runFiles(steps, { values: { p: '' }, uploads: new Map() });
+    expect(result.steps[0]?.form?.parts).toEqual([{ name: 't', value: 'x' }]);
+  });
+
+  it.each(['', ' \n', 'f=${p:upload}'])('shows no form for the empty form %j', async (body) => {
+    const steps = [get('a', { request: FORM + body })];
+    const result = await runFiles(steps, { values: { p: '' }, uploads: new Map() });
+    expect(sentRequest().body).toHaveLength(0);
+    expect(result.steps[0]?.request).toBe(FORM.trimEnd());
+    expect(result.steps[0]).not.toHaveProperty('form');
+  });
+
+  it('fails the step when the file is gone, without a path, and stops the run', async () => {
+    const cause = new Error('ENOENT: ' + HOST_PATH);
+    read.mockRejectedValue(new UploadError('The file or folder does not exist.', { cause }));
+    const result = await runFiles([get('a', { request: FORM + 'f=${p:upload}' }), get('b')]);
+    expect(statesOf(result)).toEqual(['failed', 'skipped']);
+    // An agent gets no reason, see "internal" of StepRun.
+    expect(result.steps[0]?.error).toEqual({
+      message: '"p": The file or folder does not exist.',
+      internal: true,
+    });
+    expect(JSON.stringify([result, progress.mock.calls])).not.toContain('secret-folder');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('refuses files that are too big together before it reads one', async () => {
+    const big = { ...upload, size: MAX_BODY_BYTES };
+    const uploads = new Map([
+      ['p', upload],
+      ['q', big],
+    ]);
+    const { steps } = await runFiles(
+      [get('a', { request: FORM + 'f=${p:upload}\ng=${q:upload}' })],
+      { values: { p: 'a.png', q: 'a.png' }, uploads },
+    );
+    expect(steps[0]?.error?.message).toBe('"q": The file is larger than 50 MB.');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('does not wait for a file after a cancel or the time limit', async () => {
+    read.mockImplementation(never);
+    const step = get('a', { request: FORM + 'f=${p:upload}', timeoutMs: 20 });
+    const late = await runFiles([step]);
+    expect(late.steps[0]?.error?.message).toBe('The step took longer than 0.02 seconds.');
+    const cancelled = runFiles([{ ...step, timeoutMs: 10_000 }]);
+    controller.abort();
+    expect((await cancelled).state).toBe('cancelled');
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('gives a script no value of the field', async () => {
+    let input: ScriptJob['input'] | undefined;
+    scripts = {
+      a: (_call, job) => {
+        input = job.input;
+        return null;
+      },
+    };
+    await runFiles([script('a')], { values: { p: 'a.png' } });
+    expect(input?.values).toEqual({});
+    expect(input?.secrets).not.toHaveProperty('p');
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('refuses a form of a script', async () => {
+    const options = { headers: { 'Content-Type': 'multipart/form-data' }, body: 'a=1' };
+    scripts = { a: (call) => call(request('/a', options)) };
+    const result = await runFiles([script('a')], { server: HOST });
+    expect(result.steps[0]?.error?.message).toBe(
+      'ctx.request cannot send a form as multipart/form-data without a boundary. Use a request step.',
+    );
+    expect(send).not.toHaveBeenCalled();
   });
 });

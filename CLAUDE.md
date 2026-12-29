@@ -231,7 +231,7 @@ src/
   prompts/                     prompt templates (.ai-prompt) feature
     template.ts                pure: parse, validate and render placeholders
     paths.ts                   pure: host, relative and container paths, inside checks
-    resolver.ts                values of the fields for the form and the prompt
+    resolver.ts                values of the fields for the form and the prompt, files of "upload" fields
     send.ts                    pure: clean text, paste sequences, target choice
     rawText.ts                 pure: text of an editor for Submit text / Send text
     completion.ts              pure: completion sites, hover text, problems
@@ -381,6 +381,9 @@ src/
     sample.ts, fill.ts         pure: example values, request text of an endpoint
     httpText.ts, pieces.ts, basicAuth.ts, build.ts
                                pure: request text and values become a request
+    multipart.ts, requestBody.ts
+                               pure: form lines, multipart bytes, body of a request (text, form or file)
+    uploads.ts                 reads the files of a request right before it is built (no vscode)
     copyAs/                    pure: a request as code, one file per tool or language
     hidden.ts, findValue.ts, mask.ts
                                pure: which texts are secret, find and replace them
@@ -459,7 +462,7 @@ src/
     workflowReview/            "Workflow Review" UI, also "Workflow Suggestion" and "Run Request"
     shared/                    code editor (CodeMirror), colors of HTTP text, typed values
     StatusIcon.tsx             status icon, used by both
-  utils/                       small helpers (docker, exec, tasks, folders, WebView HTML)
+  utils/                       small helpers (docker, exec, tasks, folders, sizes, WebView HTML)
 syntaxes/                      TextMate grammars of .ai-prompt files
 language-configuration.json    brackets and auto-closing of .ai-prompt files
 licenses/                      license texts that npm packages do not have in their folders
@@ -782,6 +785,10 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-29 | API client: files are sent with the own type `upload`. `file` stays text.                                                                                                                                                               |
+| 2026-12-29 | API client: `multipart/form-data` without a `boundary` has form lines (`name=value`, `;type=`). With a `boundary`, the body is sent as it is written.                                                                                   |
+| 2026-12-29 | API client and workflows: all files and texts of one body together have at most 50 MB.                                                                                                                                                  |
+| 2026-12-29 | Workflows: scripts never get an `upload` file. A run that an agent asks for sends only files inside of `workspace`.                                                                                                                     |
 | 2026-12-28 | Demo GIFs: `overview.gif` may be 960 x 580 and up to 2 minutes long (exception to the size rule).                                                                                                                                       |
 | 2026-12-28 | Open tabs: agents can use boards, OpenAPI files and workflows of open tabs, with the same rights as before.                                                                                                                             |
 | 2026-12-28 | Open tabs: the address of a file outside of `workspace` is `/vscode-tabs/<id>/<name>`.                                                                                                                                                  |

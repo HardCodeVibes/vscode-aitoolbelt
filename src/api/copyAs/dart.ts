@@ -13,7 +13,14 @@ import {
   slashComments,
   usesEncoding,
 } from './code';
-import { type CopyRequest, secretsOf, withoutAddressLogin, withoutNames } from './parts';
+import {
+  type CopyFormPart,
+  type CopyRequest,
+  fileNameOf,
+  secretsOf,
+  withoutAddressLogin,
+  withoutNames,
+} from './parts';
 
 /** Names that a constant cannot have, or that the code needs. */
 const NAMES: ReadonlySet<string> = new Set(
@@ -23,7 +30,7 @@ const NAMES: ReadonlySet<string> = new Set(
     'finally for Function get hide if implements import in interface is late library mixin new null ' +
     'of on operator part required rethrow return sealed set show static super switch sync this throw ' +
     'true try type typedef var void when while with yield ' +
-    'main request response http utf8 jsonEncode base64Encode print Future RegExp String Uri'
+    'main request response http utf8 jsonEncode base64Encode print Future RegExp String Uri File MediaType'
   ).split(' '),
 );
 
@@ -41,7 +48,7 @@ export function dartCode(copied: CopyRequest): string {
     ({ value }) => !hasOnlyAscii(value),
     'Dart only sends ASCII characters in headers.',
   );
-  const { method, address, body } = request;
+  const { method, address, body, form = [], bodyPath } = request;
   const headers = request.headers.map(({ name, value }): [name: string, value: string] => [
     dartText(name),
     expression(value, DART),
@@ -64,19 +71,39 @@ export function dartCode(copied: CopyRequest): string {
       : []),
     // With a text as body, the package adds a Content-Type or a charset.
     ...(body.length > 0 ? ['..bodyBytes = utf8.encode(' + expression(body, DART) + ')'] : []),
+    ...(bodyPath === undefined
+      ? []
+      : ['..bodyBytes = File(' + dartText(bodyPath) + ').readAsBytesSync()']),
+    ...formCalls(form),
+  ];
+  const firstFile = form.findIndex((part) => !isField(part, form));
+  const isMoved = form.some((part, index) => index > firstFile && isField(part, form));
+  const notes = [
+    ...request.notes,
+    ...(firstFile >= 0 && isMoved ? ['Dart sends the text fields before the files.'] : []),
   ];
   const needsConvert =
-    body.length > 0 || (login?.includes('base64Encode(') ?? false) || usesEncoding(request, 'json');
+    body.length > 0 ||
+    form.some(({ type, path }) => type !== undefined && path === undefined) ||
+    (login?.includes('base64Encode(') ?? false) ||
+    usesEncoding(request, 'json');
   return (
-    slashComments(request.notes) +
-    (needsConvert ? "import 'dart:convert';\n\n" : '') +
-    "import 'package:http/http.dart' as http;\n\n" +
+    slashComments(notes) +
+    (needsConvert ? "import 'dart:convert';\n" : '') +
+    (bodyPath === undefined ? '' : "import 'dart:io';\n") +
+    (needsConvert || bodyPath !== undefined ? '\n' : '') +
+    "import 'package:http/http.dart' as http;\n" +
+    (form.some(({ type }) => type !== undefined)
+      ? "import 'package:http_parser/http_parser.dart';\n"
+      : '') +
+    '\n' +
     secretsOf(request)
       .map((name) => 'const ' + name + " = ''; // Fill in\n")
       .join('') +
     (secretsOf(request).length > 0 ? '\n' : '') +
     'Future<void> main() async {\n' +
-    ('  final request = http.Request(' + dartText(method) + ', ') +
+    ('  final request = http.' + (form.length > 0 ? 'MultipartRequest' : 'Request')) +
+    ('(' + dartText(method) + ', ') +
     ('Uri.parse(' + expression(address, DART) + '))') +
     calls.map((call) => '\n    ' + call).join('') +
     ';\n' +
@@ -85,6 +112,36 @@ export function dartCode(copied: CopyRequest): string {
     '  print(response.body);\n' +
     '}\n'
   );
+}
+
+/** The fields are a map, so a name can be there only once. All other parts are sent like files. */
+function isField(part: CopyFormPart, form: readonly CopyFormPart[]): boolean {
+  const isText = ({ type, path }: CopyFormPart): boolean =>
+    type === undefined && path === undefined;
+  return isText(part) && form.filter((one) => one.name === part.name && isText(one)).length === 1;
+}
+
+function formCalls(form: readonly CopyFormPart[]): string[] {
+  return form.map((part) => {
+    const { name, type, value, path } = part;
+    const text = expression(value, DART);
+    const mediaType = ', contentType: MediaType.parse(' + dartText(type ?? '') + ')))';
+    const file = '..files.add(http.MultipartFile.from';
+    if (path !== undefined) {
+      return (
+        '..files.add(await http.MultipartFile.fromPath(' +
+        [name, path].map(dartText).join(', ') +
+        (', filename: ' + dartText(fileNameOf(path)) + mediaType)
+      );
+    }
+    if (type !== undefined) {
+      // fromString adds a charset to the type.
+      return file + 'Bytes(' + dartText(name) + ', utf8.encode(' + text + ')' + mediaType;
+    }
+    return isField(part, form)
+      ? '..fields[' + dartText(name) + '] = ' + text
+      : file + 'String(' + dartText(name) + ', ' + text + '))';
+  });
 }
 
 const ESCAPES = { "'": "\\'", '\\': '\\\\', $: '\\$', '\n': '\\n', '\r': '\\r', '\t': '\\t' };

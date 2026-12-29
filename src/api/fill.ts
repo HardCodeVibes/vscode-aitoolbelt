@@ -7,6 +7,7 @@
 import { API_PLACEHOLDER_TYPES, parseTemplate } from '../prompts/template';
 import { isData } from './data';
 import { TOKEN } from './httpText';
+import { endsWithPartType, hasFormLines, isFormName } from './multipart';
 import { escapeTemplate, NumberText, placeholderName, Sampler } from './sample';
 import {
   type ApiBody,
@@ -20,6 +21,9 @@ const LINE_BREAKS = /[\p{Cc}\p{Zl}\p{Zp}]+/gu;
 /** Everything that is not allowed in the value of a cookie. */
 const NOT_IN_COOKIE = /[^\x21\x23-\x2b\x2d-\x3a\x3c-\x5b\x5d-\x7e]/gu;
 export const FORM_TYPE = /^application\/x-www-form-urlencoded\s*(?:;|$)/i;
+/** Bodies that are never one file: texts, XML, and forms with several parts. */
+const NO_FILE_TYPE = /^(?:text|multipart)\/|^[^;]*[/+]xml\s*(?:;|$)/i;
+const FULL_TYPE = /^[^/;\s]+\/[^/;\s]+\s*(?:;|$)/;
 const NO_BODY = new Set(['GET', 'HEAD', 'TRACE']);
 /** The sender writes these headers. */
 const SENDER_HEADERS = new Set(['host', 'content-length', 'transfer-encoding']);
@@ -134,9 +138,12 @@ export function fillRequest(operation: ApiOperation, server: RequestServer | und
     headers.add('Cookie', cookies);
   }
   const body = NO_BODY.has(endpoint.method) ? undefined : operation.body;
+  const isFile = body !== undefined && isFileBody(body, sampler);
   // "*/*" is a pattern and no type.
   if (body && !body.contentType.includes('*')) {
     headers.add('Content-Type', headerText(body.contentType));
+  } else if (isFile) {
+    headers.add('Content-Type', 'application/octet-stream');
   }
   const answer = responses.find(
     ({ status, contentType }) => status.startsWith('2') && contentType !== undefined,
@@ -163,7 +170,7 @@ export function fillRequest(operation: ApiOperation, server: RequestServer | und
   headers.add('Cookie', cookies);
 
   const head = [endpoint.method + ' ' + address, ...headers.lines].join('\n');
-  const bodyText = body ? fillBody(body, sampler) : '';
+  const bodyText = isFile ? uploadField('file', names) : body ? fillBody(body, sampler, names) : '';
   return bodyText === '' ? head : head + '\n\n' + bodyText;
 }
 
@@ -291,7 +298,60 @@ function headerText(text: string): string {
   return escapeTemplate(cleanHeader(text));
 }
 
-function fillBody({ contentType, schema, example }: ApiBody, sampler: Sampler): string {
+/**
+ * The whole body is one file: its type is no text and no form, and its schema says nothing else. Without a
+ * schema, a text as example is the body.
+ */
+function isFileBody({ contentType, schema, example }: ApiBody, sampler: Sampler): boolean {
+  const type = cleanHeader(contentType);
+  return (
+    FULL_TYPE.test(type) &&
+    ![JSON_TYPE, FORM_TYPE, NO_FILE_TYPE].some((other) => other.test(type)) &&
+    (Object.keys(schema).length === 0 ? typeof example !== 'string' : sampler.isFile(schema))
+  );
+}
+
+function uploadField(name: string, names: Names): string {
+  return '${' + names.reserve(placeholderName(name)) + ':upload}';
+}
+
+/** One line per field, and one per entry of a list of simple values. */
+function fillForm(
+  { schema, example, encoding = {} }: ApiBody,
+  sampler: Sampler,
+  names: Names,
+): string {
+  return sampler
+    .formFields(schema, example)
+    .filter(({ name }) => isFormName(name))
+    .flatMap(({ name, isFile, value }) => {
+      const type = Object.hasOwn(encoding, name) ? encoding[name] : undefined;
+      const line = (text: string, partType = type) =>
+        escapeTemplate(name) + '=' + text + (partType === undefined ? '' : ';type=' + partType);
+      if (isFile) {
+        return [line(uploadField(name, names))];
+      }
+      const values: unknown[] = Array.isArray(value) ? value : [value];
+      if (!values.every(isSimple)) {
+        return [line(toJson(value, ''), type ?? 'application/json')];
+      }
+      return values.map((entry) => {
+        const text = valueText(entry);
+        return line(/[\r\n]/.test(text) || endsWithPartType(text) ? names.placeholder(name) : text);
+      });
+    })
+    .join('\n');
+}
+
+function isSimple(value: unknown): boolean {
+  return typeof value !== 'object' || value === null || value instanceof NumberText;
+}
+
+function fillBody(body: ApiBody, sampler: Sampler, names: Names): string {
+  const { contentType, schema, example } = body;
+  if (hasFormLines(cleanHeader(contentType))) {
+    return fillForm(body, sampler, names);
+  }
   const isJson = JSON_TYPE.test(contentType);
   const isForm = FORM_TYPE.test(contentType);
   if (typeof example === 'string' && (!isJson || isJsonText(example, schema))) {

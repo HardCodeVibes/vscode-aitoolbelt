@@ -110,8 +110,28 @@ describe('parseTemplate', () => {
     expect(PLACEHOLDER_TYPES).not.toContain('secret');
     expect(PLACEHOLDER_TYPES).not.toContain('dotenv');
     expect(parseTemplate('${t:foo}', API_PLACEHOLDER_TYPES).errors[0]?.args[1]).toBe(
-      'text, multiline, file, path, script, env, const, secret, dotenv',
+      'text, multiline, file, path, script, env, const, secret, dotenv, upload',
     );
+  });
+
+  it('parses upload in API requests, with a path', () => {
+    const { placeholders, errors } = parseTemplate(
+      "${a:upload} ${b:upload:'./x.png'}",
+      API_PLACEHOLDER_TYPES,
+    );
+    expect(errors).toEqual([]);
+    expect(placeholders.map(({ type, argument }) => [type, argument])).toEqual([
+      ['upload', undefined],
+      ['upload', './x.png'],
+    ]);
+  });
+
+  it('refuses upload in prompt files', () => {
+    expect(parseTemplate('${a:upload}').errors[0]).toMatchObject({
+      id: 'onlyInApi',
+      args: ['upload'],
+    });
+    expect(PLACEHOLDER_TYPES).not.toContain('upload');
   });
 
   it('takes only names of variables for dotenv', () => {

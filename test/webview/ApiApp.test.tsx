@@ -749,6 +749,34 @@ describe('fields', () => {
     expect(screen.queryByText(/These fields are empty/)).toBeNull();
   });
 
+  it('shows the path and the size of an upload, and no size without a file', () => {
+    const upload = { type: 'upload', value: '', status: 'ok', size: 1_258_291 } as const;
+    openClient(
+      fields(
+        field('photo', { ...upload, path: 'a/photo.png' }),
+        field('other', { ...upload, path: 'b/photo.png' }),
+        field('none', { type: 'upload' }),
+      ),
+    );
+    const group = (name: string): string => screen.getByRole('group', { name }).textContent;
+    expect(group('photo')).toContain('a/photo.png');
+    expect(group('other')).toContain('b/photo.png');
+    expect(group('photo')).toContain('1.2 MB');
+    expect(group('none')).toContain('No file chosen.');
+    expect(group('none')).not.toMatch(/\d (?:B|KB|MB)/);
+  });
+
+  it('keeps the mark of an upload like the one of a file', () => {
+    const chosen = { value: 'a.png', status: 'ok' } as const;
+    openClient(
+      fields(field('f', { type: 'file', ...chosen }), field('u', { type: 'upload', ...chosen })),
+      { type: 'sending', active: true },
+      { type: 'emptyFields', names: ['f', 'u'] },
+      { type: 'sending', active: false },
+    );
+    expect(screen.getByText('These fields are empty: f, u')).toBeTruthy();
+  });
+
   it('has no Send Anyway after Copy As', async () => {
     openClient(fields(field('host')));
     await userEvent.click(button('Copy As'));
@@ -1186,6 +1214,20 @@ describe('response and history', () => {
     expect(last('clearHistory')).toBeDefined();
     // The answer can be "Cancel".
     expect(rowsOf('History')).toHaveLength(3);
+  });
+
+  it('says at an entry with an upload that the files are not in the history', () => {
+    const note = 'The files are not in the history. Use This Request reads them again.';
+    const sentText = (body: string) => ({ request: 'PUT /a\n\n' + body });
+    openClient({ type: 'history', lines }, entry(line(1), sentText('$' + '{photo:upload}')));
+    expect(screen.getByText(note)).toBeTruthy();
+    for (const body of ['$' + '{photo:file}', '$$' + '{photo:upload}', 'upload']) {
+      post(entry(line(2), sentText(body)));
+      expect(screen.queryByText(note)).toBeNull();
+    }
+    // Without an entry in the history there is no button that the note names.
+    post(entry(line(1, { id: '' }), sentText('$' + '{photo:upload}')));
+    expect(screen.queryByText(note)).toBeNull();
   });
 
   it('has no actions for an entry that is not stored', () => {
