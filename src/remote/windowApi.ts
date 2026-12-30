@@ -9,6 +9,7 @@
 
 import * as http from 'node:http';
 
+import { LIMITS } from '../boards/types';
 import { listen, tokensEqual } from '../bridge/httpApi';
 import {
   badRequest,
@@ -32,6 +33,7 @@ import {
   type FolderView,
   type FoundFile,
   type RemoteError,
+  type RemotePicture,
   type Result,
   type TabText,
   type TabView,
@@ -43,6 +45,8 @@ export type { RemoteEvent } from './protocol';
 
 const LOOPBACK = '127.0.0.1';
 const CALL_TIMEOUT_MS = 5_000;
+/** Base64 has four characters for three bytes. */
+const MAX_PICTURE_LENGTH = Math.ceil(LIMITS.imageBytes / 3) * 4;
 /** For a close and an open: a save can wait for a formatter. The page itself waits 30 s. */
 const CHANGE_TIMEOUT_MS = 20_000;
 /** VS Code can ask the user to sign in to GitHub before it forwards a port. */
@@ -62,6 +66,10 @@ export interface WindowActions {
   folder(folder: number, path: string): Promise<Result<FolderView>>;
   find(query: string): Promise<FoundFile[]>;
   open(folder: number, path: string): Promise<Result<{ tabId: string }>>;
+  /** A picture in the text of the tab. `src` is as it is written there. */
+  image(tabId: string, src: string): Promise<Result<RemotePicture>>;
+  /** Opens the file that a link in the text of the tab leads to. */
+  openLink(tabId: string, src: string): Promise<Result<{ tabId: string }>>;
 }
 
 /** Internal messages to the host: an event, or "forward the port" from the page of another window. */
@@ -142,6 +150,14 @@ const isFoundFile = (value: unknown): value is FoundFile =>
 const isOpened = (value: unknown): value is { tabId: string } =>
   isObject(value) && isId(value['tabId']);
 
+// Never SVG: it can hold scripts.
+const PICTURE_TYPES: readonly unknown[] = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+
+const isPicture = (value: unknown): value is RemotePicture =>
+  isObject(value) &&
+  PICTURE_TYPES.includes(value['type']) &&
+  isText(value['data'], MAX_PICTURE_LENGTH);
+
 const isNothing = (value: unknown): value is undefined => value === undefined;
 
 /** Does the work of one call. It checks the values again: this server does not trust the host. */
@@ -151,7 +167,7 @@ async function run(
   actions: WindowActions,
   host: HostMessages,
 ): Promise<unknown> {
-  const { tabId, expected, folder, path, query, event } = values;
+  const { tabId, expected, folder, path, query, src, event } = values;
   switch (name) {
     case 'view':
       return await actions.view();
@@ -178,6 +194,16 @@ async function run(
     case 'open':
       if (isFolderIndex(folder) && isPath(path)) {
         return await actions.open(folder, path);
+      }
+      break;
+    case 'image':
+      if (isId(tabId) && isPath(src)) {
+        return await actions.image(tabId, src);
+      }
+      break;
+    case 'openLink':
+      if (isId(tabId) && isPath(src)) {
+        return await actions.openLink(tabId, src);
       }
       break;
     case 'event':
@@ -312,6 +338,9 @@ export function connectWindow(
     find: async (query) => checked(await call('find', { query }), isFound),
     open: async (folder, path) =>
       checkedResult(await call('open', { folder, path }, CHANGE_TIMEOUT_MS), isOpened),
+    image: async (tabId, src) => checkedResult(await call('image', { tabId, src }), isPicture),
+    openLink: async (tabId, src) =>
+      checkedResult(await call('openLink', { tabId, src }, CHANGE_TIMEOUT_MS), isOpened),
     event: (event) => {
       // The host can be gone. The page loads everything again when it connects to the next one.
       call('event', { event }).catch(() => undefined);

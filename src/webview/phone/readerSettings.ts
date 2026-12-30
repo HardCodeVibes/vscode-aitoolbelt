@@ -10,6 +10,8 @@ export const MAX_FILES = 200;
 export interface ReaderSettings {
   isWrapped: boolean;
   isLarge: boolean;
+  /** Markdown files show the rendered text. */
+  isPreview: boolean;
   /** File and name of the language that the user picked for it, the oldest first. */
   languages: readonly (readonly [string, string])[];
 }
@@ -24,10 +26,11 @@ function read(): ReaderSettings {
   } catch {
     // Blocked by the browser, or not from us.
   }
-  const { isWrapped, isLarge, languages } = saved;
+  const { isWrapped, isLarge, isPreview, languages } = saved;
   return {
     isWrapped: isWrapped === true,
     isLarge: isLarge === true,
+    isPreview: isPreview === true,
     languages: Array.isArray(languages) ? languages.filter(isEntry).slice(-MAX_FILES) : [],
   };
 }

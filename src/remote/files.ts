@@ -11,12 +11,21 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 import { entryNameProblem } from '../archives/safePaths';
+import { imageType } from '../boards/boardFiles';
+import { linkKind } from '../boards/linkKind';
+import { LIMITS } from '../boards/types';
 import { besideTerminal } from '../bridge/openFile';
 import { isInsideFolder } from '../bridge/tools';
 import { isOnDisk } from '../utils/folders';
 import { globToRegExp, isBridgePath } from './paths';
-import { openFiles, waitForFile } from './tabs';
-import { type FolderView, type FoundFile, MAX_FOUND, type Result } from './types';
+import { fileOfTab, openFiles, waitForFile } from './tabs';
+import {
+  type FolderView,
+  type FoundFile,
+  MAX_FOUND,
+  type RemotePicture,
+  type Result,
+} from './types';
 
 const MAX_QUERY_LENGTH = 200;
 /** The check of a path takes much longer for long ones. */
@@ -221,7 +230,10 @@ export async function openRemoteFile(
   if (!place) {
     return NOT_FOUND;
   }
-  const { uri } = place;
+  return await openPlace(place);
+}
+
+async function openPlace({ uri }: Place): Promise<Result<{ tabId: string }>> {
   const openId = openFiles().get(uri.toString());
   if (openId !== undefined) {
     return { ok: true, value: { tabId: openId } };
@@ -241,4 +253,50 @@ export async function openRemoteFile(
   }
   const tabId = await waitForFile(uri);
   return tabId === undefined ? { ok: false, error: 'changed' } : { ok: true, value: { tabId } };
+}
+
+/** The file that a link or a picture in the text of a tab leads to. The tab and the link are not trusted. */
+async function placeOfLink(tabId: string, src: string): Promise<Result<Place>> {
+  const file = fileOfTab(tabId);
+  if (!file.ok) {
+    return file;
+  }
+  const folder = vscode.workspace.getWorkspaceFolder(file.value);
+  const link = linkKind(src);
+  if (!folder || link.kind !== 'file') {
+    return NOT_FOUND;
+  }
+  const from = path.posix.dirname(path.posix.relative(folder.uri.path, file.value.path));
+  // "..": out of the folder. partsOf refuses it.
+  const parts = partsOf(path.posix.join(from, link.path));
+  const place = parts && (await new FolderCheck(folder.uri).find(parts));
+  return place ? { ok: true, value: place } : NOT_FOUND;
+}
+
+/** No SVG, and no file that only has the name of a picture. */
+export async function readPicture(tabId: string, src: string): Promise<Result<RemotePicture>> {
+  const place = await placeOfLink(tabId, src);
+  if (!place.ok) {
+    return place;
+  }
+  const { uri } = place.value;
+  try {
+    const { size, type } = await vscode.workspace.fs.stat(uri);
+    if ((type & vscode.FileType.File) === 0 || size > LIMITS.imageBytes) {
+      return NOT_FOUND;
+    }
+    const bytes = await vscode.workspace.fs.readFile(uri);
+    const picture = bytes.length <= LIMITS.imageBytes ? imageType(bytes) : undefined;
+    return picture === undefined
+      ? NOT_FOUND
+      : { ok: true, value: { type: picture, data: Buffer.from(bytes).toString('base64') } };
+  } catch {
+    return NOT_FOUND;
+  }
+}
+
+/** Opens the file of a link as the list of files does. */
+export async function openLink(tabId: string, src: string): Promise<Result<{ tabId: string }>> {
+  const place = await placeOfLink(tabId, src);
+  return place.ok ? await openPlace(place.value) : place;
 }

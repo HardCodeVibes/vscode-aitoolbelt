@@ -60,6 +60,23 @@ describe('requests', () => {
     ]);
   });
 
+  it('makes a blob of a picture, and opens links', async () => {
+    localStorage.clear();
+    answer(200, { key: KEY });
+    await client.signIn({ code: 'abc' });
+    answer(200, { type: 'image/png', data: btoa('\x89PNG') });
+    const picture = await client.picture('w1', 'a/b', 'Bild Ü&1.png');
+    expect(picture.type).toBe('image/png');
+    expect([...new Uint8Array(await picture.arrayBuffer())]).toEqual([0x89, 0x50, 0x4e, 0x47]);
+    const [url, init] = request.mock.lastCall ?? [];
+    expect(url).toBe('/api/windows/w1/tabs/a%2Fb/image?src=Bild+%C3%9C%261.png');
+    expect(init?.headers).toEqual({ 'X-Remote-Key': KEY });
+    answer(200, { tabId: 't2' });
+    expect(await client.openLink('w1', 't1', 'b.md')).toEqual({ tabId: 't2' });
+    const [target, sent] = request.mock.lastCall ?? [];
+    expect([target, sent?.body]).toEqual(['/api/windows/w1/tabs/t1/open', '{"src":"b.md"}']);
+  });
+
   it('turns failures into errors', async () => {
     answer(401, { error: 'signed-out' });
     await expect(client.state()).rejects.toBeInstanceOf(SignedOutError);

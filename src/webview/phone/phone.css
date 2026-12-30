@@ -474,6 +474,223 @@ h1 {
   padding: 16px;
 }
 
+/* The rendered text of a Markdown tab */
+
+.md {
+  height: 100%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 18px max(16px, calc(50% - 380px)) 40px;
+  overflow-wrap: break-word;
+}
+
+.md.is-large {
+  font-size: 18.5px;
+}
+
+.md > * + * {
+  margin-top: 14px;
+}
+
+.md :is(h1, h2, h3, h4, h5, h6) {
+  font: 680 1.06em/1.3 var(--display);
+  font-stretch: 108%;
+  letter-spacing: 0;
+}
+
+.md h1 {
+  font-size: 1.62em;
+  font-weight: 700;
+  font-stretch: 112%;
+}
+
+.md h2 {
+  font-size: 1.25em;
+}
+
+.md * + :is(h2, h3) {
+  margin-top: 28px;
+}
+
+.md a {
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.md :is(ul, ol) {
+  padding-left: 1.5em;
+  list-style: revert;
+}
+
+.md li > :is(ul, ol),
+.md li + li {
+  margin-top: 6px;
+}
+
+.md li > * + p,
+.md blockquote > * + * {
+  margin-top: 10px;
+}
+
+.md .contains-task-list {
+  padding-left: 0;
+}
+
+.md .task-list-item {
+  position: relative;
+  padding-left: 32px;
+  list-style: none;
+}
+
+.md [role='checkbox'] {
+  position: absolute;
+  top: 0.1em;
+  left: 0;
+  color: var(--muted);
+}
+
+.md [aria-checked='true'] {
+  color: var(--ok);
+}
+
+.md code {
+  padding: 2px 5px;
+  border-radius: 5px;
+  background: var(--sunken);
+  font: 0.88em/1.55 var(--mono);
+}
+
+.md pre {
+  overflow: auto;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--sunken);
+}
+
+.md li > pre {
+  margin: 8px 0;
+}
+
+.md pre code {
+  padding: 0;
+  background: none;
+}
+
+.md img {
+  max-width: 100%;
+  border-radius: 12px;
+  vertical-align: middle;
+}
+
+.no-picture {
+  color: var(--muted);
+}
+
+.no-picture .codicon {
+  vertical-align: text-bottom;
+}
+
+.md .table {
+  overflow: auto;
+}
+
+.md table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.md :is(th, td) {
+  min-width: 80px;
+  padding: 9px 10px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: normal;
+}
+
+.md th {
+  border-color: var(--line-strong);
+  font-weight: 650;
+}
+
+.md blockquote {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: var(--wait-bg);
+}
+
+.md hr {
+  border: 0;
+  border-top: 1px solid var(--line-strong);
+}
+
+.md .footnotes {
+  color: var(--muted);
+  font-size: 0.88em;
+}
+
+/* Diagrams */
+
+.diagram {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--bg);
+}
+
+.diagram > img {
+  display: block;
+  height: auto;
+  margin: auto;
+  border-radius: 0;
+}
+
+.diagram > .codicon {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  color: var(--muted);
+}
+
+.diagram > * + pre {
+  margin-top: 10px;
+}
+
+.full {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  padding-top: env(safe-area-inset-top, 0px);
+  background: var(--bg);
+  outline: none;
+}
+
+/* "margin: auto" and not "center": else the left part of a wide diagram could not be reached. */
+.full-area {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 16px;
+}
+
+.full-area > * {
+  flex: none;
+  max-width: none;
+  margin: auto;
+}
+
+.tools.is-centered {
+  justify-content: center;
+}
+
 /* Nothing to show, or a problem */
 
 .notice {

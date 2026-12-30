@@ -10,6 +10,7 @@
 import { LanguageDescription } from '@codemirror/language';
 import { languages } from '@codemirror/language-data';
 import type { Extension } from '@codemirror/state';
+import type { Parser } from '@lezer/common';
 
 import { t } from './strings';
 
@@ -68,6 +69,11 @@ export function languageNameFor(vscodeLanguage: string, fileName: string): strin
 /** Undefined: text without colors. */
 export async function loadLanguage(name: string): Promise<Extension | undefined> {
   return await languages.find((language) => language.name === name)?.load();
+}
+
+/** For colors without an editor. Undefined: text without colors. */
+export async function loadParser(name: string): Promise<Parser | undefined> {
+  return (await languages.find((language) => language.name === name)?.load())?.language.parser;
 }
 
 /** The names of languages are the same in all translations. */

@@ -8,6 +8,7 @@ import type { TabView, WindowView } from '../../remote/types';
 import { Agents, isWaiting } from './Agents';
 import { SignedOutError, type RemoteClient } from './client';
 import { CloseSheet } from './CloseSheet';
+import { DiagramSheet } from './Diagram';
 import { Files, filesOf, filesProblem, nameOf, type FileToOpen } from './Files';
 import { Icon } from './Icon';
 import { LanguageSheet } from './LanguageSheet';
@@ -174,14 +175,17 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
       push({ ...below, tab: next });
     }
   };
-  const openFile = async (from: OpenFolder, file: FileToOpen, row: HTMLElement): Promise<void> => {
-    const { windowId, windowName } = from;
-    const label = nameOf(file.path);
+  /** Opens a file on the computer. `show` gets its tab, and decides if the user still waits for it. */
+  const openOnComputer = async (
+    { windowId, windowName, label }: { windowId: string; windowName: string; label: string },
+    open: () => Promise<{ tabId: string }>,
+    show: (opened: OpenTab, now: Place) => void,
+  ): Promise<void> => {
     // VS Code can report the new tab before the answer comes.
     const before = latest.current.state;
     let tabId: string;
     try {
-      ({ tabId } = await client.open(windowId, file.folder, file.path));
+      ({ tabId } = await open());
     } catch (error) {
       if (error instanceof SignedOutError) {
         reload();
@@ -190,7 +194,6 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
       }
       return;
     }
-    const now = latest.current;
     const wasOpen = before?.windows.some(
       ({ id, groups }) => id === windowId && groups.flat().some((other) => other.id === tabId),
     );
@@ -198,10 +201,34 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
       setToast(t('{0} is open in the window {1}.', label, windowName));
       reload();
     }
-    if (now.place.area === 'windows' && now.place.files === from && !now.place.sheet) {
-      tookFileFrom(row);
-      showTab({ windowId, tabId, label });
-    }
+    show({ windowId, tabId, label }, latest.current.place);
+  };
+  const openFile = (from: OpenFolder, file: FileToOpen, row: HTMLElement): Promise<void> => {
+    const { windowId, windowName } = from;
+    return openOnComputer(
+      { windowId, windowName, label: nameOf(file.path) },
+      () => client.open(windowId, file.folder, file.path),
+      (opened, now) => {
+        if (now.area === 'windows' && now.files === from && !now.sheet) {
+          tookFileFrom(row);
+          showTab(opened);
+        }
+      },
+    );
+  };
+  /** The linked file takes the place of the shown one: only one tab is in the history. */
+  const openLink = (from: OpenTab, src: string, label: string): Promise<void> => {
+    const { windowId, tabId } = from;
+    const window = state.windows.find(({ id }) => id === windowId);
+    return openOnComputer(
+      { windowId, windowName: window ? windowNameOf(window) : '', label },
+      () => client.openLink(windowId, tabId, src),
+      (opened, now) => {
+        if (isSameTab(now.tab, from) && !now.sheet) {
+          showTab(opened);
+        }
+      },
+    );
   };
   const onClosed = (closed: CloseQuestion, isShown: boolean, error?: unknown): void => {
     if (isShown) {
@@ -364,6 +391,10 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
             onSettings={setSettings}
             listen={listen}
             onLanguage={openSheet}
+            onLink={(src, name) => void openLink(tab, src, name)}
+            onDiagram={(diagram) => {
+              openSheet({ diagram });
+            }}
             onBack={closeSheet}
             onClose={askClose}
             onSignedOut={reload}
@@ -379,6 +410,9 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
             {t('Sign Out')}
           </button>
         </Sheet>
+      )}
+      {typeof sheet === 'object' && 'diagram' in sheet && (
+        <DiagramSheet text={sheet.diagram} onClose={closeSheet} />
       )}
       {typeof sheet === 'object' && 'automatic' in sheet && (
         <LanguageSheet

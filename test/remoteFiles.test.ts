@@ -19,7 +19,8 @@ vi.mock('node:fs/promises', async (importOriginal) => {
   return { ...actual, realpath: vi.fn(actual.realpath) };
 });
 
-import { findFiles, listFolder, openRemoteFile } from '../src/remote/files';
+import { LIMITS } from '../src/boards/types';
+import { findFiles, listFolder, openLink, openRemoteFile, readPicture } from '../src/remote/files';
 import { globToRegExp, isBridgePath } from '../src/remote/paths';
 import { tabText, windowView } from '../src/remote/tabs';
 import { host, uriOf } from './helpers/boardVscode';
@@ -27,6 +28,7 @@ import { FakeUri } from './helpers/fakeUri';
 import {
   addCustomTab,
   addTextTab,
+  addUntitled,
   allTabs,
   openWithLanguage,
   remote,
@@ -212,6 +214,114 @@ describe('openRemoteFile', () => {
     });
     await openWithLanguage(uriOf(shop, UMLAUT_FILE), 'typescript');
     expect(await tabText(id)).toMatchObject({ value: { language: 'typescript' } });
+  });
+});
+
+describe('pictures and links of a file', () => {
+  const PNG = Buffer.from('\x89PNG\r\n\x1a\nmore bytes', 'latin1');
+  const picture = { ok: true, value: { type: 'image/png', data: PNG.toString('base64') } };
+  let plan: string;
+
+  const save = async (name: string, content: Uint8Array | string): Promise<void> => {
+    await fs.mkdir(path.dirname(path.join(shop, name)), { recursive: true });
+    await fs.writeFile(path.join(shop, name), content);
+  };
+  const idOf = (index: number): string => windowView('w', 0).groups[0]?.[index]?.id ?? '';
+  const expectNothing = async (tabId: string, src: string): Promise<void> => {
+    expect(await readPicture(tabId, src), src).toEqual(NOT_FOUND);
+    expect(await openLink(tabId, src), src).toEqual(NOT_FOUND);
+  };
+
+  beforeEach(async () => {
+    await write('docs/plan.md');
+    addTextTab(uriOf(shop, 'docs/plan.md'));
+    plan = idOf(0);
+  });
+
+  it('reads a picture relative to the file', async () => {
+    await save('images/a.png', PNG);
+    await save('docs/pic.png', PNG);
+    expect(await readPicture(plan, '../images/a.png')).toEqual(picture);
+    expect(await readPicture(plan, 'pic.png')).toEqual(picture);
+    expect(await readPicture(plan, './pic.png?raw=true')).toEqual(picture);
+  });
+
+  it('knows names with spaces and umlauts', async () => {
+    await save('docs/Bild Ü.png', PNG);
+    expect(await readPicture(plan, 'Bild%20%C3%9C.png')).toEqual(picture);
+    expect(await readPicture(plan, 'Bild Ü.png')).toEqual(picture);
+  });
+
+  it('believes the bytes, not the name', async () => {
+    await save('docs/fake.png', 'text');
+    await save('docs/a.svg', '<svg xmlns="http://www.w3.org/2000/svg"/>');
+    expect(await readPicture(plan, 'fake.png')).toEqual(NOT_FOUND);
+    expect(await readPicture(plan, 'a.svg')).toEqual(NOT_FOUND);
+    expect(await readPicture(plan, 'missing.png')).toEqual(NOT_FOUND);
+    expect(await readPicture(plan, '..')).toEqual(NOT_FOUND);
+  });
+
+  it('refuses pictures above the limit without reading them', async () => {
+    const large = Buffer.alloc(LIMITS.imageBytes + 1);
+    PNG.copy(large);
+    await save('docs/large.png', large);
+    await save('docs/largest.png', large.subarray(0, LIMITS.imageBytes));
+    const beforeRead = vi.fn(() => Promise.resolve());
+    host.beforeRead = beforeRead;
+    expect(await readPicture(plan, 'large.png')).toEqual(NOT_FOUND);
+    expect(beforeRead).not.toHaveBeenCalled();
+    expect(await readPicture(plan, 'largest.png')).toMatchObject({ ok: true });
+  });
+
+  it('refuses links that lead out', async () => {
+    await fs.mkdir(path.join(dir, 'secret'));
+    await fs.writeFile(path.join(dir, 'secret', 'x.png'), PNG);
+    await fs.writeFile(path.join(dir, 'secret.png'), PNG);
+    await link(path.join(dir, 'secret'), 'docs/out');
+    for (const src of [
+      '../../secret.png',
+      '..%2F..%2Fsecret.png',
+      '/etc/x.png',
+      'C:/x.png',
+      'https://a.b/x.png',
+      'javascript:alert(1)',
+      'out/x.png',
+      '#part',
+      '',
+    ]) {
+      await expectNothing(plan, src);
+    }
+    expect(host.progress.executeCommand).not.toHaveBeenCalled();
+  });
+
+  it('follows files.exclude and hides .aitools/bridge', async () => {
+    await save('hidden/a.png', PNG);
+    await save('.aitools/bridge/a.png', PNG);
+    settings.set('files.exclude', { hidden: true });
+    await expectNothing(plan, '../hidden/a.png');
+    await expectNothing(plan, '../.aitools/bridge/a.png');
+  });
+
+  it('gives nothing for tabs without a folder', async () => {
+    await fs.writeFile(path.join(dir, 'outside.md'), '');
+    await fs.writeFile(path.join(dir, 'a.png'), PNG);
+    addTextTab(uriOf(dir, 'outside.md'));
+    addUntitled('Untitled-1', '');
+    await expectNothing(idOf(1), 'a.png');
+    await expectNothing(idOf(2), 'a.png');
+    const gone = { ok: false, error: 'gone' };
+    expect(await readPicture('unknown', 'a.png')).toEqual(gone);
+    expect(await openLink('unknown', 'a.png')).toEqual(gone);
+  });
+
+  it('opens the file of a link', async () => {
+    await write('docs/other.md');
+    const opened = await openLink(plan, 'other.md#part');
+    expect(opened).toEqual({ ok: true, value: { tabId: idOf(1) } });
+    expect(host.progress.executeCommand).toHaveBeenCalledOnce();
+    expect(await openLink(plan, './other.md')).toEqual(opened);
+    expect(host.progress.executeCommand).toHaveBeenCalledOnce();
+    expect(await openLink(plan, '../docs')).toEqual(NOT_FOUND);
   });
 });
 

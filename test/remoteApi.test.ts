@@ -10,6 +10,7 @@ import * as path from 'node:path';
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { LIMITS } from '../src/boards/types';
 import { listen } from '../src/bridge/httpApi';
 import type { ProgressRecord, TaskStatus } from '../src/progress/types';
 import { COOKIE, hashSecret, newSecret, SESSION_MS, CODE_MS } from '../src/remote/access';
@@ -89,6 +90,8 @@ function viewOf(id: string, name: string, focusedAt: number): WindowView {
   };
 }
 
+const PICTURE = { type: 'image/png', data: 'iVBORw0KGgo=' };
+
 /** Remembers its calls. */
 class FakeWindow implements WindowActions {
   readonly calls: unknown[][] = [];
@@ -131,6 +134,14 @@ class FakeWindow implements WindowActions {
   open: WindowActions['open'] = (index, below) => {
     this.calls.push(['open', index, below]);
     return Promise.resolve({ ok: true, value: { tabId: 'new' } });
+  };
+  image: WindowActions['image'] = (tabId, src) => {
+    this.calls.push(['image', tabId, src]);
+    return Promise.resolve({ ok: true, value: PICTURE });
+  };
+  openLink: WindowActions['openLink'] = (tabId, src) => {
+    this.calls.push(['openLink', tabId, src]);
+    return Promise.resolve({ ok: true, value: { tabId: 'linked' } });
   };
 }
 
@@ -284,6 +295,8 @@ const KEY_ROUTES: readonly [target: string, body?: object][] = [
   ['/api/unknown'],
   ['/api/windows/a/tabs/tab-a/close', { expected: 'saved' }],
   ['/api/windows/a/open', { folder: 0, path: 'a.ts' }],
+  ['/api/windows/a/tabs/tab-a/image?src=a.png'],
+  ['/api/windows/a/tabs/tab-a/open', { src: 'a.md' }],
   // The last one: with the right key, it ends the session.
   ['/api/sign-out', {}],
 ];
@@ -345,7 +358,7 @@ describe('before the login', () => {
     const nonce = /data-nonce="([^"]+)"/.exec(text)?.[1] ?? '';
     expect(nonce).toHaveLength(24);
     expect(headers['content-security-policy']).toBe(
-      `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; connect-src 'self'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
+      `default-src 'none'; script-src 'self'; style-src 'self' 'nonce-${nonce}'; font-src 'self'; connect-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'`,
     );
     expect(headers['x-content-type-options']).toBe('nosniff');
     expect(headers['referrer-policy']).toBe('no-referrer');
@@ -698,6 +711,7 @@ describe('who may ask', () => {
       ['/api/sign-out', '{}'],
       ['/api/windows/a/tabs/tab-a/close', '{"expected":"saved"}'],
       ['/api/windows/a/open', '{"folder":0,"path":"a.ts"}'],
+      ['/api/windows/a/tabs/tab-a/open', '{"src":"a.md"}'],
     ] as const) {
       const status = async (more: http.OutgoingHttpHeaders): Promise<number> =>
         (await ask(port, target, { method: 'POST', body, headers: { ...headers, ...more } }))
@@ -843,6 +857,21 @@ describe('windows', () => {
     expect(host[id === 'a' ? 'a' : 'b'].calls).toHaveLength(4);
   });
 
+  it.each(['a', 'b'])('reads pictures and opens links of window %s', async (id) => {
+    const host = await startHost();
+    const headers = await session(host.port);
+    const tab = `/api/windows/${id}/tabs/t1`;
+    const src = 'Bild Ü.png';
+    const image = await ask(host.port, `${tab}/image?src=${encodeURIComponent(src)}`, { headers });
+    expect(JSON.parse(image.text)).toEqual(PICTURE);
+    const opened = await post(host.port, `${tab}/open`, { src }, { headers });
+    expect(JSON.parse(opened.text)).toEqual({ tabId: 'linked' });
+    expect(host[id === 'a' ? 'a' : 'b'].calls).toEqual([
+      ['image', 't1', src],
+      ['openLink', 't1', src],
+    ]);
+  });
+
   it('checks all values from the phone', async () => {
     const { port, a } = await startHost();
     const headers = await session(port);
@@ -854,6 +883,8 @@ describe('windows', () => {
       `/api/windows/a/files?folder=0&path=${'x'.repeat(5_000)}`,
       '/api/windows/a/find',
       `/api/windows/a/find?query=${'x'.repeat(300)}`,
+      '/api/windows/a/tabs/t1/image',
+      `/api/windows/a/tabs/t1/image?src=${'x'.repeat(5_000)}`,
     ]) {
       expect((await ask(port, target, { headers })).status, target.slice(0, 60)).toBe(400);
     }
@@ -864,6 +895,10 @@ describe('windows', () => {
       { folder: 0 },
     ]) {
       expect((await post(port, '/api/windows/a/open', body, { headers })).status).toBe(400);
+    }
+    for (const body of [{}, { src: 1 }, { src: 'x'.repeat(5_000) }]) {
+      const answer = await post(port, '/api/windows/a/tabs/t1/open', body, { headers });
+      expect(answer.status).toBe(400);
     }
     for (const target of [
       '/api/windows/a',
@@ -1089,6 +1124,9 @@ describe('internal API', () => {
       ['folder', { folder: -1, path: '' }],
       ['find', {}],
       ['open', { folder: 0, path: 'x'.repeat(5_000) }],
+      ['image', { tabId: 1, src: 'a' }],
+      ['image', { tabId: 'a' }],
+      ['openLink', { tabId: 'a', src: 'x'.repeat(5_000) }],
       ['event', { event: { kind: 'text', windowId: 'b' } }],
       ['event', { event: { kind: 'other' } }],
     ] as const) {
@@ -1138,6 +1176,7 @@ describe('internal API', () => {
       });
     slow.close = () => later({ ok: true, value: undefined });
     slow.open = () => later({ ok: true, value: { tabId: 'new' } });
+    slow.openLink = () => later({ ok: true, value: { tabId: 'new' } });
     const server = await serveWindow(slow, TOKEN, {
       event: () => undefined,
       forward: () => Promise.resolve(undefined),
@@ -1145,9 +1184,13 @@ describe('internal API', () => {
     cleanups.push(() => server.close());
     const limits = vi.spyOn(AbortSignal, 'timeout');
     const other = connectWindow(entryOf('b', server.port));
-    const answers = await Promise.all([other.close('t', 'saved'), other.open(0, 'a')]);
-    expect(answers.map(({ ok }) => ok)).toEqual([true, true]);
-    expect(limits.mock.calls).toEqual([[20_000], [20_000]]);
+    const answers = await Promise.all([
+      other.close('t', 'saved'),
+      other.open(0, 'a'),
+      other.openLink('t', 'a'),
+    ]);
+    expect(answers.map(({ ok }) => ok)).toEqual([true, true, true]);
+    expect(limits.mock.calls).toEqual([[20_000], [20_000], [20_000]]);
     limits.mockRestore();
   }, 10_000);
 
@@ -1214,6 +1257,19 @@ describe('internal API', () => {
     await expect(other.folder(0, '')).rejects.toThrow('wrong answer');
     value = { ok: true, value: {} };
     await expect(other.open(0, 'a')).rejects.toThrow('wrong answer');
+    await expect(other.openLink('t', 'a')).rejects.toThrow('wrong answer');
+    const largest = 'A'.repeat(Math.ceil(LIMITS.imageBytes / 3) * 4);
+    value = { ok: true, value: { ...PICTURE, data: largest } };
+    await expect(other.image('t', 'a')).resolves.toMatchObject({ ok: true });
+    for (const wrong of [
+      { ...PICTURE, type: 'image/svg+xml' },
+      { ...PICTURE, type: 'text/html' },
+      { ...PICTURE, data: `${largest}A` },
+      { ...PICTURE, data: 1 },
+    ]) {
+      value = { ok: true, value: wrong };
+      await expect(other.image('t', 'a')).rejects.toThrow('wrong answer');
+    }
     value = { ok: false, error: 'not-saved' };
     await expect(other.close('t', 'saved')).resolves.toEqual({ ok: false, error: 'not-saved' });
   });

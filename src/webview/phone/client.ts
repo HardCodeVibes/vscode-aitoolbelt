@@ -9,6 +9,7 @@ import {
   type FolderView,
   type FoundFile,
   type RemoteError,
+  type RemotePicture,
   type TabText,
 } from '../../remote/types';
 import { SessionKey } from './sessionKey';
@@ -53,6 +54,10 @@ export interface RemoteClient {
   folder(windowId: string, folder: number, path: string): Promise<FolderView>;
   find(windowId: string, query: string): Promise<FoundFile[]>;
   open(windowId: string, folder: number, path: string): Promise<{ tabId: string }>;
+  /** A picture in the text of a tab. `src` is as it is written there. */
+  picture(windowId: string, tabId: string, src: string): Promise<Blob>;
+  /** Opens the file that a link in the text of a tab leads to. */
+  openLink(windowId: string, tabId: string, src: string): Promise<{ tabId: string }>;
   /** Does not connect again by itself. */
   events(on: (event: RemoteEvent) => void, onLost: () => void): { close(): void };
 }
@@ -115,6 +120,10 @@ const windowUrl = (windowId: string): string => `/api/windows/${encodeURICompone
 const tabUrl = (windowId: string, tabId: string): string =>
   `${windowUrl(windowId)}/tabs/${encodeURIComponent(tabId)}`;
 
+function toBlob({ type, data }: RemotePicture): Blob {
+  return new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type });
+}
+
 export function createClient(): RemoteClient {
   const sessionKey = new SessionKey();
 
@@ -165,6 +174,13 @@ export function createClient(): RemoteClient {
     async open(windowId, folder, path) {
       const response = await post(`${windowUrl(windowId)}/open`, { folder, path });
       return (await response.json()) as { tabId: string };
+    },
+    async picture(windowId, tabId, src) {
+      const query = new URLSearchParams({ src });
+      return toBlob(await get(`${tabUrl(windowId, tabId)}/image?${query.toString()}`));
+    },
+    async openLink(windowId, tabId, src) {
+      return read(await post(`${tabUrl(windowId, tabId)}/open`, { src }));
     },
     events(on, onLost) {
       const source = new EventSource('/api/events');

@@ -316,7 +316,7 @@ src/
     store.ts                   state, windows, sessions and codes as files, lock files (node:fs)
     messages.ts, windowApi.ts  checks of requests, internal API between the windows (no vscode)
     hostApi.ts                 public API of the host: page, login, windows, events (no vscode)
-    tabs.ts, files.ts          tabs, text and close; browse, find and open files
+    tabs.ts, files.ts          tabs, text and close; browse, find and open files; pictures and links of a Markdown tab
     remoteManager.ts           start, stop, takeover, network address, status bar
     questions.ts, tunnel.ts    native questions, port forwarding of VS Code
     remotePanel.ts             page "Remote Control" in VS Code
@@ -476,7 +476,8 @@ src/
     progress/                  "AI Progress" UI (cards)
     handover/                  "Handover" UI
     remote/                    "Remote Control" UI in VS Code
-    phone/                     page of the remote control in a browser, own style, built to dist/remote/
+    phone/                     page of the remote control in a browser, own style, built to dist/remote/,
+                               with the preview of Markdown files (react-markdown, mermaid)
     board/                     "Board" UI (rows, cards, dialog, drag and drop)
     api/                       "API Client" UI (endpoints, request, fields, response, history)
       workflows/               UI of the workflows, also in the editor "API Workflows"
@@ -813,6 +814,9 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-30 | Remote control: a button at the top of a Markdown file switches between source and preview (variant C).                                                                                                                                 |
+| 2026-12-30 | Remote control: Markdown is rendered on the phone, without raw HTML. Pictures only from the project, as `blob:` addresses in the CSP.                                                                                                   |
+| 2026-12-30 | Remote control: `mermaid` 13.0.0 draws the diagrams on the phone. They are shown only as `<img>`, never as SVG code in the page.                                                                                                        |
 | 2026-12-30 | Demo GIFs: `overview.gif` may be up to 2.5 minutes long, so that it can show the remote control.                                                                                                                                        |
 | 2026-12-30 | Remote control: the page shows the full SHA-256 fingerprint of the certificate. A part of it is no protection.                                                                                                                          |
 | 2026-12-30 | Remote control: a session needs two keys, a cookie and a key in the storage of the page (header `X-Remote-Key`). Browsers send a cookie to all ports of a computer.                                                                     |

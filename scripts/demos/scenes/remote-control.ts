@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
-import { readFile, writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { userInfo } from 'node:os';
 import * as path from 'node:path';
 
@@ -14,6 +14,29 @@ import { isInContainer } from '../lib/tools.ts';
 
 /** Only for this recording. The server ends with it, so the QR code in the GIF is of no use. */
 const PASSWORD = 'mugs4you!';
+
+const CHECKOUT = `# Checkout
+
+The order goes to the **bank** first, then to the warehouse.
+
+\`\`\`mermaid
+flowchart TD
+  A[Cart] --> B[Payment]
+  B --> C[Invoice]
+  B --> D[Warehouse]
+\`\`\`
+
+## Steps
+
+- [x] Address
+- [ ] Payment
+- [ ] Invoice
+
+| Service | State |
+| ------- | ----- |
+| Orders  | ready |
+| Bank    | test  |
+`;
 
 async function openFile(stage: Stage, name: string): Promise<void> {
   await stage.press('Control+p');
@@ -91,14 +114,14 @@ export const scene: Scene = {
       );
     }
     const shop = await writeDemoShop(workDir, ['claude']);
-    // The phone shows the start of this file: no license header with a real name.
-    const cart = path.join(shop, 'workspace', 'src', 'cart.ts');
-    await writeFile(cart, (await readFile(cart, 'utf8')).replace(/^(\/\/.*\n)+\n/, ''));
+    const docs = path.join(shop, 'workspace', 'docs');
+    await mkdir(docs);
+    await writeFile(path.join(docs, 'checkout.md'), CHECKOUT);
     await copyFixture('blog', path.join(workDir, 'blog'));
   },
   async prepare(stage) {
     await openBlog(stage);
-    await openFile(stage, 'cart.ts');
+    await openFile(stage, 'checkout.md');
     await openAgent(stage, 'Claude Code');
     await stage.page.keyboard.press('Control+b');
   },
@@ -132,7 +155,7 @@ export const scene: Scene = {
       await stage.hold(300);
       return on;
     });
-    await stage.hold(2200);
+    await stage.hold(1700);
 
     const phone = await stage.cut(async () => {
       const opened = await Phone.open(stage, await view.locator('.address').innerText());
@@ -143,12 +166,16 @@ export const scene: Scene = {
     await phone.tap(phone.page.getByLabel('Password'));
     await phone.type(PASSWORD);
     await phone.tap(phone.page.getByRole('button', { name: 'Sign In' }));
-    const file = phone.page.locator('.row-main', { hasText: 'cart.ts' });
+    const file = phone.page.locator('.row-main', { hasText: 'checkout.md' });
     await file.waitFor();
-    await stage.hold(1500);
+    await stage.hold(900);
     await phone.tap(file);
-    await phone.page.getByText('findProduct').first().waitFor();
-    await stage.hold(1600);
+    const preview = phone.page.getByRole('button', { name: 'Show Preview' });
+    await preview.waitFor();
+    await stage.hold(700);
+    await phone.tap(preview);
+    await phone.page.getByRole('img', { name: 'Diagram' }).waitFor();
+    await stage.hold(2400);
     await phone.tap(phone.page.getByRole('button', { name: 'Back' }));
 
     await stage.click(page.locator('.tab', { hasText: 'Claude' }).first());
@@ -156,6 +183,6 @@ export const scene: Scene = {
     await stage.press('Enter');
     await phone.tap(phone.page.locator('.nav button', { hasText: 'Agents' }));
     await phone.page.getByText('Card only, or also PayPal?').first().waitFor();
-    await stage.hold(3000);
+    await stage.hold(2500);
   },
 };

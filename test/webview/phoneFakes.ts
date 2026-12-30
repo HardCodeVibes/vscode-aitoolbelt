@@ -65,6 +65,10 @@ export class FakeClient implements RemoteClient {
   folder = vi.fn<RemoteClient['folder']>();
   find = vi.fn<RemoteClient['find']>();
   open = vi.fn<RemoteClient['open']>();
+  picture = vi.fn<RemoteClient['picture']>(() =>
+    Promise.reject(new RemoteRequestError('not-found')),
+  );
+  openLink = vi.fn<RemoteClient['openLink']>();
 
   state(): Promise<PageState> {
     this.stateCalls++;

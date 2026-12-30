@@ -151,7 +151,8 @@ function sendPage(res: http.ServerResponse, options: HostOptions): void {
       `style-src 'self' 'nonce-${nonce}'`,
       "font-src 'self'",
       "connect-src 'self'",
-      "img-src 'self'",
+      // "blob:": pictures and diagrams of Markdown files. The page makes these addresses itself.
+      "img-src 'self' blob:",
       "frame-ancestors 'none'",
       "base-uri 'none'",
       "form-action 'none'",
@@ -335,6 +336,20 @@ async function readWindowCall(
         throw badRequest();
       }
       return (window) => window.close(tabId, expected);
+    }
+    case 'GET tabs/*/image': {
+      const src = query.get('src');
+      if (!isPath(src)) {
+        throw badRequest();
+      }
+      return (window) => window.image(tabId, src);
+    }
+    case 'POST tabs/*/open': {
+      const { src } = await readObject(req);
+      if (!isPath(src)) {
+        throw badRequest();
+      }
+      return (window) => window.openLink(tabId, src);
     }
     case 'GET files': {
       const number = query.get('folder') ?? '';

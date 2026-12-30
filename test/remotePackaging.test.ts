@@ -69,6 +69,20 @@ describe('packaging of the page for phones', () => {
     }
     expect(scripts.some((name) => read(name).includes('cm-lineNumbers'))).toBe(true);
     expect([...first].filter((name) => read(name).includes('cm-lineNumbers'))).toEqual([]);
+    // The name of an option of react-markdown.
+    expect(scripts.some((name) => read(name).includes('skipHtml'))).toBe(true);
+    expect([...first].filter((name) => read(name).includes('skipHtml'))).toEqual([]);
+    // Mermaid loads only when there is a diagram, so also not with the preview.
+    const withPreview = new Set(scripts.filter((name) => read(name).includes('skipHtml')));
+    for (const script of withPreview) {
+      for (const part of partsOf(script, /(?:\bfrom|\bimport)\s*"\.\/([^"]+)"/g)) {
+        withPreview.add(part);
+      }
+    }
+    expect(scripts.some((name) => read(name).includes('data-mermaid-version'))).toBe(true);
+    expect(
+      [...first, ...withPreview].filter((name) => read(name).includes('data-mermaid-version')),
+    ).toEqual([]);
   });
 
   it('works with the real server: all files that the styles name are there', async () => {

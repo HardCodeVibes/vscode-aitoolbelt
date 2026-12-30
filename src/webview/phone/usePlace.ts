@@ -27,6 +27,12 @@ export interface LanguageQuestion {
   current: string;
 }
 
+/** The diagram on the full screen. */
+export interface DiagramQuestion {
+  /** Its Mermaid text. */
+  diagram: string;
+}
+
 /** A folder on the way to the shown one. Without a number: the list of the folders of the window. */
 export interface Crumb {
   name: string;
@@ -48,7 +54,7 @@ export interface Place {
   /** In the place of the windows. It stays below the agents. */
   files?: OpenFolder;
   tab?: OpenTab;
-  sheet?: 'menu' | CloseQuestion | LanguageQuestion;
+  sheet?: 'menu' | CloseQuestion | LanguageQuestion | DiagramQuestion;
 }
 
 /** Two windows can have tabs with the same id. */

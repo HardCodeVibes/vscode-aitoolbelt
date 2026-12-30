@@ -199,10 +199,10 @@
     {
       "id": "remote-control",
       "title": "Remote control",
-      "alt": "Start the remote control, sign in on a phone, read an open file and see that an agent waits for an answer",
+      "alt": "Start the remote control, sign in on a phone, read a Markdown file with a diagram and see that an agent waits for an answer",
       "wikiPage": "Remote-Control",
       "agent": true,
-      "poster": 28,
+      "poster": 30.5,
       "covers": ["command:aitoolbelt.openRemoteControl", "command:aitoolbelt.stopRemoteControl"]
     }
   ],

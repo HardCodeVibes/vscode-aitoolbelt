@@ -147,6 +147,16 @@ function textUriOf({ kind, uri }: Content): vscode.Uri | undefined {
   return uri && kind !== 'media' && !isBridgePath(uri.path) ? uri : undefined;
 }
 
+/** The file whose text the tab shows. */
+export function fileOfTab(tabId: string): Result<vscode.Uri> {
+  const open = findTab(tabId);
+  if (open === undefined) {
+    return failed('gone');
+  }
+  const uri = textUriOf(open);
+  return uri && isOnDisk(uri) ? { ok: true, value: uri } : failed('not-found');
+}
+
 function documentOf(uri: vscode.Uri): vscode.TextDocument | undefined {
   const address = uri.toString();
   return vscode.workspace.textDocuments.find(

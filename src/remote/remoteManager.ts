@@ -21,7 +21,7 @@ import {
 } from './certificate';
 import { HOST_CHECK_MS, isLongBreak, nextBreak, nextHostStep, type AddressBreak } from './election';
 import { errorText } from './errorText';
-import { findFiles, listFolder, openRemoteFile } from './files';
+import { findFiles, listFolder, openLink, openRemoteFile, readPicture } from './files';
 import { createHostApi } from './hostApi';
 import { listenPublic, type Listener } from './listener';
 import { hashPassword } from './password';
@@ -179,6 +179,8 @@ export class RemoteManager implements vscode.Disposable {
       folder: listFolder,
       find: findFiles,
       open: openRemoteFile,
+      image: readPicture,
+      openLink,
     };
     this.statusItem = vscode.window.createStatusBarItem(
       'aitoolbelt.remoteControl',

@@ -49,12 +49,13 @@ handover at the end."_
 
 ### Remote control
 
-![Start the remote control, sign in on a phone, read an open file and see that an agent waits for an answer](media/demos/remote-control.gif)
+![Start the remote control, sign in on a phone, read a Markdown file with a diagram and see that an agent waits for an answer](media/demos/remote-control.gif)
 
 See your VS Code windows on your phone: open tabs with their text, files, and the progress of your agents. Run
 **AI Tools: Open remote control**, choose who can reach it, set a password and scan the QR code. You can open files and
 close tabs, but not edit or answer an agent.
 
+- **Markdown files** can be shown as rendered text, with the pictures of your project and Mermaid diagrams.
 - **Off by default:** the server runs only after you start it, or with the setting `aitoolbelt.remoteControl.autoStart`.
 - **In the local network** it uses HTTPS with a self-signed certificate, so the browser shows a warning on the first visit.
 - **Over the internet** it uses the port forwarding of VS Code, which needs a GitHub login.

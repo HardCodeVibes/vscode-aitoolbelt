@@ -220,7 +220,12 @@ describe('language, wrap and size', () => {
   });
 
   it('keeps the newest languages only', () => {
-    let settings: ReaderSettings = { isWrapped: false, isLarge: false, languages: [] };
+    let settings: ReaderSettings = {
+      isWrapped: false,
+      isLarge: false,
+      isPreview: false,
+      languages: [],
+    };
     for (let index = 0; index <= MAX_FILES; index++) {
       settings = setLanguage(settings, `file ${index}`, 'Python');
     }

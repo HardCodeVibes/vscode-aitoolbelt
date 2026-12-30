@@ -9,6 +9,7 @@ import type { TabText, TabView, WindowView } from '../../remote/types';
 import { RemoteRequestError, type RemoteClient } from './client';
 import { filesProblem } from './Files';
 import { Icon } from './Icon';
+import { Pictures } from './pictures';
 import { Pending, Problem } from './Problem';
 import { problemText } from './problems';
 import type { ReaderSettings } from './readerSettings';
@@ -57,6 +58,10 @@ interface ReaderProps {
   onSettings: (next: ReaderSettings) => void;
   listen: Listen;
   onLanguage: (question: LanguageQuestion) => void;
+  /** A link to a file: as it is written in the text, and the name of the file. */
+  onLink: (src: string, name: string) => void;
+  /** The Mermaid text of a diagram, to show it on the full screen. */
+  onDiagram: (text: string) => void;
   onBack: () => void;
   onClose: (window: WindowView, tab: TabView) => void;
   onSignedOut: () => void;
@@ -65,7 +70,7 @@ interface ReaderProps {
 /** The text of one tab. It needs a `key`, so another tab starts from the beginning. */
 export function Reader(props: ReaderProps) {
   const { client, tab, windows, isConnected, settings, onSettings, listen } = props;
-  const { onLanguage, onBack, onClose, onSignedOut } = props;
+  const { onLanguage, onLink, onDiagram, onBack, onClose, onSignedOut } = props;
   const window = windows.find(({ id }) => id === tab.windowId);
   const view = window?.groups.flat().find(({ id }) => id === tab.tabId);
   const isListed = view !== undefined;
@@ -78,6 +83,10 @@ export function Reader(props: ReaderProps) {
   const name =
     picked !== undefined && value?.languages.LANGUAGE_NAMES.includes(picked) ? picked : automatic;
   const colors = useLanguage(value?.languages, name, listen);
+  const isMarkdown = automatic === 'Markdown';
+  const isPreview = isMarkdown && settings.isPreview;
+  const preview = usePreview(isPreview);
+  const pictures = usePictures(client, tab, listen);
 
   const titleId = useId();
   const title = useRef<HTMLHeadingElement>(null);
@@ -91,7 +100,7 @@ export function Reader(props: ReaderProps) {
     }
   }, [isListed]);
 
-  const problem = error ?? colors.error;
+  const problem = error ?? (isPreview ? preview.error : colors.error);
   const tryAgain = (): void => {
     if (isConnected && problem instanceof PagePartError) {
       // Browsers can keep the failed file, and an old page asks for old names.
@@ -100,6 +109,7 @@ export function Reader(props: ReaderProps) {
     }
     retry();
     colors.retry();
+    preview.retry();
   };
   const problemBox = problem !== undefined && (
     <Problem
@@ -125,6 +135,17 @@ export function Reader(props: ReaderProps) {
           </h2>
           {window && <div className="dim cut">{t('{0}, read-only', windowNameOf(window))}</div>}
         </div>
+        {isMarkdown && (
+          <button
+            className="icon-button"
+            aria-label={settings.isPreview ? t('Show Source') : t('Show Preview')}
+            onClick={() => {
+              onSettings({ ...settings, isPreview: !settings.isPreview });
+            }}
+          >
+            <Icon name={settings.isPreview ? 'code' : 'open-preview'} />
+          </button>
+        )}
         {window && view && (
           <button
             className="icon-button"
@@ -139,7 +160,18 @@ export function Reader(props: ReaderProps) {
       </header>
       {value?.text.isCut && <p className="cut-note dim">{t('Only the first 2 MB are shown.')}</p>}
       <div className="reader-text">
-        {value ? (
+        {value && isPreview && preview.value ? (
+          <preview.value.Preview
+            text={value.text.text}
+            isLarge={settings.isLarge}
+            label={label}
+            onLink={onLink}
+            onDiagram={onDiagram}
+            {...pictures}
+          />
+        ) : value && isPreview && preview.error === undefined ? (
+          <Pending>{t('Loading')}</Pending>
+        ) : value ? (
           <value.TextView
             text={value.text.text}
             language={colors.extension}
@@ -154,28 +186,34 @@ export function Reader(props: ReaderProps) {
       {value && problemBox}
       {value && name !== undefined && automatic !== undefined && (
         <div className="tools">
-          <button
-            className="language"
-            disabled={file === undefined}
-            onClick={() => {
-              if (file !== undefined) {
-                onLanguage({ file, automatic, current: name });
-              }
-            }}
-          >
-            <Icon name="file-code" />
-            <span className="cut">{value.languages.shownName(name)}</span>
-          </button>
-          <button
-            className="icon-button"
-            aria-label={t('Wrap Long Lines')}
-            aria-pressed={settings.isWrapped}
-            onClick={() => {
-              onSettings({ ...settings, isWrapped: !settings.isWrapped });
-            }}
-          >
-            <Icon name="word-wrap" />
-          </button>
+          {isPreview ? (
+            <span className="language" />
+          ) : (
+            <>
+              <button
+                className="language"
+                disabled={file === undefined}
+                onClick={() => {
+                  if (file !== undefined) {
+                    onLanguage({ file, automatic, current: name });
+                  }
+                }}
+              >
+                <Icon name="file-code" />
+                <span className="cut">{value.languages.shownName(name)}</span>
+              </button>
+              <button
+                className="icon-button"
+                aria-label={t('Wrap Long Lines')}
+                aria-pressed={settings.isWrapped}
+                onClick={() => {
+                  onSettings({ ...settings, isWrapped: !settings.isWrapped });
+                }}
+              >
+                <Icon name="word-wrap" />
+              </button>
+            </>
+          )}
           <button
             className="icon-button"
             aria-label={t('Large Text')}
@@ -239,6 +277,35 @@ function useText(
     wasListed.current = isListed;
   }, [isListed, hasProblem, reload]);
   return loaded;
+}
+
+const loadPreview = () => part(import('./Preview'));
+const loadNothing = () => Promise.resolve(undefined);
+const never = (): void => undefined;
+
+/** The preview is large, so it loads only when it is shown. */
+const usePreview = (isShown: boolean) => useLoaded(isShown ? loadPreview : loadNothing, never);
+
+function usePictures(client: RemoteClient, { windowId, tabId }: OpenTab, listen: Listen) {
+  const [pictures] = useState(() => new Pictures((src) => client.picture(windowId, tabId, src)));
+  const [pictureTry, setPictureTry] = useState(0);
+  useEffect(
+    () => () => {
+      pictures.dispose();
+    },
+    [pictures],
+  );
+  useEffect(
+    () =>
+      listen(({ kind }) => {
+        if (kind === 'connected') {
+          pictures.retry();
+          setPictureTry((count) => count + 1);
+        }
+      }),
+    [listen, pictures],
+  );
+  return { pictures, pictureTry };
 }
 
 /** The colors come after the text, so the text never waits for them. */

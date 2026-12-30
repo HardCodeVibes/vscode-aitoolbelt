@@ -96,6 +96,13 @@ export interface TabText {
   isCut: boolean;
 }
 
+/** A picture that a Markdown file shows. The window decides the type from the bytes. */
+export interface RemotePicture {
+  type: string;
+  /** Base64. */
+  data: string;
+}
+
 export interface FolderView {
   entries: { name: string; isFolder: boolean; isOpen: boolean }[];
 }

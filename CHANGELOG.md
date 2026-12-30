@@ -4,6 +4,18 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.9.0] - 2026-12-30
+
+### Added
+
+- **Markdown preview in the remote control:** the new button at the top of a Markdown file shows the rendered text on your phone:
+  headings, tables, task lists, footnotes and code with colors. Another tap shows the source again. The page remembers your choice.
+- **Mermaid diagrams** are drawn like on GitHub. A tap opens a diagram on the full screen, where you can make it larger. When a
+  diagram has an error, you see the reason and its source.
+- **Pictures of your project** are shown in the preview (PNG, JPEG, GIF and WebP). Pictures from the internet are only links, so no
+  other server learns what you read.
+- **Links in the preview:** a link to a file opens this file in VS Code and on the phone. A link to a heading scrolls to it.
+
 ## [1.8.0] - 2026-12-30
 
 ### Added

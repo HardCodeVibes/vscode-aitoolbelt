@@ -61,12 +61,14 @@ describe('thirdPartyNotices', () => {
   it('has all license and notice files of a package, but no other files', () => {
     const folder = addPackage('a', '1.0.0', {
       'license.md': 'The license',
+      THIRD_PARTY_NOTICES: 'The parts of others',
       'NOTICE.txt': 'The notice',
       'README.md': 'The readme',
     });
     const text = thirdPartyNotices(root, [folder], NO_EXTRA);
     expect(text).toContain('a 1.0.0 (MIT)');
     expect(text).toContain('The license');
+    expect(text).toContain('The parts of others');
     expect(text).toContain('The notice');
     expect(text).not.toContain('The readme');
   });

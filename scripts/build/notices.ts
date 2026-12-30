@@ -25,7 +25,7 @@ interface Notice {
   text: string;
 }
 
-const LICENSE_FILE = /^(licen[cs]e|copying|notice)/i;
+const LICENSE_FILE = /^(licen[cs]e|copying|notice|third[-_]party[-_]notices)/i;
 
 /** The folder of the package that a bundled file belongs to, or undefined for our own files. */
 export function packageFolder(input: string): string | undefined {
