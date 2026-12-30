@@ -12,6 +12,7 @@ import type { HandoverString } from '../handovers/protocol';
 import type { MockupString } from '../mockups/protocol';
 import type { ProgressString } from '../progress/protocol';
 import type { PromptString } from '../prompts/protocol';
+import type { RemoteString } from '../remote/protocol';
 import type { WebviewString } from '../sessions/protocol';
 import type { TableString } from '../tables/protocol';
 import type { WorkflowString } from '../workflows/protocol';
@@ -50,7 +51,8 @@ export function t(
     | HandoverString
     | BoardString
     | WorkflowString
-    | WorkflowReviewString,
+    | WorkflowReviewString
+    | RemoteString,
   ...args: (string | number)[]
 ): string {
   const value = load()[text] ?? text;

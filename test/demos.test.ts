@@ -185,7 +185,7 @@ describe('demos of this repository', () => {
     expect(all).toBeLessThanOrEqual(MAX_ALL_BYTES);
   });
 
-  it('has an overview of at most 2 minutes with demos of the catalog', () => {
+  it('has an overview of at most 2.5 minutes with demos of the catalog', () => {
     const { durationMs } = readGif(readFileSync(path.join(GIF_FOLDER, 'overview.gif')));
     expect(durationMs).toBeLessThanOrEqual(MAX_OVERVIEW_MS);
     const ids = catalog.demos.map((demo) => demo.id);

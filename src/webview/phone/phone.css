@@ -1,0 +1,890 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* The page for phones. A browser has no theme of VS Code, so it has the style of the website. */
+
+@import '@vscode/codicons/dist/codicon.css';
+
+@font-face {
+  font-family: Archivo;
+  src: url('../../../website/fonts/archivo.woff2') format('woff2');
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Inter;
+  src: url('../../../website/fonts/inter.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'Geist Mono';
+  src: url('../../../website/fonts/geist-mono.woff2') format('woff2');
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f2f1ee;
+  --raise: #fbfaf8;
+  --sunken: #e6e5e0;
+  --ink: #101014;
+  --muted: #55555c;
+  --line: #10101424;
+  --line-strong: #10101480;
+  --accent: #1659c4;
+  --fill: #1659c4;
+  --wait: #8f4a00;
+  --wait-bg: #ffe3b8;
+  --ok: #1c6b3a;
+  --bad: #b3261e;
+  --code-keyword: #7a2db8;
+  --code-string: #1c6b3a;
+  --code-comment: #6c6c74;
+  --code-number: #a04400;
+  --code-name: #1659c4;
+  --display: Archivo, system-ui, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, monospace;
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121316;
+    --raise: #1c1e23;
+    --sunken: #272a31;
+    --ink: #f2f1ee;
+    --muted: #b3b3ba;
+    --line: #f2f1ee22;
+    --line-strong: #f2f1ee80;
+    --accent: #7fb0ff;
+    --fill: #2d6fe0;
+    --wait: #ffc978;
+    --wait-bg: #43300f;
+    --ok: #7fd6a0;
+    --bad: #ff9a92;
+    --code-keyword: #d2a4ff;
+    --code-string: #93dba9;
+    --code-comment: #9a9aa3;
+    --code-number: #ffb37a;
+    --code-name: #8fbaff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font:
+    16px/1.45 Inter,
+    system-ui,
+    sans-serif;
+  overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -webkit-text-size-adjust: 100%;
+}
+
+#root {
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+  /* No zoom after a quick second tap. */
+  touch-action: manipulation;
+}
+
+ul {
+  list-style: none;
+  padding: 0;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+/* It gets the focus only from the page, for screen readers. */
+:is(h1, h2)[tabindex='-1'] {
+  outline: none;
+}
+
+.codicon[class*='codicon-'] {
+  flex: none;
+  width: 20px;
+  font-size: 20px;
+}
+
+.dim {
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.cut {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.for-readers {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.empty {
+  padding: 24px 0;
+  color: var(--muted);
+}
+
+/* The page */
+
+.page,
+.list,
+.reader {
+  height: 100%;
+}
+
+.page {
+  position: relative;
+}
+
+.list,
+.reader {
+  display: flex;
+  flex-direction: column;
+  max-width: 760px;
+  margin: auto;
+}
+
+.reader {
+  position: absolute;
+  inset: 0;
+}
+
+/* Not "display: none", so the list keeps its scroll place. */
+.has-tab .list {
+  visibility: hidden;
+}
+
+.no-tab {
+  display: none;
+}
+
+.top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 64px;
+  padding: 12px 8px 8px 16px;
+}
+
+h1 {
+  flex: 1;
+  font: 700 27px/1.1 var(--display);
+  font-stretch: 118%;
+  letter-spacing: -0.01em;
+}
+
+.scroll {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0 16px 24px;
+}
+
+.icon-button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+
+.icon-button:active,
+.row-main:active {
+  background: var(--sunken);
+}
+
+.reader .top {
+  padding-left: 4px;
+}
+
+.reader-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.reader-name h2 {
+  font: 650 17px/1.3 var(--display);
+  font-stretch: 104%;
+}
+
+/* Windows */
+
+.window {
+  margin-bottom: 20px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--raise);
+}
+
+.window-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 60px;
+  padding: 8px 4px 8px 16px;
+  background: var(--sunken);
+}
+
+.window-name {
+  flex: 1;
+  min-width: 0;
+}
+
+.window-head h2 {
+  font: 650 17px/1.3 var(--display);
+  font-stretch: 108%;
+  overflow-wrap: anywhere;
+}
+
+.group + .group {
+  border-top: 6px solid var(--sunken);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding-right: 4px;
+}
+
+.row + .row {
+  border-top: 1px solid var(--line);
+}
+
+.row.is-open {
+  background: var(--sunken);
+}
+
+.row-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  align-self: stretch;
+  gap: 12px;
+  min-width: 0;
+  padding: 6px 8px 6px 16px;
+}
+
+.row-main .codicon {
+  color: var(--muted);
+}
+
+.row-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.is-active {
+  font-weight: 600;
+}
+
+.is-off {
+  color: var(--muted);
+}
+
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-right: 12px;
+  border-radius: 9px;
+  background: var(--ink);
+}
+
+/* Files */
+
+.list .top > .icon-button:first-child {
+  margin-left: -12px;
+}
+
+/* iOS zooms into inputs with less than 16 px. */
+.field {
+  width: 100%;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--sunken);
+  color: inherit;
+  font: inherit;
+  appearance: none;
+}
+
+.field::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.search {
+  position: relative;
+  margin-bottom: 12px;
+}
+
+.search .codicon {
+  position: absolute;
+  top: 13px;
+  left: 14px;
+  color: var(--muted);
+}
+
+.search .field {
+  padding-left: 44px;
+}
+
+.path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 8px;
+  padding: 0;
+  color: var(--muted);
+  list-style: none;
+}
+
+.path li {
+  display: flex;
+  align-items: center;
+  max-width: 100%;
+}
+
+.path li + li::before {
+  content: '/';
+}
+
+.path :is(button, span) {
+  min-width: 0;
+  padding: 0 6px;
+  overflow-wrap: anywhere;
+}
+
+.path button {
+  min-width: 44px;
+  min-height: 44px;
+  color: var(--accent);
+}
+
+.path li:first-child > * {
+  padding-left: 0;
+}
+
+.path span {
+  padding-block: 10px;
+}
+
+/* The text of a tab */
+
+.reader-text {
+  flex: 1;
+  min-height: 0;
+  background: var(--raise);
+}
+
+.code {
+  height: 100%;
+}
+
+.cut-note {
+  flex: none;
+  padding: 0 16px 8px;
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 8px max(20px, var(--safe-bottom));
+  border-top: 1px solid var(--line);
+}
+
+.tools [aria-pressed='true'] {
+  background: var(--sunken);
+  color: var(--accent);
+}
+
+.language {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 12px;
+  font-weight: 550;
+}
+
+.languages {
+  height: max(200px, 50vh);
+  margin-top: 12px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border-radius: 14px;
+  background: var(--raise);
+}
+
+.languages [aria-current] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.languages .empty,
+.languages .notice {
+  padding: 16px;
+}
+
+/* Nothing to show, or a problem */
+
+.notice {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 100%;
+  padding: 24px 16px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.notice.is-bar {
+  flex: none;
+  flex-direction: row;
+  justify-content: space-between;
+  height: auto;
+  padding: 6px 16px;
+  background: var(--wait-bg);
+  color: var(--ink);
+  text-align: left;
+}
+
+.notice-button {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 8px;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+/* Agents */
+
+.card {
+  margin-bottom: 12px;
+  padding: 4px 16px 14px;
+  border-radius: 14px;
+  background: var(--raise);
+}
+
+.card.is-waiting {
+  background: var(--wait-bg);
+}
+
+.card-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+}
+
+.card-title {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font: 650 18px/1.3 var(--display);
+  font-stretch: 106%;
+}
+
+.bar {
+  display: flex;
+  gap: 3px;
+  margin: 4px 0 10px;
+}
+
+.part {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 2px;
+  background: var(--line);
+}
+
+.part.is-whole > span {
+  display: block;
+  height: 100%;
+}
+
+.part.is-done,
+.part.is-whole > span {
+  background: var(--ok);
+}
+
+.part.is-skipped {
+  background: var(--muted);
+}
+
+.part.is-running {
+  background: var(--accent);
+}
+
+.part.is-waiting {
+  background: var(--wait);
+}
+
+.part.is-failed {
+  background: var(--bad);
+}
+
+.now {
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+  font-weight: 550;
+  white-space: pre-line;
+}
+
+.tasks {
+  margin-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.tasks li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 41px;
+  padding: 4px 0;
+}
+
+.tasks li > div {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.card a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--accent);
+  font-weight: 550;
+}
+
+.status-waiting {
+  color: var(--wait);
+}
+
+.status-running {
+  color: var(--accent);
+}
+
+.status-failed {
+  color: var(--bad);
+}
+
+.status-done {
+  color: var(--ok);
+}
+
+.status-queued,
+.status-skipped,
+.status-cancelled {
+  color: var(--muted);
+}
+
+.is-turning {
+  animation: turn 1.6s linear infinite;
+}
+
+/* Windows and Agents */
+
+.nav {
+  display: flex;
+  flex: none;
+  padding: 4px 8px max(18px, var(--safe-bottom));
+  border-top: 1px solid var(--line);
+  background: var(--raise);
+}
+
+.nav button {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 54px;
+  border-radius: 12px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.nav [aria-current] {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.badge {
+  position: absolute;
+  top: 3px;
+  left: calc(50% + 7px);
+  min-width: 18px;
+  padding: 0 4px;
+  border-radius: 9px;
+  background: var(--wait);
+  color: var(--bg);
+  font:
+    700 12px/18px Inter,
+    sans-serif;
+  text-align: center;
+}
+
+/* Sheets, buttons and messages */
+
+.shade {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: #000a;
+  animation: fade 0.15s;
+}
+
+.sheet {
+  width: 100%;
+  max-width: 760px;
+  max-height: calc(100% - 76px - env(safe-area-inset-top, 0px));
+  overflow: auto;
+  padding: 22px 16px max(28px, var(--safe-bottom));
+  border-radius: 20px 20px 0 0;
+  background: var(--bg);
+  outline: none;
+  animation: rise 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.sheet h2 {
+  margin-bottom: 8px;
+  overflow-wrap: anywhere;
+  font: 700 21px/1.25 var(--display);
+  font-stretch: 110%;
+}
+
+.sheet p {
+  margin-bottom: 18px;
+  color: var(--muted);
+}
+
+.button {
+  display: block;
+  width: 100%;
+  min-height: 50px;
+  margin-top: 10px;
+  border-radius: 13px;
+  background: var(--sunken);
+  font-weight: 600;
+  text-align: center;
+}
+
+.button.is-main {
+  background: var(--fill);
+  color: #fff;
+}
+
+.button.is-danger {
+  color: var(--bad);
+}
+
+.button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.messages {
+  position: fixed;
+  right: 16px;
+  bottom: calc(92px + var(--safe-bottom));
+  left: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  pointer-events: none;
+}
+
+/* A sheet has its buttons at the bottom, and its height leaves this place free. */
+.messages.is-top {
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+
+/* Easy to see on the dark shade. */
+.is-top .toast {
+  background: var(--raise);
+  color: var(--ink);
+}
+
+.toast {
+  width: 100%;
+  max-width: 480px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--bg);
+  overflow-wrap: anywhere;
+  animation: rise 0.2s;
+}
+
+/* Before the list */
+
+.sign-in {
+  height: 100%;
+  max-width: 440px;
+  margin: auto;
+  overflow: auto;
+  padding: 48px 16px max(28px, var(--safe-bottom));
+}
+
+.sign-in h1 {
+  margin-bottom: 12px;
+}
+
+.sign-in label {
+  display: block;
+  margin: 20px 0 6px;
+  font-weight: 550;
+}
+
+/* iOS zooms into inputs with less than 16 px. */
+.sign-in input {
+  width: 100%;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 1px solid var(--line-strong);
+  border-radius: 13px;
+  background: var(--raise);
+  color: inherit;
+  font: inherit;
+}
+
+.problem {
+  min-height: 24px;
+  margin: 14px 0;
+  color: var(--bad);
+}
+
+.waiting-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  color: var(--muted);
+}
+
+@media (min-width: 900px) {
+  .page {
+    display: grid;
+    grid-template-columns: 400px minmax(0, 1fr);
+  }
+
+  .list,
+  .reader {
+    position: static;
+    width: 100%;
+    min-height: 0;
+    max-width: none;
+    margin: 0;
+  }
+
+  .list {
+    border-right: 1px solid var(--line);
+  }
+
+  .has-tab .list {
+    visibility: visible;
+  }
+
+  .no-tab {
+    display: grid;
+    place-items: center;
+  }
+
+  .shade {
+    align-items: center;
+  }
+
+  .sheet {
+    max-width: 480px;
+    max-height: calc(100% - 152px);
+    padding-bottom: 22px;
+    border-radius: 20px;
+  }
+}
+
+@keyframes turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes fade {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise {
+  from {
+    transform: translateY(40px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+  }
+}

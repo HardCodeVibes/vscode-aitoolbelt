@@ -46,6 +46,8 @@
     "../progress/types.ts",
     "../prompts/protocol.ts",
     "../prompts/template.ts",
+    "../remote/protocol.ts",
+    "../remote/types.ts",
     "../tables/protocol.ts",
     "../workflows/compare.ts",
     "../workflows/ids.ts",

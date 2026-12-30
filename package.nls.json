@@ -47,5 +47,10 @@
   "customEditor.httpWorkflows.displayName": "API Workflows",
   "command.openWorkflowsAsJson.title": "Open workflows as JSON",
   "command.createWorkflowsFile.title": "Create workflows file",
-  "command.showWorkflowReviews.title": "Show workflows from agents"
+  "command.showWorkflowReviews.title": "Show workflows from agents",
+  "command.openRemoteControl.title": "Open remote control",
+  "command.stopRemoteControl.title": "Stop remote control",
+  "configuration.remoteControl.port.description": "The first port that the remote control tries. When it is in use, the next free one is taken. A change works from the next start of the remote control.",
+  "configuration.remoteControl.https.description": "Use HTTPS with a self-signed certificate for the remote control in the local network. The browser shows a warning on the first visit.",
+  "configuration.remoteControl.autoStart.description": "Start the remote control with VS Code. You must have started it once with **AI Tools: Open remote control**, because it needs a password."
 }

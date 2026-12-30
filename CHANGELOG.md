@@ -4,6 +4,24 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.8.0] - 2026-12-30
+
+### Added
+
+- **Remote control:** a web page for your phone shows all VS Code windows of your computer: open tabs with their text, files, and
+  the progress of your agents. You can open files and close tabs. It is off until you run **AI Tools: Open remote control** and
+  start it. See [Remote Control](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Remote-Control).
+- **Sign in with a QR code:** it works once and for 5 minutes. Or use your user name and a password that you set for the remote
+  control. A password is always needed.
+- **In the local network** the page uses HTTPS with a self-signed certificate. The browser shows a warning on the first visit, and
+  you can compare the fingerprint.
+- **Over the internet** the page uses the port forwarding of VS Code, which needs a GitHub login.
+- **Safe closing:** the phone asks before it closes a tab. A file with unsaved changes is saved first.
+- **AI Tools: Stop remote control** stops it for all windows. The page in VS Code lists the signed-in devices, and you can sign them
+  out there.
+- **Three settings:** `aitoolbelt.remoteControl.port` (default 21071), `aitoolbelt.remoteControl.https` (on) and
+  `aitoolbelt.remoteControl.autoStart` (off).
+
 ## [1.7.0] - 2026-12-29
 
 ### Added

@@ -47,6 +47,21 @@ At the end, the agent can write a handover: what is done, what needs your attent
 decisions and next steps. Ask your agent, for example: _"Report your progress in VS Code, and write a
 handover at the end."_
 
+### Remote control
+
+![Start the remote control, sign in on a phone, read an open file and see that an agent waits for an answer](media/demos/remote-control.gif)
+
+See your VS Code windows on your phone: open tabs with their text, files, and the progress of your agents. Run
+**AI Tools: Open remote control**, choose who can reach it, set a password and scan the QR code. You can open files and
+close tabs, but not edit or answer an agent.
+
+- **Off by default:** the server runs only after you start it, or with the setting `aitoolbelt.remoteControl.autoStart`.
+- **In the local network** it uses HTTPS with a self-signed certificate, so the browser shows a warning on the first visit.
+- **Over the internet** it uses the port forwarding of VS Code, which needs a GitHub login.
+
+> A signed-in device can read all open tabs and all files in the folders of your windows. Sign in only on your own devices.
+> See [Remote Control](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Remote-Control) for security and limits.
+
 ### Kanban boards
 
 ![Drag a card on a Kanban board, let the agent add two cards and open one of them](media/demos/boards.gif)
@@ -250,6 +265,8 @@ Containers). In a remote window, Docker must run on the remote machine.
 | AI Tools: Open coding sessions       | Lists and resumes sessions of all agents       |
 | AI Tools: Update coding environment  | Updates the installed agents                   |
 | AI Tools: Show AI progress           | Shows the tasks of all agents                  |
+| AI Tools: Open remote control        | Shows your windows on your phone               |
+| AI Tools: Stop remote control        | Stops the remote control for all windows       |
 | AI Tools: Create board               | Creates a new Kanban board                     |
 | AI Tools: Open board                 | Opens a board of a coding environment          |
 | AI Tools: Open board as JSON         | Shows a board as text                          |
@@ -275,6 +292,7 @@ See the [wiki](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki) for deta
 [Open Coding Environment](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Open-Coding-Environment),
 [VS Code Bridge](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/VS-Code-Bridge),
 [AI Progress](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/AI-Progress),
+[Remote Control](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Remote-Control),
 [Boards](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Boards),
 [Design Mockups](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Design-Mockups),
 [Prompt Templates](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Prompt-Templates),

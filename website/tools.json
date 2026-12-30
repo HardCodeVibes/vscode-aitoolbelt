@@ -25,6 +25,15 @@
       "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M10 10h44v44H10z\"/><path fill=\"none\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"m17 23 4 4 7-8M34 23h13M17 41l4 4 7-8M34 41h13\"/>"
     },
     {
+      "id": "remote-control",
+      "name": "Remote control",
+      "section": "agents",
+      "text": "Open a page on your phone and see your VS Code windows, their files and which agent waits for you. It is off until you start it.",
+      "color": "#4d8dff",
+      "crop": [510, 0, 450],
+      "icon": "<path fill=\"#f2f1ee\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M8 12h34v28H8zM36 22h20v34H36z\"/><path fill=\"none\" stroke=\"#101014\" stroke-width=\"4\" stroke-linejoin=\"round\" d=\"M16 48h12M15 22h14M15 30h9M43 48h6\"/>"
+    },
+    {
       "id": "boards",
       "name": "Kanban boards",
       "section": "agents",

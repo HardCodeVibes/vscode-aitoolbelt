@@ -1,0 +1,262 @@
+/*
+ * Copyright 2026 Marcel Joachim Kloubert <marcel@kloubert.dev>
+ * Licensed under the MIT License. See LICENSE in the project root for details.
+ * SPDX-License-Identifier: MIT
+ */
+
+/* Page "Remote Control". Only VS Code theme variables, but the QR code is always black on white. */
+
+:root {
+  --line: var(--vscode-widget-border, var(--vscode-panel-border));
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  color: var(--vscode-foreground);
+  background: var(--vscode-editor-background);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+  line-height: 1.5;
+}
+
+main {
+  max-width: 960px;
+  padding: 28px 36px;
+  overflow-wrap: anywhere;
+}
+
+h1,
+h2,
+p,
+ol {
+  margin: 0;
+}
+
+header {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+h1 {
+  flex: 1;
+  font-size: 1.7em;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+main > h1 {
+  margin-bottom: 4px;
+}
+
+h2 {
+  font-size: 1em;
+  font-weight: 600;
+}
+
+.dim {
+  color: var(--vscode-descriptionForeground);
+}
+
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+main > .buttons {
+  margin-top: 18px;
+}
+
+.note {
+  margin-top: 18px;
+  padding: 8px 12px;
+  border-left: 3px solid var(--vscode-textLink-foreground);
+  background: var(--vscode-textBlockQuote-background);
+}
+
+.note.is-warning {
+  border-left-color: var(--vscode-editorWarning-foreground);
+}
+
+.note vscode-button {
+  margin-top: 8px;
+}
+
+:focus-visible {
+  outline: 1px solid var(--vscode-focusBorder);
+  outline-offset: 1px;
+}
+
+/* ---------- tabs ---------- */
+
+.tabs {
+  display: flex;
+  gap: 20px;
+  margin: 22px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.tabs button {
+  padding: 8px 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--vscode-panelTitle-inactiveForeground, var(--vscode-descriptionForeground));
+  background: none;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tabs button:hover,
+.tabs button[aria-selected='true'] {
+  color: var(--vscode-panelTitle-activeForeground, var(--vscode-foreground));
+}
+
+.tabs button[aria-selected='true'] {
+  border-bottom-color: var(--vscode-panelTitle-activeBorder, var(--vscode-focusBorder));
+}
+
+.two {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 24px 32px;
+  align-items: flex-start;
+}
+
+/* A theme must not change these colors: phones read black on white best. */
+.qr {
+  flex: none;
+  width: 264px;
+  max-width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  forced-color-adjust: none;
+}
+
+.qr svg {
+  display: block;
+  width: 100%;
+}
+
+.facts {
+  flex: 1 1 300px;
+  min-width: 0;
+  max-width: 70ch;
+}
+
+.facts > * + * {
+  margin-top: 12px;
+}
+
+.facts > .address {
+  margin-top: 6px;
+}
+
+.facts > .address + .buttons {
+  margin-top: 10px;
+}
+
+.facts ol {
+  padding-left: 22px;
+}
+
+.facts li + li {
+  margin-top: 4px;
+}
+
+.address {
+  padding: 9px 10px;
+  border-radius: 3px;
+  background: var(--vscode-textCodeBlock-background);
+  font-family: var(--vscode-editor-font-family);
+  font-size: 1.08em;
+  user-select: all;
+}
+
+.codicon-loading {
+  vertical-align: text-bottom;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .codicon-modifier-spin {
+    animation: none;
+  }
+}
+
+/* ---------- security ---------- */
+
+section {
+  margin-top: 26px;
+}
+
+table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: 9px 12px 9px 0;
+  border-top: 1px solid var(--line);
+  font-weight: normal;
+  text-align: left;
+  vertical-align: top;
+}
+
+/* "overflow-wrap" of the page would break these short words. */
+th {
+  white-space: nowrap;
+}
+
+td:last-child {
+  padding-right: 0;
+  overflow-wrap: normal;
+  text-align: right;
+}
+
+/* Two groups per line, or one when there is less room. */
+.fingerprint {
+  margin-top: 4px;
+  color: var(--vscode-descriptionForeground);
+  font-size: 0.9em;
+}
+
+.fingerprint code {
+  display: block;
+  max-width: 51ch;
+  padding: 0;
+  color: inherit;
+  background: none;
+  font-family: var(--vscode-editor-font-family);
+  font-size: 1em;
+  user-select: text;
+}
+
+/* A margin and no space or box, because a copy would get spaces or line breaks. */
+.fingerprint span {
+  margin-right: 1ch;
+  white-space: nowrap;
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  color: var(--vscode-textLink-foreground);
+  background: none;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.link:hover {
+  color: var(--vscode-textLink-activeForeground);
+  text-decoration: underline;
+}

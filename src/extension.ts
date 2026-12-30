@@ -90,6 +90,12 @@ import {
   openHandover,
   openHandoverAsJson,
 } from './commands/handoverCommands';
+import {
+  OPEN_REMOTE_CONTROL_COMMAND_ID,
+  STOP_REMOTE_CONTROL_COMMAND_ID,
+  openRemoteControl,
+  stopRemoteControl,
+} from './commands/remoteCommands';
 import { registerEnvironmentContext } from './environment/detection';
 import { setBeforeAgentStarts } from './environment/openFlow';
 import { resumePendingSetup } from './environment/setupFlow';
@@ -99,6 +105,7 @@ import { registerProgressView } from './progress/progressView';
 import { ProgressStore } from './progress/store';
 import { registerPromptLanguageFeatures } from './prompts/languageFeatures';
 import { registerPromptEditor } from './prompts/promptEditor';
+import { RemoteManager } from './remote/remoteManager';
 import { registerTableEditors } from './tables/tableEditor';
 import { registerAgentUi, showAgentReviews } from './workflows/agent/agentUi';
 import { getRunRequests, getSuggestions } from './workflows/agent/workflowTools';
@@ -133,6 +140,9 @@ export function activate(context: vscode.ExtensionContext): void {
   const bridge = new BridgeManager(context, progress, boards, workflows);
   context.subscriptions.push(progress, bridge, boards, workflows.service);
   const progressView = registerProgressView(context, progress);
+  // The page for phones: this window shows its tabs there while the remote control is on.
+  const remote = new RemoteManager(context, progress);
+  context.subscriptions.push(remote);
   setBeforeAgentStarts((folder) => bridgeOnOpen(context, bridge, folder));
 
   context.subscriptions.push(
@@ -227,6 +237,12 @@ export function activate(context: vscode.ExtensionContext): void {
     ),
     vscode.commands.registerCommand(SHOW_WORKFLOW_REVIEWS_COMMAND_ID, () =>
       runSafely(showAgentReviews),
+    ),
+    vscode.commands.registerCommand(OPEN_REMOTE_CONTROL_COMMAND_ID, () =>
+      runSafely(() => openRemoteControl(context, remote)),
+    ),
+    vscode.commands.registerCommand(STOP_REMOTE_CONTROL_COMMAND_ID, () =>
+      runSafely(() => stopRemoteControl(remote)),
     ),
     // The bundler Worker of AI apps stops with the extension.
     { dispose: disposeBundler },

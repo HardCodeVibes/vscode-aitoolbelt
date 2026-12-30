@@ -811,7 +811,9 @@ describe('run', () => {
     expect(tab.last('runs')?.lines).toEqual([run?.line]);
     expect(await storedRuns()).toEqual([run?.line]);
     expect(count(tab, 'running')).toBeGreaterThan(1);
-    expect(tab.posted.at(-1)).toEqual({ type: 'idle' });
+    // The view can load the file again after the review, so "idle" is not always the last message.
+    const states = tab.posted.filter(({ type }) => type === 'running' || type === 'idle');
+    expect(states.at(-1)).toEqual({ type: 'idle' });
     expect(JSON.stringify(tab.posted)).not.toContain(SECRET);
   });
 

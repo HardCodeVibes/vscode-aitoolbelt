@@ -12,6 +12,7 @@
 !dist/micropython.wasm
 !dist/webview/*.js
 !dist/webview/*.css
+!dist/remote/**
 !dist/THIRD-PARTY-NOTICES.txt
 !dist/codicons/**
 !package.json

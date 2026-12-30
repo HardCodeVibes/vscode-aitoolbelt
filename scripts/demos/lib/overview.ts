@@ -18,7 +18,7 @@ export interface OverviewPart {
 }
 
 /** Longest time of the overview. */
-export const MAX_OVERVIEW_MS = 120_000;
+export const MAX_OVERVIEW_MS = 150_000;
 
 /** Look at the GIF after each new recording: the times of a recording can move a little. */
 export const OVERVIEW: readonly OverviewPart[] = [
@@ -54,6 +54,16 @@ export const OVERVIEW: readonly OverviewPart[] = [
     id: 'ai-progress',
     caption: 'Follow the tasks of an agent and read its handover',
     ranges: [[1.4, 21.2]],
+  },
+  {
+    id: 'remote-control',
+    caption: 'See all windows and waiting agents on your phone',
+    ranges: [
+      [4, 6.9],
+      [9, 10.6],
+      [12.5, 19.4],
+      [21, 30.9],
+    ],
   },
   {
     id: 'boards',

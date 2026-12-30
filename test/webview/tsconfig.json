@@ -26,6 +26,8 @@
     "../../src/progress/protocol.ts",
     "../../src/progress/types.ts",
     "../../src/prompts/protocol.ts",
-    "../../src/prompts/template.ts"
+    "../../src/prompts/template.ts",
+    "../../src/remote/protocol.ts",
+    "../../src/remote/types.ts"
   ]
 }

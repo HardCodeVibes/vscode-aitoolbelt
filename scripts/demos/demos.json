@@ -195,6 +195,15 @@
         "tool:vscode_run_workflow",
         "tool:vscode_submit_workflow"
       ]
+    },
+    {
+      "id": "remote-control",
+      "title": "Remote control",
+      "alt": "Start the remote control, sign in on a phone, read an open file and see that an agent waits for an answer",
+      "wikiPage": "Remote-Control",
+      "agent": true,
+      "poster": 28,
+      "covers": ["command:aitoolbelt.openRemoteControl", "command:aitoolbelt.stopRemoteControl"]
     }
   ],
   "exceptions": [

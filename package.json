@@ -2,7 +2,7 @@
   "name": "vscode-aitoolbelt",
   "displayName": "AI ToolBelt",
   "description": "AI ToolBelt for Visual Studio Code: create safe Docker coding environments for AI agents like Claude Code, opencode and pi.",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "publisher": "mkloubert",
   "author": {
     "name": "Marcel Joachim Kloubert",
@@ -557,6 +557,16 @@
         "command": "aitoolbelt.showWorkflowReviews",
         "title": "%command.showWorkflowReviews.title%",
         "category": "%command.category%"
+      },
+      {
+        "command": "aitoolbelt.openRemoteControl",
+        "title": "%command.openRemoteControl.title%",
+        "category": "%command.category%"
+      },
+      {
+        "command": "aitoolbelt.stopRemoteControl",
+        "title": "%command.stopRemoteControl.title%",
+        "category": "%command.category%"
       }
     ],
     "taskDefinitions": [
@@ -668,6 +678,10 @@
         {
           "command": "aitoolbelt.openWorkflowsAsJson",
           "when": "activeCustomEditorId == aitoolbelt.httpWorkflows"
+        },
+        {
+          "command": "aitoolbelt.stopRemoteControl",
+          "when": "aitoolbelt.remoteControlOn"
         }
       ],
       "editor/context": [
@@ -791,6 +805,26 @@
           "type": "boolean",
           "default": false,
           "markdownDescription": "%configuration.apps.hotReload.description%"
+        },
+        "aitoolbelt.remoteControl.port": {
+          "type": "integer",
+          "default": 21071,
+          "minimum": 1024,
+          "maximum": 65535,
+          "scope": "machine",
+          "markdownDescription": "%configuration.remoteControl.port.description%"
+        },
+        "aitoolbelt.remoteControl.https": {
+          "type": "boolean",
+          "default": true,
+          "scope": "machine",
+          "markdownDescription": "%configuration.remoteControl.https.description%"
+        },
+        "aitoolbelt.remoteControl.autoStart": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "markdownDescription": "%configuration.remoteControl.autoStart.description%"
         }
       }
     }
@@ -845,6 +879,7 @@
     "@codemirror/lang-json": "6.0.2",
     "@codemirror/lang-python": "6.2.1",
     "@codemirror/language": "6.13.1",
+    "@codemirror/language-data": "6.5.2",
     "@codemirror/search": "6.7.3",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.5",
@@ -868,8 +903,10 @@
     "react-dom": "19.3.1",
     "react-markdown": "10.1.0",
     "remark-gfm": "4.0.1",
+    "selfsigned": "5.5.0",
     "sevenzip-wasm": "26.6.0",
     "sucrase": "3.35.1",
+    "uqr": "0.1.3",
     "yaml": "2.9.1",
     "zod": "4.6.7"
   },

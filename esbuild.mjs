@@ -14,14 +14,16 @@
 // - scriptWorker.mjs the Worker that runs one script of a workflow (Node.js, ES module)
 // - quickjs.wasm, micropython.wasm  the engines of the scripts (WebAssembly, copied)
 // - webview/*        the React WebViews (browser)
+// - remote/*         the page of the remote control for phones (browser), with its fonts
 // - codicons/*       the codicon font for the WebViews
 // - THIRD-PARTY-NOTICES.txt  the licenses of all npm packages in these files (not with --watch)
-import { cpSync, mkdirSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
 
 import * as esbuild from 'esbuild';
 
 import { bundledPackages, thirdPartyNotices } from './scripts/build/notices.ts';
+import { copyFontLicenses, remotePageOptions } from './scripts/build/remotePage.ts';
 import { copyEngines, ENGINE_PACKAGES, scriptWorkerOptions } from './scripts/build/scriptWorker.ts';
 
 const production = process.argv.includes('--production');
@@ -134,6 +136,8 @@ const builds = [
       'workflow-review-style': 'src/webview/workflowReview/workflowReview.css',
       board: 'src/webview/board/main.tsx',
       'board-style': 'src/webview/board/board.css',
+      remote: 'src/webview/remote/main.tsx',
+      'remote-style': 'src/webview/remote/remote.css',
     },
     format: 'iife',
     platform: 'browser',
@@ -157,6 +161,12 @@ const builds = [
     sourcemap: false,
     minify: true,
   },
+  {
+    ...common,
+    ...remotePageOptions('.'),
+    outdir: 'dist/remote',
+    define: { 'process.env.NODE_ENV': production ? '"production"' : '"development"' },
+  },
 ];
 
 mkdirSync('dist', { recursive: true });
@@ -168,6 +178,10 @@ mkdirSync('dist/sevenzip', { recursive: true });
 for (const file of ['sevenzip-wasm.js', 'sevenzip-wasm.wasm', 'LICENSE']) {
   cpSync(`node_modules/sevenzip-wasm/${file}`, `dist/sevenzip/${file}`);
 }
+
+// The names of some parts have a hash, so files of older builds would stay.
+rmSync('dist/remote', { recursive: true, force: true });
+copyFontLicenses('.', 'dist/remote');
 
 mkdirSync('dist/codicons', { recursive: true });
 for (const file of ['codicon.css', 'codicon.ttf']) {

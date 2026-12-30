@@ -20,7 +20,7 @@ function taskView(task: ProgressTask, now: number): TaskView {
   };
 }
 
-function cardView(record: ProgressRecord, showAgent: boolean, now: number): CardView {
+export function cardView(record: ProgressRecord, showAgent: boolean, now: number): CardView {
   const current = currentTask(record);
   return {
     id: record.id,

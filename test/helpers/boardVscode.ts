@@ -255,12 +255,15 @@ export async function openDocument(uri: FakeUri): Promise<FakeDocument> {
 export function fakeVscode(): Record<string, unknown> {
   const base = progressVscode() as {
     workspace: { fs: object };
-    window: { showWarningMessage: unknown };
+    window: { showWarningMessage: unknown; createStatusBarItem: unknown };
   } & Record<string, unknown>;
   return {
     ...base,
     ...{ EndOfLine, Position, Range, TextDocumentChangeReason, WorkspaceEdit },
-    window: { showWarningMessage: base.window.showWarningMessage },
+    window: {
+      showWarningMessage: base.window.showWarningMessage,
+      createStatusBarItem: base.window.createStatusBarItem,
+    },
     workspace: {
       get isTrusted() {
         return progressHost.trusted;

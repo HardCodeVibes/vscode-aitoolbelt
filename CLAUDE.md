@@ -35,6 +35,7 @@ It also has Kanban boards: a custom editor for `.ai-board` files, three commands
 It also has an API client: a custom editor for OpenAPI files (JSON, YAML) and two commands.
 It also has API workflows: a mode of the API client, a custom editor for `.http-workflows` files and two commands.
 It also has API tools for agents: six MCP tools, pages for suggestions and run requests, and one command.
+It also has a remote control: a web page for phones that shows all VS Code windows of a computer, a page in VS Code and two commands.
 
 ### Features
 
@@ -68,6 +69,8 @@ It also has API tools for agents: six MCP tools, pages for suggestions and run r
 | AI Tools: Create workflows file      | `aitoolbelt.createWorkflowsFile`     |
 | AI Tools: Open workflows as JSON     | `aitoolbelt.openWorkflowsAsJson`     |
 | AI Tools: Show workflows from agents | `aitoolbelt.showWorkflowReviews`     |
+| AI Tools: Open remote control        | `aitoolbelt.openRemoteControl`       |
+| AI Tools: Stop remote control        | `aitoolbelt.stopRemoteControl`       |
 
 Update this table, `README.md`, `CHANGELOG.md` and the wiki when you add or change a feature. Check the
 website too (section 8, "The website").
@@ -301,6 +304,22 @@ src/
     progressTools.ts           the tools: trust, order of the calls, limits, handover
     windowFocus.ts             brings the window or the terminal of an agent to the front
     progressView.ts            WebView view, number on the icon, status bar item
+  remote/                      remote control: web page for phones, one server per computer
+    types.ts, protocol.ts      pure: types and limits; messages and texts of both pages
+    election.ts, addresses.ts, paths.ts, cards.ts
+                               pure: who is the host, network addresses, path rules, progress cards
+    access.ts, password.ts     sessions, codes, wrong tries, host and origin, hash (no vscode)
+    certificate.ts, listener.ts, qrCode.ts
+                               certificate, HTTP and HTTPS on one port, QR code (no vscode)
+    remoteProblem.ts, errorText.ts
+                               problems of the modules without vscode (pure), their texts for the user
+    store.ts                   state, windows, sessions and codes as files, lock files (node:fs)
+    messages.ts, windowApi.ts  checks of requests, internal API between the windows (no vscode)
+    hostApi.ts                 public API of the host: page, login, windows, events (no vscode)
+    tabs.ts, files.ts          tabs, text and close; browse, find and open files
+    remoteManager.ts           start, stop, takeover, network address, status bar
+    questions.ts, tunnel.ts    native questions, port forwarding of VS Code
+    remotePanel.ts             page "Remote Control" in VS Code
   boards/                      Kanban boards (.ai-board, tools vscode_*_board*)
     types.ts                   pure: types, limits and labels (imports nothing)
     format.ts, jsonLoss.ts     pure: read, check and write the JSON, smallest text change
@@ -456,6 +475,8 @@ src/
     table/                     "Table Editor" UI (grid, toolbar, sheets, cell editor)
     progress/                  "AI Progress" UI (cards)
     handover/                  "Handover" UI
+    remote/                    "Remote Control" UI in VS Code
+    phone/                     page of the remote control in a browser, own style, built to dist/remote/
     board/                     "Board" UI (rows, cards, dialog, drag and drop)
     api/                       "API Client" UI (endpoints, request, fields, response, history)
       workflows/               UI of the workflows, also in the editor "API Workflows"
@@ -471,6 +492,7 @@ test/                          Vitest unit tests (*.test.ts) for pure modules
 scripts/                       build helper scripts
   build/notices.ts             makes the text of dist/THIRD-PARTY-NOTICES.txt
   build/scriptWorker.ts        packages and files of both script engines
+  build/remotePage.ts          build options and fonts of dist/remote/
   demos/                       records the demo GIFs (see section 8, "Demo GIFs")
     overview.ts                makes overview.gif from the last recordings
     demos.json                 list of the demos and what they cover, exceptions, pending recordings
@@ -500,7 +522,8 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   external), `dist/collector.js` (Node.js, runs in the container), `dist/bridge.js`,
   `dist/appBundler.js` (Worker of the app bundler, esbuild-wasm inside), `dist/archiveWorker.js`
   (Worker of 7-Zip), `dist/tableWorker.js` (Worker of the table readers), `dist/scriptWorker.mjs` (Worker of
-  the workflow scripts, ES module), `dist/webview/*` (browser)
+  the workflow scripts, ES module), `dist/webview/*` (browser), `dist/remote/` (the page for phones, ES modules in
+  parts, with the fonts of the website and their licenses)
   and copies the codicon font to `dist/codicons/`,
   `esbuild.wasm`, `quickjs.wasm` and `micropython.wasm` to `dist/` and `sevenzip-wasm` (JS, WASM, license) to `dist/sevenzip/`. It writes the
   licenses of all bundled npm packages to `dist/THIRD-PARTY-NOTICES.txt`. Runtime npm
@@ -530,6 +553,11 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   mockups, the API client and the files of agents (`src/environment/agentFiles.ts`: boards and workflows) may use
   `realpath` and `stat` of `node:fs`, because `vscode.workspace.fs` cannot resolve links.
   The Worker of the workflow scripts may use `node:fs` to read its two WASM files.
+  The remote control may use `node:fs` for its files in the global storage (`src/remote/store.ts`: lock files need the
+  flag `wx`), to read its own page (`src/remote/hostApi.ts`), and for path checks (`src/remote/files.ts`: `realpath`).
+- **The remote control talks to strangers.** The host MUST check each request as if a stranger sent it, and the window MUST check
+  it again. It MUST NEVER listen on all interfaces, and a password is ALWAYS needed. Before the login, it MUST NOT show a name of a
+  user, a window or the computer. Passwords, codes, session keys, tokens and private keys MUST NEVER be in a log or an error text.
 - **Never use `unzipper` or the `stream` API of ExcelJS.** ExcelJS 4.4.0 brings an `unzipper` with a
   security hole (GHSA-2756-j7rr-9464: a prepared ZIP file can write outside of the target folder).
   Read Excel files with `workbook.xlsx.load` and ZIP files with `fflate`. ESLint checks the imports.
@@ -700,7 +728,7 @@ update README, CHANGELOG and wiki.
 - `test/changelog.test.ts` checks `CHANGELOG.md`: versions newest first, no "### " heading twice in one version.
 - `.vscodeignore` is an allowlist: only `dist/extension.js`, `dist/collector.js`,
   `dist/bridge.js`, `dist/appBundler.js`, `dist/esbuild.wasm`, `dist/archiveWorker.js`,
-  `dist/sevenzip/`, `dist/tableWorker.js`, `dist/scriptWorker.mjs`, `dist/quickjs.wasm`, `dist/micropython.wasm`, `dist/webview/*.js`, `dist/webview/*.css`,
+  `dist/sevenzip/`, `dist/tableWorker.js`, `dist/scriptWorker.mjs`, `dist/quickjs.wasm`, `dist/micropython.wasm`, `dist/webview/*.js`, `dist/webview/*.css`, `dist/remote/`,
   `dist/THIRD-PARTY-NOTICES.txt`, `dist/codicons/`, `package.json`,
   `package.nls.json`,
   `README.md`, `CHANGELOG.md`, `LICENSE` and the needed icons go into the `.vsix` file.
@@ -756,7 +784,7 @@ in `scripts/demos/`. How to record: wiki page Development.
 - Keep the GIFs small: a window of 960 x 540, shown 1:1, about 10 to 30 seconds, at most 3 MB each and
   20 MB together.
 - Exception: `overview.gif` shows the most important features for pages outside of this project. It is
-  960 x 580 (the window and a line with a caption below it) and at most 2 minutes long. It has no entry in
+  960 x 580 (the window and a line with a caption below it) and at most 2.5 minutes long. It has no entry in
   `demos.json`, no poster, and is not in `README.md`, the wiki or the website. `npm run demos:overview`
   makes it from the last recordings. Its parts are in `scripts/demos/lib/overview.ts`.
 
@@ -785,6 +813,18 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-30 | Demo GIFs: `overview.gif` may be up to 2.5 minutes long, so that it can show the remote control.                                                                                                                                        |
+| 2026-12-30 | Remote control: the page shows the full SHA-256 fingerprint of the certificate. A part of it is no protection.                                                                                                                          |
+| 2026-12-30 | Remote control: a session needs two keys, a cookie and a key in the storage of the page (header `X-Remote-Key`). Browsers send a cookie to all ports of a computer.                                                                     |
+| 2026-12-30 | Remote control: a new QR code ends the code before it.                                                                                                                                                                                  |
+| 2026-12-29 | Remote control: one server per computer (machine). It shows only the windows of this computer, not those of others.                                                                                                                     |
+| 2026-12-29 | Remote control: one window is the host, and others take over the same port. No own background process.                                                                                                                                  |
+| 2026-12-29 | Remote control: layout A of the page for phones. All windows with their tabs are on one page, "Agents" is the second area.                                                                                                              |
+| 2026-12-29 | Remote control: a password is always needed, also with "This Computer Only". Containers can reach the loopback address of the host.                                                                                                     |
+| 2026-12-29 | Remote control: it listens on loopback, and on one chosen network address after the user agrees. Never on all interfaces. The rule of the bridge stays as it is.                                                                        |
+| 2026-12-29 | Remote control: the page in the browser has its own style, that of the website. A browser does not have the theme of VS Code (exception to rule 7 in section 2).                                                                        |
+| 2026-12-29 | Remote control: `node:fs` is allowed for its files in the global storage and for path checks (`realpath`).                                                                                                                              |
+| 2026-12-29 | Remote control: server-sent events, no WebSockets. Safari can refuse WebSockets with a self-signed certificate.                                                                                                                         |
 | 2026-12-29 | API client: files are sent with the own type `upload`. `file` stays text.                                                                                                                                                               |
 | 2026-12-29 | API client: `multipart/form-data` without a `boundary` has form lines (`name=value`, `;type=`). With a `boundary`, the body is sent as it is written.                                                                                   |
 | 2026-12-29 | API client and workflows: all files and texts of one body together have at most 50 MB.                                                                                                                                                  |
