@@ -77,6 +77,77 @@ describe('requests', () => {
     expect([target, sent?.body]).toEqual(['/api/windows/w1/tabs/t1/open', '{"src":"b.md"}']);
   });
 
+  it('asks for a screen and closes a terminal by its id', async () => {
+    answer(200, { version: 'v-1' });
+    expect(await client.screen('w/1', 't/1')).toEqual({ version: 'v-1' });
+    answer(200, {});
+    await client.screen('w1', 't1', 'v-1');
+    answer(204);
+    await client.closeTerminal('w1', 't1');
+    expect(request.mock.calls.map(([url]) => url)).toEqual([
+      '/api/windows/w%2F1/terminals/t%2F1/screen',
+      '/api/windows/w1/terminals/t1/screen?since=v-1',
+      '/api/windows/w1/terminals/t1/close',
+    ]);
+    const [, closing] = request.mock.lastCall ?? [];
+    expect([closing?.method, closing?.body]).toEqual(['POST', '{}']);
+  });
+
+  it('sends a text and a key one time, also without an answer', async () => {
+    answer(204);
+    await client.sendText('w/1', 't/1', 'Grüße\n"zwei"');
+    answer(204);
+    await client.sendKey('w1', 't1', 'interrupt');
+    expect(request.mock.calls.map(([url, init]) => [url, init?.method, init?.body])).toEqual([
+      ['/api/windows/w%2F1/terminals/t%2F1/text', 'POST', '{"text":"Grüße\\n\\"zwei\\""}'],
+      ['/api/windows/w1/terminals/t1/key', 'POST', '{"key":"interrupt"}'],
+    ]);
+    request.mockClear();
+    request.mockRejectedValue(new TypeError('Failed to fetch'));
+    await expect(client.sendText('w1', 't1', 'a')).rejects.toMatchObject({ error: 'offline' });
+    expect(request).toHaveBeenCalledTimes(1);
+    request.mockReset();
+    answer(403, { error: 'input-off' });
+    await expect(client.sendKey('w1', 't1', 'up')).rejects.toMatchObject({ error: 'input-off' });
+  });
+
+  it('sends pictures with a text, and gives them more time', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    answer(204);
+    await client.sendText('w1', 't1', '', ['/9j/', 'iVBO']);
+    expect(request.mock.lastCall?.[1]?.body).toBe('{"text":"","images":["/9j/","iVBO"]}');
+    expect(timeout).toHaveBeenLastCalledWith(120_000);
+    answer(204);
+    await client.sendText('w1', 't1', 'a', []);
+    expect(request.mock.lastCall?.[1]?.body).toBe('{"text":"a"}');
+    expect(timeout).toHaveBeenLastCalledWith(30_000);
+    answer(422, { error: 'no-image' });
+    await expect(client.sendText('w1', 't1', 'a', ['x'])).rejects.toMatchObject({
+      error: 'no-image',
+    });
+    answer(429, { error: 'wait' });
+    await expect(client.sendText('w1', 't1', 'a', ['x'])).rejects.toMatchObject({ error: 'wait' });
+    answer(413, { error: 'too-large' });
+    await expect(client.sendText('w1', 't1', 'a', ['x'])).rejects.toMatchObject({
+      error: 'too-large',
+    });
+  });
+
+  it('ends a request for a screen that nobody waits for', async () => {
+    request.mockImplementationOnce(
+      (_url, init) =>
+        new Promise((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        }),
+    );
+    const end = new AbortController();
+    const asked = client.screen('w1', 't1', undefined, end.signal);
+    end.abort();
+    await expect(asked).rejects.toMatchObject({ error: 'offline' });
+  });
+
   it('turns failures into errors', async () => {
     answer(401, { error: 'signed-out' });
     await expect(client.state()).rejects.toBeInstanceOf(SignedOutError);

@@ -117,6 +117,56 @@ describe('state', () => {
   });
 });
 
+describe('input in terminals', () => {
+  const file = (): string => path.join(folder, 'input.json');
+
+  it('is off without a file, and with a broken one', async () => {
+    expect(await store.isInputAllowed()).toBe(false);
+    await store.writeInputAllowed(true);
+    for (const text of ['', '{', '{}', '"true"', '1', '[true]', 'null', 'false']) {
+      await fs.writeFile(file(), text);
+      expect(await store.isInputAllowed(), text).toBe(false);
+    }
+  });
+
+  it('stays on after a stop, and each window sees a change at once', async () => {
+    const other = new RemoteStore(folder);
+    await store.writeInputAllowed(true);
+    await store.writeState(STATE);
+    await store.writeState(undefined);
+    expect([await store.isInputAllowed(), await other.isInputAllowed()]).toEqual([true, true]);
+    await other.writeInputAllowed(false);
+    expect([await store.isInputAllowed(), await other.isInputAllowed()]).toEqual([false, false]);
+  });
+
+  it('is off after a turn off that cannot write, because then the file goes away', async () => {
+    await store.writeInputAllowed(true);
+    vi.mocked(fs.rename).mockRejectedValueOnce(errorWith('ENOSPC'));
+    await store.writeInputAllowed(false);
+    expect(await store.isInputAllowed()).toBe(false);
+    expect(await fs.readdir(folder)).toEqual([]);
+  });
+
+  it('tells that a change failed', async () => {
+    vi.mocked(fs.rename).mockRejectedValueOnce(errorWith('ENOSPC'));
+    await expect(store.writeInputAllowed(true)).rejects.toThrow('ENOSPC');
+    expect(await store.isInputAllowed()).toBe(false);
+
+    await store.writeInputAllowed(true);
+    vi.mocked(fs.rename).mockRejectedValueOnce(errorWith('ENOSPC'));
+    // The first call removes the temporary file, the second one is for the file itself.
+    vi.mocked(fs.rm).mockResolvedValueOnce(undefined).mockRejectedValueOnce(errorWith('EROFS'));
+    await expect(store.writeInputAllowed(false)).rejects.toThrow('ENOSPC');
+    expect(await store.isInputAllowed()).toBe(true);
+  });
+
+  it('is off when the file cannot be read', async () => {
+    // A folder with this name gives an error that is not "missing".
+    await fs.mkdir(file(), { recursive: true });
+    expect(await store.isInputAllowed()).toBe(false);
+  });
+});
+
 describe('windows', () => {
   it('survive a round trip', async () => {
     await store.writeWindow(windowEntry('one'));
@@ -378,6 +428,7 @@ describe('watch', () => {
     ['the state', () => store.writeState(STATE)],
     ['a window', () => store.writeWindow(windowEntry('one'))],
     ['a code', () => store.addCode('c0de', time + 1000)],
+    ['input in terminals', () => store.writeInputAllowed(true)],
   ])('hears from the real system about %s', async (_name, change) => {
     const changed = vi.fn();
     const watcher = store.watch(changed);

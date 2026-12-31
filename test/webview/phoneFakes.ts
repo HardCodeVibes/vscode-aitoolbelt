@@ -8,7 +8,14 @@ import { act } from '@testing-library/react';
 import { vi } from 'vitest';
 
 import type { PageState, RemoteEvent } from '../../src/remote/protocol';
-import type { TabText, TabView, WindowView } from '../../src/remote/types';
+import type {
+  ScreenPart,
+  TabText,
+  TabView,
+  TerminalScreenView,
+  TerminalView,
+  WindowView,
+} from '../../src/remote/types';
 import {
   RemoteRequestError,
   SignedOutError,
@@ -33,6 +40,37 @@ export const shop = (...groups: TabView[][]): WindowView => ({
   focusedAt: 1,
   folders: [{ name: 'shop', path: '/projects/shop' }],
   groups,
+  terminals: [],
+});
+
+export const terminal = (name: string, more: Partial<TerminalView> = {}): TerminalView => ({
+  id: `id-${name}`,
+  name,
+  isRunning: true,
+  show: 'screen',
+  canType: true,
+  canAttach: false,
+  ...more,
+});
+
+/** A whole screen. A text is a line without colors. */
+export const screenOf = (
+  version: string,
+  lines: (string | ScreenPart[])[],
+  more: Partial<TerminalScreenView> = {},
+): TerminalScreenView => ({
+  version,
+  cols: 80,
+  first: 0,
+  end: lines.length,
+  lines: lines.map((line, index) => ({
+    index,
+    parts: typeof line === 'string' ? [{ text: line }] : line,
+  })),
+  isWhole: true,
+  isCut: false,
+  canBeWrong: false,
+  ...more,
 });
 
 export const textOf = (fileName: string, text: string, more: Partial<TabText> = {}): TabText => ({
@@ -46,7 +84,10 @@ export const textOf = (fileName: string, text: string, more: Partial<TabText> = 
 
 /** Plays the server. Without a state, the phone is signed out. */
 export class FakeClient implements RemoteClient {
-  page: PageState | undefined = { windows: [shop([tab('checkout.ts')])], cards: [] };
+  page: (Omit<PageState, 'isInputAllowed'> & Partial<PageState>) | undefined = {
+    windows: [shop([tab('checkout.ts')])],
+    cards: [],
+  };
   isOffline = false;
   stateCalls = 0;
   streams = 0;
@@ -69,13 +110,19 @@ export class FakeClient implements RemoteClient {
     Promise.reject(new RemoteRequestError('not-found')),
   );
   openLink = vi.fn<RemoteClient['openLink']>();
+  screen = vi.fn<RemoteClient['screen']>(() => Promise.resolve(screenOf('v-1', ['hello'])));
+  closeTerminal = vi.fn<RemoteClient['closeTerminal']>(() => Promise.resolve());
+  sendText = vi.fn<RemoteClient['sendText']>(() => Promise.resolve());
+  sendKey = vi.fn<RemoteClient['sendKey']>(() => Promise.resolve());
 
   state(): Promise<PageState> {
     this.stateCalls++;
     if (this.isOffline) {
       return Promise.reject(new RemoteRequestError('offline'));
     }
-    return this.page ? Promise.resolve(this.page) : Promise.reject(new SignedOutError());
+    return this.page
+      ? Promise.resolve({ isInputAllowed: false, ...this.page })
+      : Promise.reject(new SignedOutError());
   }
   events(on: (event: RemoteEvent) => void, onLost: () => void): { close(): void } {
     this.streams++;

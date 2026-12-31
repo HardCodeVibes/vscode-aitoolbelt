@@ -1,6 +1,7 @@
 **
 !dist/extension.js
 !dist/collector.js
+!dist/follower.js
 !dist/bridge.js
 !dist/appBundler.js
 !dist/esbuild.wasm

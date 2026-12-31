@@ -8,12 +8,12 @@
  */
 
 import { spawn } from 'node:child_process';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import * as path from 'node:path';
 
 import type { AgentStep } from '../lib/agentDialog.ts';
-import { runAgent } from '../lib/agentTerminal.ts';
 import { answerDocker, type FakeState } from '../lib/dockerAnswers.ts';
+import { reportProblem } from '../lib/problems.ts';
 
 export interface FakeDocker extends FakeState {
   /** One dialog for each agent command. */
@@ -23,11 +23,6 @@ export interface FakeDocker extends FakeState {
 const ROOT = process.env['DEMO_ROOT'] ?? '';
 const FILE = path.join(ROOT, 'docker.json');
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** The recording fails when this file exists, also when the extension hides the error. */
-function report(problem: string): void {
-  appendFileSync(path.join(ROOT, 'problems.log'), `${problem}\n`);
-}
 
 function change(state: FakeDocker, changes: Partial<FakeState>): void {
   writeFileSync(FILE, JSON.stringify({ ...state, ...changes }));
@@ -62,18 +57,37 @@ async function up(): Promise<void> {
   }
 }
 
-/** Runs the real collector of the extension on the sample sessions. */
-function collect(): Promise<number> {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, ['-'], {
-      stdio: 'inherit',
-      env: { HOME: path.join(ROOT, 'files', 'container-home'), PATH: '/usr/bin:/bin' },
-    });
+/** Runs a program of the "container", here on this computer. */
+function run(program: string, args: string[], env: NodeJS.ProcessEnv): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const child = spawn(program, args, { stdio: 'inherit', env });
+    child.once('error', reject);
     child.once('exit', (code) => {
       resolve(code ?? 1);
     });
   });
 }
+
+/** Runs the real collector of the extension on the sample sessions. */
+const collect = (): Promise<number> =>
+  run(process.execPath, ['-'], {
+    HOME: path.join(ROOT, 'files', 'container-home'),
+    PATH: '/usr/bin:/bin',
+  });
+
+/**
+ * The real recorder and the real follower of the extension run with an own folder: this computer can
+ * be a coding environment with real recordings.
+ */
+const CONTAINER_ENV = {
+  ...process.env,
+  AITOOLBELT_RECORDINGS: path.join(ROOT, 'recordings'),
+  // Here are the replayed agents.
+  PATH: `${path.join(ROOT, 'container-bin')}:${process.env['PATH'] ?? ''}`,
+};
+
+/** The command after `docker compose exec [options] dev`. */
+const commandOf = (args: string[]): string[] => args.slice(args.indexOf('dev') + 1);
 
 async function main(args: string[]): Promise<number> {
   const state = JSON.parse(readFileSync(FILE, 'utf8')) as FakeDocker;
@@ -92,11 +106,14 @@ async function main(args: string[]): Promise<number> {
       return 0;
     case 'collector':
       return collect();
-    case 'agent':
-      await runAgent(answer.agent, state.dialogs[answer.agent] ?? []);
-      return 0;
+    case 'agent': {
+      const [program = '', ...rest] = commandOf(args);
+      return run(program, rest, CONTAINER_ENV);
+    }
+    case 'follower':
+      return run(process.execPath, commandOf(args).slice(1), CONTAINER_ENV);
     case 'unknown':
-      report(`Unknown call: docker ${args.join(' ')}`);
+      reportProblem(ROOT, `Unknown call: docker ${args.join(' ')}`);
       process.stderr.write('The fake docker does not know this call.\n');
       return 125;
   }
@@ -107,7 +124,7 @@ main(process.argv.slice(2)).then(
     process.exitCode = code;
   },
   (error: unknown) => {
-    report(error instanceof Error ? error.message : String(error));
+    reportProblem(ROOT, error);
     process.exitCode = 1;
   },
 );

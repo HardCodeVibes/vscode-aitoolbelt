@@ -35,7 +35,12 @@ import {
   isId,
   isPath,
   isQuery,
+  isScreenVersion,
+  isTerminalKey,
   isText,
+  MAX_BODY_BYTES,
+  MAX_IMAGES_BODY_BYTES,
+  readMessage,
   readObject,
   RequestError,
   sendError,
@@ -45,7 +50,7 @@ import { checkPassword, MAX_PASSWORD } from './password';
 import type { PageState, RemoteCard, RemoteEvent, RemoteString } from './protocol';
 import type { RemoteStore } from './store';
 import { KEY_HEADER, type RemoteError, type Result, type SessionEntry } from './types';
-import type { WindowActions } from './windowApi';
+import { withImages, type WindowActions } from './windowApi';
 
 const USED_AT_PAUSE_MS = 60_000;
 const COMMENT_MS = 20_000;
@@ -55,6 +60,8 @@ const MAX_STREAMS = 10;
 const MAX_WAITING_BYTES = 64 * 1024;
 /** One check takes about 0.1 s. */
 const MAX_WAITING_CHECKS = 10;
+/** Messages with pictures at one time, for all sessions: each one can need 16 MB and more. */
+const MAX_BIG_BODIES = 2;
 
 const API = '/api/';
 const ASSETS = '/assets/';
@@ -77,6 +84,9 @@ const ERROR_STATUS: Record<RemoteError, number> = {
   'not-saved': 409,
   'ask-on-computer': 409,
   'no-text': 422,
+  'input-off': 403,
+  'not-shown': 422,
+  'no-image': 422,
 };
 
 export interface HostOptions {
@@ -301,9 +311,14 @@ class EventStreams {
 
 /** Only the known parts: a program that has just the cookie can read the events too. */
 function plainEvent(event: RemoteEvent): RemoteEvent {
-  return event.kind === 'text'
-    ? { kind: event.kind, windowId: event.windowId, tabId: event.tabId }
-    : { kind: event.kind };
+  switch (event.kind) {
+    case 'text':
+      return { kind: event.kind, windowId: event.windowId, tabId: event.tabId };
+    case 'screen':
+      return { kind: event.kind, windowId: event.windowId, terminalId: event.terminalId };
+    default:
+      return { kind: event.kind };
+  }
 }
 
 /**
@@ -319,38 +334,67 @@ function checkKey(req: http.IncomingMessage, { keyHash }: SessionEntry): void {
 
 type WindowCall = (window: WindowActions) => Promise<Result<unknown>>;
 
+/** The calls that type in a terminal. The window looks at the switch again. */
+const whenInputAllowed =
+  (store: RemoteStore, call: WindowCall): WindowCall =>
+  async (window) =>
+    (await store.isInputAllowed()) ? call(window) : { ok: false, error: 'input-off' };
+
 /** Which work a request below `/api/windows/<id>/` asks for. Checks all its values. */
 async function readWindowCall(
   req: http.IncomingMessage,
   route: readonly string[],
   query: URLSearchParams,
+  store: RemoteStore,
+  maxTextBytes: number,
 ): Promise<WindowCall> {
-  const [area, tabId = '', action] = route;
-  const isTab = area === 'tabs' && route.length === 3 && isId(tabId);
-  switch (`${req.method} ${isTab ? `tabs/*/${action}` : route.join('/')}`) {
+  const [area, id = '', action] = route;
+  const isItem = (area === 'tabs' || area === 'terminals') && route.length === 3 && isId(id);
+  switch (`${req.method} ${isItem ? `${area}/*/${action}` : route.join('/')}`) {
     case 'GET tabs/*/text':
-      return (window) => window.text(tabId);
+      return (window) => window.text(id);
     case 'POST tabs/*/close': {
       const { expected } = await readObject(req);
       if (!isCloseKind(expected)) {
         throw badRequest();
       }
-      return (window) => window.close(tabId, expected);
+      return (window) => window.close(id, expected);
     }
     case 'GET tabs/*/image': {
       const src = query.get('src');
       if (!isPath(src)) {
         throw badRequest();
       }
-      return (window) => window.image(tabId, src);
+      return (window) => window.image(id, src);
     }
     case 'POST tabs/*/open': {
       const { src } = await readObject(req);
       if (!isPath(src)) {
         throw badRequest();
       }
-      return (window) => window.openLink(tabId, src);
+      return (window) => window.openLink(id, src);
     }
+    case 'GET terminals/*/screen': {
+      const since = query.get('since') ?? undefined;
+      if (since !== undefined && !isScreenVersion(since)) {
+        throw badRequest();
+      }
+      return (window) => window.screen(id, since);
+    }
+    case 'POST terminals/*/text': {
+      const { text, images } = readMessage(await readObject(req, maxTextBytes));
+      return whenInputAllowed(store, (window) => window.sendText(id, text, ...withImages(images)));
+    }
+    case 'POST terminals/*/key': {
+      const { key } = await readObject(req);
+      if (!isTerminalKey(key)) {
+        throw badRequest();
+      }
+      return whenInputAllowed(store, (window) => window.sendKey(id, key));
+    }
+    case 'POST terminals/*/close':
+      await readObject(req);
+      return (window) => window.closeTerminal(id);
     case 'GET files': {
       const number = query.get('folder') ?? '';
       const folder = /^\d+$/.test(number) ? Number(number) : undefined;
@@ -379,12 +423,22 @@ async function readWindowCall(
   }
 }
 
+/** Is this the only route that takes pictures? */
+const isTextRoute = ({ method }: http.IncomingMessage, route: readonly string[]): boolean =>
+  method === 'POST' && route.length === 4 && route[1] === 'terminals' && route[3] === 'text';
+
+/** No id has a slash. With an encoded one, a part could look like a whole route. */
 function decodeParts(route: string): string[] {
+  let parts: string[];
   try {
-    return route.split('/').map(decodeURIComponent);
+    parts = route.split('/').map(decodeURIComponent);
   } catch {
     throw new RequestError(404, 'not-found');
   }
+  if (parts.some((part) => part === '' || /[/\\]/.test(part))) {
+    throw new RequestError(404, 'not-found');
+  }
+  return parts;
 }
 
 export function createHostApi(options: HostOptions): {
@@ -494,7 +548,39 @@ export function createHostApi(options: HostOptions): {
     return {
       windows: views.filter((view) => view !== undefined).sort((a, b) => b.focusedAt - a.focusedAt),
       cards: options.progress(),
+      isInputAllowed: await store.isInputAllowed(),
     };
+  }
+
+  let bigBodies = 0;
+
+  /**
+   * Does the work with the limit for the body. The small one is for all. The big one is only for a
+   * signed-in device that may type, and before that nothing of the body is read.
+   */
+  async function withBodyLimit(
+    req: http.IncomingMessage,
+    route: readonly string[],
+    work: (maxTextBytes: number) => Promise<void>,
+  ): Promise<void> {
+    // Without a length, nobody knows how big it gets.
+    const length = Number(req.headers['content-length'] ?? Infinity);
+    if (!isTextRoute(req, route) || length <= MAX_BODY_BYTES) {
+      await work(MAX_BODY_BYTES);
+      return;
+    }
+    if (!(await store.isInputAllowed())) {
+      throw new RequestError(ERROR_STATUS['input-off'], 'input-off');
+    }
+    if (bigBodies >= MAX_BIG_BODIES) {
+      throw new RequestError(429, 'wait', 1);
+    }
+    bigBodies++;
+    try {
+      await work(MAX_IMAGES_BODY_BYTES);
+    } finally {
+      bigBodies--;
+    }
   }
 
   async function answerWindow(
@@ -502,9 +588,14 @@ export function createHostApi(options: HostOptions): {
     res: http.ServerResponse,
     route: readonly string[],
     query: URLSearchParams,
+    maxTextBytes: number,
   ): Promise<void> {
     const [id = '', ...rest] = route;
-    const call = await readWindowCall(req, rest, query);
+    const call = await readWindowCall(req, rest, query, store, maxTextBytes);
+    if (req.method === 'POST') {
+      // The body can take long, and the user can sign this device out in the meantime.
+      checkKey(req, (await findSession(req)).entry);
+    }
     const window = (await options.windows()).get(id);
     if (!window) {
       throw new RequestError(404, 'gone');
@@ -599,7 +690,9 @@ export function createHostApi(options: HostOptions): {
     if (area !== 'windows') {
       throw new RequestError(404, 'not-found');
     }
-    await answerWindow(req, res, route, new URLSearchParams(search));
+    await withBodyLimit(req, route, (maxTextBytes) =>
+      answerWindow(req, res, route, new URLSearchParams(search), maxTextBytes),
+    );
   }
 
   /** The page in VS Code signs devices out, also from another window. */

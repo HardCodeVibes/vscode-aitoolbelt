@@ -30,12 +30,10 @@ import {
   addCustomTab,
   addDiffTab,
   addTab,
-  addTerminal,
   addTerminalTab,
   addTextTab,
   addUntitled,
   allTabs,
-  changeTitle,
   openWithLanguage,
   remote,
   removeTab,
@@ -129,6 +127,24 @@ describe('windowView', () => {
     expect(onlyTab().id).toBe(id);
   });
 
+  it('has no terminals in the groups, and the ids of the other tabs stay the same', async () => {
+    const uri = await file('a.ts', '');
+    // Like the versions that had terminals in the list.
+    const idOf = (column: number, kind: string, address: string, label: string): string =>
+      createHash('sha256')
+        .update(JSON.stringify([column, JSON.stringify([kind, address, label]), 0, 1]))
+        .digest('hex')
+        .slice(0, 16);
+    addTerminalTab('Chat');
+    addTab(new TabInputWebview(''), 'Chat');
+    addTerminalTab('zsh', 2);
+    addTextTab(uri, { column: 3 });
+    expect(groups().map((tabs) => tabs.map(({ id, label }) => [id, label]))).toEqual([
+      [[idOf(1, 'other', '', 'Chat'), 'Chat']],
+      [[idOf(3, 'text', uri.toString(), 'a.ts'), 'a.ts']],
+    ]);
+  });
+
   it('gives a stale id of one of two equal tabs to no other tab', async () => {
     addTab(new TabInputWebview('chat'), 'Chat');
     addTab(new TabInputWebview('chat'), 'Chat');
@@ -192,13 +208,11 @@ describe('the kinds of tabs', () => {
     expect(await textOf(notebook?.id)).toBe('{"cells":[]}');
   });
 
-  it('terminal, WebView, image and an unknown tab have no text', async () => {
-    addTerminalTab('claude');
+  it('WebView, image and an unknown tab have no text', async () => {
     addTab(new TabInputWebview('chat'), 'Chat');
     addCustomTab(await file('a.png', 'x'), 'imagePreview.previewEditor');
     addTab(undefined, 'Settings');
     expect(views().map(({ icon, hasText, close }) => [icon, hasText, close])).toEqual([
-      ['terminal', false, 'terminal'],
       ['other', false, 'other'],
       ['other', false, 'other'],
       ['other', false, 'other'],
@@ -323,80 +337,6 @@ describe('closeTab', () => {
     addTab(undefined, 'Merge', { isDirty: true });
     expect(await closeTab(onlyTab().id, 'other')).toEqual({ ok: false, error: 'ask-on-computer' });
     expect(remote.calls).toEqual(['close']);
-  });
-
-  it('stops the only terminal with this name', async () => {
-    addTerminal('zsh');
-    addTerminalTab('claude');
-    expect(await closeTab(onlyTab().id, 'terminal')).toEqual({ ok: true, value: undefined });
-    expect(remote.calls).toEqual(['dispose']);
-    expect(remote.terminals.map(({ name }) => name)).toEqual(['zsh']);
-    expect(views()).toEqual([]);
-  });
-
-  it('does not guess between two terminals with this name, or without one', async () => {
-    addTerminalTab('claude');
-    addTerminal('claude');
-    const { id } = onlyTab();
-    expect(await closeTab(id, 'terminal')).toEqual({ ok: false, error: 'ask-on-computer' });
-    remote.terminals.length = 0;
-    expect(await closeTab(id, 'terminal')).toEqual({ ok: false, error: 'ask-on-computer' });
-    expect(remote.calls).toEqual([]);
-  });
-});
-
-describe('terminals of agents', () => {
-  it('closes the right terminal when its title changed after the list', async () => {
-    addTerminalTab('zsh');
-    addTerminalTab('* Fix the cart');
-    const [, agent] = views();
-    changeTitle('* Fix the cart', '+ Fix the cart');
-    expect(views()[1]).toMatchObject({ id: agent?.id, label: '+ Fix the cart' });
-    expect(await closeTab(agent?.id ?? '', 'terminal')).toEqual({ ok: true, value: undefined });
-    expect(remote.calls).toEqual(['dispose']);
-    expect(remote.terminals.map(({ name }) => name)).toEqual(['zsh']);
-    expect(views().map(({ label }) => label)).toEqual(['zsh']);
-  });
-
-  it('sees that the tab is gone when the title changes during the close', async () => {
-    addTerminalTab('claude');
-    const closing = closeTab(onlyTab().id, 'terminal');
-    changeTitle('claude', 'bye');
-    expect(await closing).toEqual({ ok: true, value: undefined });
-  });
-
-  it('gives two tabs with the same title different ids, and closes none of them', async () => {
-    addTerminalTab('claude');
-    addTerminalTab('claude');
-    const ids = views().map(({ id }) => id);
-    expect(new Set(ids).size).toBe(2);
-    for (const id of ids) {
-      expect(await closeTab(id, 'terminal')).toEqual({ ok: false, error: 'ask-on-computer' });
-    }
-    expect(remote.calls).toEqual([]);
-  });
-
-  it('gives a new terminal with the same name a new id', async () => {
-    addTerminalTab('claude');
-    const old = onlyTab().id;
-    await closeTab(old, 'terminal');
-    addTerminalTab('claude');
-    expect(onlyTab().id).not.toBe(old);
-    expect(await closeTab(old, 'terminal')).toEqual({ ok: false, error: 'gone' });
-    expect(remote.terminals).toHaveLength(1);
-  });
-
-  it('says "changed" when the terminal ended but its tab stays', async () => {
-    vi.useFakeTimers();
-    addTerminalTab('claude');
-    const terminal = remote.terminals[0] ?? expect.fail();
-    terminal.dispose = () => {
-      remote.terminals.length = 0;
-      remote.closedTerminal.fire(terminal);
-    };
-    const closing = closeTab(onlyTab().id, 'terminal');
-    await vi.advanceTimersByTimeAsync(5000);
-    expect(await closing).toEqual({ ok: false, error: 'changed' });
   });
 });
 

@@ -49,18 +49,21 @@ handover at the end."_
 
 ### Remote control
 
-![Start the remote control, sign in on a phone, read a Markdown file with a diagram and see that an agent waits for an answer](media/demos/remote-control.gif)
+![Start the remote control and allow input, sign in on a phone, read a Markdown file with a diagram, and answer the question of an agent in its live terminal](media/demos/remote-control.gif)
 
-See your VS Code windows on your phone: open tabs with their text, files, and the progress of your agents. Run
+See your VS Code windows on your phone: open tabs with their text, files, live terminals, and the progress of your agents. Run
 **AI Tools: Open remote control**, choose who can reach it, set a password and scan the QR code. You can open files and
-close tabs, but not edit or answer an agent.
+close tabs, but not edit files.
 
+- **Terminals** show live what your agents and shells do. When you allow input in VS Code, you can also send text and answer the
+  questions of an agent, also with pictures. Input is off at first.
 - **Markdown files** can be shown as rendered text, with the pictures of your project and Mermaid diagrams.
 - **Off by default:** the server runs only after you start it, or with the setting `aitoolbelt.remoteControl.autoStart`.
 - **In the local network** it uses HTTPS with a self-signed certificate, so the browser shows a warning on the first visit.
 - **Over the internet** it uses the port forwarding of VS Code, which needs a GitHub login.
 
-> A signed-in device can read all open tabs and all files in the folders of your windows. Sign in only on your own devices.
+> A signed-in device can read all open tabs, all files in the folders of your windows, and the terminals that can be shown. With
+> input allowed, it can also run commands on your computer. Sign in only on your own devices.
 > See [Remote Control](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Remote-Control) for security and limits.
 
 ### Kanban boards
@@ -134,6 +137,10 @@ in `keybindings.json` (the keys are only a suggestion):
   }
 ]
 ```
+
+**Pictures:** copy a picture or take a screenshot, click into the terminal of the agent and press `Ctrl+Alt+V` (macOS:
+`Cmd+Alt+V`), or run **AI Tools: Paste image into agent**. AI ToolBelt saves the picture in the workspace and pastes its path. This
+works only in local windows. On Linux it needs `wl-clipboard` or `xclip`.
 
 ### AI apps
 
@@ -268,6 +275,7 @@ Containers). In a remote window, Docker must run on the remote machine.
 | AI Tools: Show AI progress           | Shows the tasks of all agents                  |
 | AI Tools: Open remote control        | Shows your windows on your phone               |
 | AI Tools: Stop remote control        | Stops the remote control for all windows       |
+| AI Tools: Paste image into agent     | Gives the picture of the clipboard to an agent |
 | AI Tools: Create board               | Creates a new Kanban board                     |
 | AI Tools: Open board                 | Opens a board of a coding environment          |
 | AI Tools: Open board as JSON         | Shows a board as text                          |

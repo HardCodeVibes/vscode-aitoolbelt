@@ -62,16 +62,25 @@ export async function writeDemoShop(workDir: string, agentIds: readonly string[]
   return folder;
 }
 
-/** Puts the fake "docker" into the first folder of the PATH. */
+/** Puts the fake "docker" into the first folder of the PATH, and the agents into the "container". */
 export async function writeFakeDocker(root: string, docker: FakeDocker): Promise<void> {
-  const bin = path.join(root, 'bin');
-  const program = path.join(bin, 'docker');
-  await mkdir(bin, { recursive: true });
   await writeFile(path.join(root, 'docker.json'), JSON.stringify(docker));
-  const script = path.join(process.cwd(), 'scripts', 'demos', 'fake', 'docker.ts');
   const node = `'${process.execPath}' --disable-warning=MODULE_TYPELESS_PACKAGE_JSON`;
-  await writeFile(program, `#!/bin/sh\nDEMO_ROOT='${root}' exec ${node} '${script}' "$@"\n`);
-  await chmod(program, 0o755);
+  const writeProgram = async (file: string, script: string, args = ''): Promise<string> => {
+    const program = path.join(root, file);
+    const source = path.join(process.cwd(), 'scripts', 'demos', 'fake', script);
+    await mkdir(path.dirname(program), { recursive: true });
+    await writeFile(
+      program,
+      `#!/bin/sh\nDEMO_ROOT='${root}' exec ${node} '${source}' ${args} "$@"\n`,
+    );
+    await chmod(program, 0o755);
+    return program;
+  };
+  const program = await writeProgram(path.join('bin', 'docker'), 'docker.ts');
+  for (const agent of docker.agents) {
+    await writeProgram(path.join('container-bin', agent), 'agent.ts', agent);
+  }
   const test = spawnSync(program, ['info', '--format', '{{.ServerVersion}}'], { encoding: 'utf8' });
   if (test.status !== 0) {
     throw new Error(`The fake docker does not work: ${test.stderr}`);

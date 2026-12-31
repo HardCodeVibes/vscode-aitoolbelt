@@ -35,7 +35,8 @@ const MAX_CONNECTIONS = 100;
  */
 const LIMITS: http.ServerOptions = {
   headersTimeout: HEAD_TIMEOUT_MS,
-  requestTimeout: 60_000,
+  // The page waits 120 s for a message with pictures, for example over a slow mobile network.
+  requestTimeout: 130_000,
   connectionsCheckingInterval: 2_000,
 };
 

@@ -9,24 +9,17 @@ import type { TabText, TabView, WindowView } from '../../remote/types';
 import { RemoteRequestError, type RemoteClient } from './client';
 import { filesProblem } from './Files';
 import { Icon } from './Icon';
+import { PagePartError, part } from './pagePart';
 import { Pictures } from './pictures';
 import { Pending, Problem } from './Problem';
 import { problemText } from './problems';
 import type { ReaderSettings } from './readerSettings';
 import { t } from './strings';
+import { useLast } from './useLast';
 import { useLoaded } from './useLoaded';
 import { isSameTab, type LanguageQuestion, type OpenTab } from './usePlace';
 import type { Listen } from './useRemote';
 import { windowNameOf } from './Windows';
-
-/** A part of the page itself did not load. After an update of the extension, its name can be old. */
-class PagePartError extends Error {}
-
-function part<T>(loading: Promise<T>): Promise<T> {
-  return loading.catch(() => {
-    throw new PagePartError();
-  });
-}
 
 type LanguagesModule = typeof import('./languages');
 
@@ -228,15 +221,6 @@ export function Reader(props: ReaderProps) {
       )}
     </section>
   );
-}
-
-/** The value before, while there is none: a tab can leave the list for a moment. */
-function useLast<T>(value: T | undefined): T | undefined {
-  const [last, setLast] = useState(value);
-  if (value !== undefined && value !== last) {
-    setLast(value);
-  }
-  return value ?? last;
 }
 
 function useText(

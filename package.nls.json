@@ -48,6 +48,7 @@
   "command.openWorkflowsAsJson.title": "Open workflows as JSON",
   "command.createWorkflowsFile.title": "Create workflows file",
   "command.showWorkflowReviews.title": "Show workflows from agents",
+  "command.pasteImage.title": "Paste image into agent",
   "command.openRemoteControl.title": "Open remote control",
   "command.stopRemoteControl.title": "Stop remote control",
   "configuration.remoteControl.port.description": "The first port that the remote control tries. When it is in use, the next free one is taken. A change works from the next start of the remote control.",

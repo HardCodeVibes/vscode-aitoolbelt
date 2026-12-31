@@ -2,7 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
-import { act, cleanup, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -55,6 +55,7 @@ const status = (state: Partial<RemoteState> = {}): RemoteStatus => ({
     fingerprint: `4F:A2:91:0C${':AA'.repeat(28)}`,
   },
   userName: 'marcel',
+  isInputAllowed: false,
 });
 
 const OFF: RemoteStatus = {
@@ -64,6 +65,7 @@ const OFF: RemoteStatus = {
   hasPassword: true,
   devices: [],
   userName: 'marcel',
+  isInputAllowed: false,
 };
 const COMPUTER = status({ access: 'computer', address: undefined });
 
@@ -121,6 +123,19 @@ describe('Remote Control in VS Code', () => {
     expect(screen.queryByText(/can still be forwarded/)).toBeNull();
     await click('Start Server');
     expect(sent).toEqual([{ type: 'start' }]);
+  });
+
+  it('shows also when it is off that input in terminals is allowed', async () => {
+    const { sent, update } = show({ status: { ...OFF, isInputAllowed: true } });
+    expect(
+      screen.getByText('Input in terminals is still allowed, also after the next start.'),
+    ).toBeDefined();
+    expect(buttons()).toEqual(['Start Server', 'Turn Off']);
+    await click('Turn Off');
+    expect(sent).toEqual([{ type: 'setInput', isAllowed: false }]);
+    update({ status: OFF });
+    expect(buttons()).toEqual(['Start Server']);
+    expect(screen.queryByText(/^Input in terminals/)).toBeNull();
   });
 
   it('says after a stop that the port can still be forwarded', () => {
@@ -257,6 +272,23 @@ describe('Remote Control in VS Code', () => {
     expect(screen.getByText('No devices')).toBeDefined();
     expect(screen.getByText(/1 window is connected\.$/)).toBeDefined();
     expect(screen.queryByText(/^SHA-256 fingerprint/)).toBeNull();
+  });
+
+  it('has a row that allows input in terminals, and turns it off', async () => {
+    const { sent, update } = show();
+    const row = () => within(screen.getByRole('row', { name: /^Input in terminals/ }));
+    expect(row().getByText('Off. Devices can only watch terminals.')).toBeDefined();
+    await userEvent.click(row().getByRole('button', { name: 'Allow Input' }));
+    expect(sent.splice(0)).toEqual([{ type: 'setInput', isAllowed: true }]);
+    // The extension asks first, so nothing is different until it says so.
+    expect(row().getByText(/^Off\./)).toBeDefined();
+
+    update({ status: { ...status(), isInputAllowed: true } });
+    expect(
+      row().getByText('Allowed. Signed-in devices can type in the terminals of all windows.'),
+    ).toBeDefined();
+    await userEvent.click(row().getByRole('button', { name: 'Turn Off' }));
+    expect(sent).toEqual([{ type: 'setInput', isAllowed: false }]);
   });
 
   it('changes the tab with the arrow keys', async () => {

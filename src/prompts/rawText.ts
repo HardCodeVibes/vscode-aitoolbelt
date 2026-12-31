@@ -4,7 +4,9 @@
 
 // Raw text (no template) from a text editor for an AI agent. Pure: no vscode import.
 
-import { cleanForPaste } from './send';
+import { cleanForPaste } from './cleanText';
+
+export { startsShellMode } from './cleanText';
 
 export const MAX_RAW_TEXT_BYTES = 1_048_576;
 
@@ -29,14 +31,6 @@ export function rawTextProblem(text: string): 'empty' | 'tooLarge' | undefined {
     return 'empty';
   }
   return Buffer.byteLength(text, 'utf8') > MAX_RAW_TEXT_BYTES ? 'tooLarge' : undefined;
-}
-
-/**
- * Agents can run a prompt that starts with "!" as a shell command. Claude Code does this for
- * pasted text too, for example for a Markdown file that starts with an image.
- */
-export function startsShellMode(text: string): boolean {
-  return cleanForPaste(text).trimStart().startsWith('!');
 }
 
 /** The active editor if it shows the document, else a visible one, else the active editor. */

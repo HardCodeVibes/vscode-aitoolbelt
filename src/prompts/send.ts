@@ -4,60 +4,52 @@
 
 import { findAgentByCommand, type AgentId } from '../environment/agents';
 import { SERVICE_NAME } from '../environment/compose';
+import { unwrapCommand } from '../terminals/record';
+import { cleanForPaste } from './cleanText';
+
+export { cleanForPaste };
 
 export const PASTE_START = '\x1b[200~';
 export const PASTE_END = '\x1b[201~';
 export const SUBMIT_DELAY_MS = 150;
-
-/**
- * Makes the text safe for a bracketed paste. Control characters are removed, so the text can
- * never end the paste early (ESC) or run a command on its own. Tab and new line stay.
- */
-export function cleanForPaste(text: string): string {
-  return (
-    text
-      .replace(/\r\n?/g, '\n')
-      // eslint-disable-next-line no-control-regex -- removing control characters is the goal
-      .replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, '')
-  );
-}
 
 export function toPasteSequence(text: string): string {
   return PASTE_START + cleanForPaste(text) + PASTE_END;
 }
 
 export interface TerminalShape {
-  shellPath?: string;
-  shellArgs?: readonly string[] | string;
+  shellPath?: string | undefined;
+  shellArgs?: readonly string[] | string | undefined;
 }
 
 /**
- * Returns the agent that runs in a terminal created by the open flow
- * (`docker compose exec [--workdir <dir>] dev <agent command> ...`), or undefined.
+ * The arguments after the service name, when AI ToolBelt opened this terminal in the container
+ * (`docker compose exec [--workdir <dir>] dev <command> ...`). They can be wrapped for the
+ * recording, see `unwrapCommand`.
  */
-export function agentOfTerminal(shape: TerminalShape): AgentId | undefined {
-  if (shape.shellPath !== 'docker') {
-    return undefined;
-  }
-  const args = shape.shellArgs;
-  if (args === undefined || typeof args === 'string') {
+export function containerCommand({
+  shellPath,
+  shellArgs: args,
+}: TerminalShape): readonly string[] | undefined {
+  if (shellPath !== 'docker' || args === undefined || typeof args === 'string') {
     return undefined;
   }
   if (args[0] !== 'compose' || args[1] !== 'exec') {
     return undefined;
   }
-  let index = 2;
-  if (args[index] === '--workdir') {
-    index += 2;
-  }
-  if (args[index] !== SERVICE_NAME) {
-    return undefined;
-  }
-  const command = args[index + 1];
-  if (command === undefined) {
-    return undefined;
-  }
-  return findAgentByCommand(command)?.id;
+  const index = args[2] === '--workdir' ? 4 : 2;
+  return args[index] === SERVICE_NAME && args.length > index + 1
+    ? args.slice(index + 1)
+    : undefined;
+}
+
+/**
+ * Returns the agent that runs in a terminal created by the open flow, or undefined.
+ * The command can be wrapped for the recording, or not (terminals of older versions).
+ */
+export function agentOfTerminal(shape: TerminalShape): AgentId | undefined {
+  const command = unwrapCommand(containerCommand(shape) ?? []).command[0];
+  return command === undefined ? undefined : findAgentByCommand(command)?.id;
 }
 
 export type TargetChoice<T> =

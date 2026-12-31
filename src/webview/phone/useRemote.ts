@@ -130,7 +130,8 @@ class Connection {
           this.tell({ kind: 'connected' });
         }
         this.tell(event);
-        if (event.kind !== 'text') {
+        // The open tab and the open terminal load them.
+        if (event.kind !== 'text' && event.kind !== 'screen') {
           this.load();
         }
       },

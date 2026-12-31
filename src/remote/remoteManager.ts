@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import * as vscode from 'vscode';
 
 import type { ProgressStore } from '../progress/store';
+import { TerminalRegistry } from '../terminals/registry';
 import { CODE_MS, hashSecret, newSecret, SESSION_MS, type KnownHosts } from './access';
 import { localUrl, networkAddresses, type NetworkAddress } from './addresses';
 import { remoteCards } from './cards';
@@ -38,6 +39,7 @@ import {
   type Access,
   type RemoteState,
   type RemoteStatus,
+  type Result,
 } from './types';
 import { connectWindow, serveWindow, type HostMessages, type WindowActions } from './windowApi';
 
@@ -70,6 +72,7 @@ interface Joined {
   port: number;
   token: string;
   writtenAt: number;
+  terminals: TerminalRegistry;
   close(): Promise<void>;
 }
 
@@ -80,8 +83,8 @@ interface Hosting {
   certificate: Certificate | undefined;
   /** The network address that the listener has got. */
   address: string | undefined;
-  /** The windows that the phones know. undefined: no look yet. */
-  windowIds?: string;
+  /** The windows and the switch for input that the phones know. undefined: no look yet. */
+  told?: string;
   /** The user knows already that this address does not work. */
   reportedAddress?: string | undefined;
 }
@@ -95,6 +98,9 @@ interface SavedAccess {
   access: Access;
   address?: string | undefined;
 }
+
+/** For all calls while it is off. */
+const noTerminal = (): Result<never> => ({ ok: false, error: 'gone' });
 
 function setting<T>(name: string, fallback: T): T {
   return vscode.workspace.getConfiguration(SETTINGS).get<T>(name, fallback);
@@ -173,7 +179,10 @@ export class RemoteManager implements vscode.Disposable {
     this.actions = {
       // "async": an error must reject and not be thrown.
       // eslint-disable-next-line @typescript-eslint/require-await
-      view: async () => windowView(this.id, this.focusedAt),
+      view: async () => ({
+        ...windowView(this.id, this.focusedAt),
+        terminals: this.joined?.terminals.views() ?? [],
+      }),
       text: tabText,
       close: closeTab,
       folder: listFolder,
@@ -181,6 +190,11 @@ export class RemoteManager implements vscode.Disposable {
       open: openRemoteFile,
       image: readPicture,
       openLink,
+      screen: async (id, since) => (await this.joined?.terminals.screen(id, since)) ?? noTerminal(),
+      sendText: async (id, text, images) =>
+        (await this.joined?.terminals.text(id, text, images)) ?? noTerminal(),
+      sendKey: async (id, key) => (await this.joined?.terminals.key(id, key)) ?? noTerminal(),
+      closeTerminal: async (id) => (await this.joined?.terminals.close(id)) ?? noTerminal(),
     };
     this.statusItem = vscode.window.createStatusBarItem(
       'aitoolbelt.remoteControl',
@@ -234,12 +248,13 @@ export class RemoteManager implements vscode.Disposable {
   }
 
   async status(): Promise<RemoteStatus> {
-    const [state, windows, password, sessions, certificate] = await Promise.all([
+    const [state, windows, password, sessions, certificate, isInputAllowed] = await Promise.all([
       this.joined && this.store.readState(),
       this.store.windows(),
       this.context.secrets.get(PASSWORD_KEY),
       this.store.sessions(),
       isHttpsOn() ? this.context.secrets.get(CERTIFICATE_KEY).then(parseCertificate) : undefined,
+      this.store.isInputAllowed(),
     ]);
     const now = this.parts.now();
     return {
@@ -259,6 +274,7 @@ export class RemoteManager implements vscode.Disposable {
         },
       }),
       userName: os.userInfo().username,
+      isInputAllowed,
     };
   }
 
@@ -340,6 +356,13 @@ export class RemoteManager implements vscode.Disposable {
   async newCertificate(): Promise<void> {
     // The host hears of it from the SecretStorage, also when it is another window.
     await this.run(() => this.createCertificate(this.state?.address));
+  }
+
+  /** For the terminals of all windows. Ask the user before you allow it. */
+  async setInputAllowed(isAllowed: boolean): Promise<void> {
+    await this.store.writeInputAllowed(isAllowed);
+    // The other windows see the file. This one does not wait for that.
+    this.look();
   }
 
   async signOut(hash: string): Promise<void> {
@@ -644,13 +667,13 @@ export class RemoteManager implements vscode.Disposable {
 
   /**
    * A window that opens, closes or crashes changes no tab, so the phones must hear of it here. Heartbeats
-   * change the same files, but not the ids.
+   * change the same files, but not the ids. The switch for input is only a file too.
    */
   private async tellWindows(hosting: Hosting): Promise<void> {
     const ids = (await this.store.windows()).map(({ id }) => id);
-    const windowIds = ids.sort().join();
-    if (windowIds !== hosting.windowIds) {
-      hosting.windowIds = windowIds;
+    const told = JSON.stringify([ids.sort(), await this.store.isInputAllowed()]);
+    if (told !== hosting.told) {
+      hosting.told = told;
       hosting.api.send({ kind: 'tabs' });
     }
   }
@@ -686,12 +709,21 @@ export class RemoteManager implements vscode.Disposable {
     const tabs = watchTabs((event) => {
       this.sendEvent(event.kind === 'text' ? { ...event, windowId: this.id } : event);
     });
+    const terminals = new TerminalRegistry({
+      context: this.context,
+      isInputAllowed: () => this.store.isInputAllowed(),
+      changed: (event) => {
+        this.sendEvent(event.kind === 'screen' ? { ...event, windowId: this.id } : event);
+      },
+    });
     this.joined = {
       port: server.port,
       token,
       writtenAt: 0,
+      terminals,
       close: async () => {
         tabs.dispose();
+        terminals.dispose();
         await server.close();
       },
     };

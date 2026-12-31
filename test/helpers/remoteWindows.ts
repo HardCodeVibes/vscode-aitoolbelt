@@ -117,6 +117,7 @@ export class RemoteWindows {
       extensionUri: FakeUri.file(this.folder),
       secrets: this.secrets,
       globalState: this.globalState,
+      workspaceState: memento(),
     } as unknown as vscode.ExtensionContext;
     const progress = new ProgressStore(context);
     const manager = new RemoteManager(context, progress, {

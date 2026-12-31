@@ -25,3 +25,33 @@ export function problemText(error: unknown): string {
       return t('That did not work. Try it again.');
   }
 }
+
+/** The computer said no. After all other errors, the request can have done its work. */
+export function isRefused(error: unknown): boolean {
+  return (
+    error instanceof RemoteRequestError && error.error !== 'offline' && error.error !== 'no-answer'
+  );
+}
+
+/** The same as `problemText` for a terminal. */
+export function terminalProblem(error: unknown): string {
+  switch (error instanceof RemoteRequestError ? error.error : undefined) {
+    case 'gone':
+      return t('This terminal is closed.');
+    case 'changed':
+      return t('The terminal is still open. Close it on your computer.');
+    // The folder is not trusted, or the page does not know yet that input is off or not possible.
+    case 'input-off':
+    case 'not-shown':
+      return t('This terminal cannot take input right now.');
+    // The computer could not save it, or the list of the page is old.
+    case 'no-image':
+      return t('The picture could not be used here.');
+    case 'wait':
+      return t('Other pictures are being sent. Try again in a moment.');
+    case 'too-large':
+      return t('The pictures are too large.');
+    default:
+      return problemText(error);
+  }
+}

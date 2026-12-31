@@ -83,8 +83,6 @@ export const scene: Scene = {
             ],
           },
         },
-        // Time for the user to open "Agents" on the phone.
-        { pause: 2400 },
         {
           call: 'vscode_update_progress',
           arguments: {
@@ -95,7 +93,6 @@ export const scene: Scene = {
             ],
           },
         },
-        { pause: 1500 },
         {
           call: 'vscode_update_progress',
           arguments: {
@@ -104,6 +101,14 @@ export const scene: Scene = {
           },
         },
         { say: 'Do you want card only, or also PayPal?' },
+        // The answer comes from the phone.
+        { waitFor: 'PayPal' },
+        { pause: 300 },
+        { say: 'OK, I add card and PayPal.' },
+        {
+          call: 'vscode_update_progress',
+          arguments: { id: '$id', tasks: [{ id: '2', status: 'running' }] },
+        },
       ],
     },
   },
@@ -124,24 +129,26 @@ export const scene: Scene = {
     await openFile(stage, 'checkout.md');
     await openAgent(stage, 'Claude Code');
     await stage.page.keyboard.press('Control+b');
+    await stage.type('Build the new checkout');
+    await stage.press('Enter');
+    await stage.page.locator('.xterm-rows', { hasText: 'or also PayPal?' }).first().waitFor();
   },
 
   async play(stage) {
     const { page } = stage;
     const input = page.locator('.quick-input-widget input').first();
-    await stage.hold(400);
     await stage.command('AI Tools: Open remote control');
     const off = await stage.cut(() => stage.webview('text=Start Server'));
-    await stage.hold(500);
+    await stage.hold(200);
     await stage.click(off.getByText('Start Server', { exact: true }));
     const network = page.locator('.quick-input-list .monaco-list-row', {
       hasText: 'Local Network',
     });
     await network.waitFor();
-    await stage.hold(600);
+    await stage.hold(400);
     await stage.click(network);
     await page.locator('.quick-input-title', { hasText: 'Password for' }).waitFor();
-    await stage.hold(500);
+    await stage.hold(200);
     await stage.type(PASSWORD);
     await stage.press('Enter');
     const view = await stage.cut(async () => {
@@ -155,34 +162,59 @@ export const scene: Scene = {
       await stage.hold(300);
       return on;
     });
-    await stage.hold(1700);
+    await stage.hold(1000);
+
+    // Off at first: the user must allow that devices type into terminals.
+    const allow = view.getByText('Allow Input', { exact: true });
+    await stage.cut(async () => {
+      await allow.scrollIntoViewIfNeeded();
+      await stage.hold(500);
+    });
+    await stage.click(allow);
+    const dialog = page.locator('.monaco-dialog-box');
+    await dialog.waitFor();
+    await stage.hold(800);
+    await stage.click(dialog.getByRole('button', { name: 'Allow Input' }));
+    await view.getByText('Turn Off', { exact: true }).waitFor();
+    await stage.hold(300);
 
     const phone = await stage.cut(async () => {
-      const opened = await Phone.open(stage, await view.locator('.address').innerText());
+      const address = await view.locator('.address').innerText();
+      await page.locator('.tab', { hasText: 'Claude' }).first().click();
+      const opened = await Phone.open(stage, address);
       await opened.page.getByLabel('User Name').fill(userInfo().username);
+      await opened.page.getByLabel('Password').fill(PASSWORD);
       return opened;
     });
-    await stage.hold(700);
-    await phone.tap(phone.page.getByLabel('Password'));
-    await phone.type(PASSWORD);
+    await stage.hold(400);
     await phone.tap(phone.page.getByRole('button', { name: 'Sign In' }));
     const file = phone.page.locator('.row-main', { hasText: 'checkout.md' });
     await file.waitFor();
-    await stage.hold(900);
+    await stage.hold(500);
     await phone.tap(file);
     const preview = phone.page.getByRole('button', { name: 'Show Preview' });
-    await preview.waitFor();
-    await stage.hold(700);
-    await phone.tap(preview);
-    await phone.page.getByRole('img', { name: 'Diagram' }).waitFor();
-    await stage.hold(2400);
+    await stage.cut(async () => {
+      await preview.tap();
+      await phone.page.getByRole('img', { name: 'Diagram' }).waitFor();
+      await stage.hold(300);
+    });
+    await stage.hold(1300);
     await phone.tap(phone.page.getByRole('button', { name: 'Back' }));
 
-    await stage.click(page.locator('.tab', { hasText: 'Claude' }).first());
-    await stage.type('Build the new checkout');
-    await stage.press('Enter');
-    await phone.tap(phone.page.locator('.nav button', { hasText: 'Agents' }));
+    const area = (name: string) => phone.page.locator('.nav button', { hasText: name });
+    await phone.tap(area('Agents'));
     await phone.page.getByText('Card only, or also PayPal?').first().waitFor();
-    await stage.hold(2500);
+    await stage.hold(1000);
+    await phone.tap(area('Terminals'));
+    await phone.tap(phone.page.locator('.row-main', { hasText: 'Claude Code' }));
+    const output = phone.page.locator('.reader');
+    await output.getByText('Do you want card only').waitFor();
+    await stage.hold(600);
+    await phone.tap(phone.page.getByRole('textbox'));
+    await phone.type('Also PayPal, please');
+    await phone.tap(phone.page.getByRole('button', { name: 'Send', exact: true }));
+    // The same terminal in VS Code and on the phone.
+    await output.getByText('OK, I add card and PayPal.').waitFor();
+    await stage.hold(2400);
   },
 };

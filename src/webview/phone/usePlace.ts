@@ -12,6 +12,18 @@ export interface OpenTab {
   label: string;
 }
 
+export interface OpenTerminal {
+  windowId: string;
+  /** Names can be there more than once, and change. */
+  terminalId: string;
+  label: string;
+}
+
+/** The warning before the close of a terminal. */
+export interface TerminalQuestion extends OpenTerminal {
+  windowName: string;
+}
+
 /** The warning before a close. It keeps the kind that it was made for, also when the tab changes. */
 export interface CloseQuestion extends OpenTab {
   kind: CloseKind;
@@ -50,11 +62,15 @@ export interface OpenFolder {
 
 /** What the page shows. Each place is an entry of the history, so the back button of the phone works. */
 export interface Place {
-  area: 'windows' | 'agents';
-  /** In the place of the windows. It stays below the agents. */
+  area: 'windows' | 'terminals' | 'agents';
+  /** In the place of the windows. It stays below the other areas. */
   files?: OpenFolder;
+  /** Never together with a terminal. */
   tab?: OpenTab;
-  sheet?: 'menu' | CloseQuestion | LanguageQuestion | DiagramQuestion;
+  terminal?: OpenTerminal;
+  /** `shell-text`: the question before a text with "!". The text is never in the history. */
+  sheet?:
+    'menu' | 'shell-text' | CloseQuestion | TerminalQuestion | LanguageQuestion | DiagramQuestion;
 }
 
 /** Two windows can have tabs with the same id. */
@@ -62,6 +78,12 @@ export const isSameTab = (
   a: Pick<OpenTab, 'windowId' | 'tabId'> | undefined,
   b: Pick<OpenTab, 'windowId' | 'tabId'>,
 ): boolean => a?.windowId === b.windowId && a.tabId === b.tabId;
+
+/** By id: two terminals can have the same name. */
+export const isSameTerminal = (
+  a: Pick<OpenTerminal, 'windowId' | 'terminalId'> | undefined,
+  b: Pick<OpenTerminal, 'windowId' | 'terminalId'>,
+): boolean => a?.windowId === b.windowId && a.terminalId === b.terminalId;
 
 const START: Place = { area: 'windows' };
 
@@ -73,13 +95,13 @@ export function usePlace(): {
   place: Place;
   push: (next: Place) => void;
   replace: (next: Place) => void;
-  /** `then` is put on top of the entry that it goes back to. */
-  back: (steps?: number, then?: Place) => void;
+  /** `then` are put on top of the entry that it goes back to. */
+  back: (steps?: number, ...then: Place[]) => void;
 } {
   const [place, setPlace] = useState(() => placeOf(history.state));
   /** The browser goes back a moment later. A second tap in this time must not leave the page. */
   const isLeaving = useRef(false);
-  const onTop = useRef<Place>(undefined);
+  const onTop = useRef<Place[]>([]);
 
   useEffect(() => {
     const onPop = (event: PopStateEvent): void => {
@@ -88,11 +110,11 @@ export function usePlace(): {
       }
       isLeaving.current = false;
       const next = onTop.current;
-      onTop.current = undefined;
-      if (next) {
-        history.pushState(next, '');
+      onTop.current = [];
+      for (const added of next) {
+        history.pushState(added, '');
       }
-      setPlace(next ?? placeOf(event.state));
+      setPlace(next.at(-1) ?? placeOf(event.state));
     };
     window.addEventListener('popstate', onPop);
     return () => {
@@ -109,7 +131,7 @@ export function usePlace(): {
     history.replaceState(next, '');
     setPlace(next);
   }, []);
-  const back = useCallback((steps = 1, then?: Place) => {
+  const back = useCallback((steps = 1, ...then: Place[]) => {
     if (!isLeaving.current) {
       isLeaving.current = true;
       onTop.current = then;

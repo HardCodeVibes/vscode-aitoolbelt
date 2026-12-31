@@ -35,7 +35,7 @@ It also has Kanban boards: a custom editor for `.ai-board` files, three commands
 It also has an API client: a custom editor for OpenAPI files (JSON, YAML) and two commands.
 It also has API workflows: a mode of the API client, a custom editor for `.http-workflows` files and two commands.
 It also has API tools for agents: six MCP tools, pages for suggestions and run requests, and one command.
-It also has a remote control: a web page for phones that shows all VS Code windows of a computer, a page in VS Code and two commands.
+It also has a remote control: a web page for phones that shows all VS Code windows of a computer and their terminals, a page in VS Code and two commands.
 
 ### Features
 
@@ -52,6 +52,7 @@ It also has a remote control: a web page for phones that shows all VS Code windo
 | AI Tools: Open prompt text           | `aitoolbelt.openPromptText`          |
 | AI Tools: Submit text (editor menu)  | `aitoolbelt.submitText`              |
 | AI Tools: Send text (editor menu)    | `aitoolbelt.sendText`                |
+| AI Tools: Paste image into agent     | `aitoolbelt.pasteImage`              |
 | AI Tools: Create app                 | `aitoolbelt.createApp`               |
 | AI Tools: Run app                    | `aitoolbelt.runApp`                  |
 | AI Tools: Run AI app (Explorer)      | `aitoolbelt.runAiApp`                |
@@ -206,7 +207,7 @@ src/
     dockerDaemon.ts            checks Docker and starts it (after asking)
     state.ts                   globalState / workspaceState access
     setupFlow.ts               build -> start -> open, in the new window
-    openFlow.ts                start (never recreate) -> pick agent -> terminal
+    openFlow.ts                start (never recreate) -> pick agent -> recorded terminal
     update.ts                  pure: version parsing and update summary
     updateFlow.ts              start (never recreate) -> update each installed agent
     agentPaths.ts              pure: folders below /workspace that agents use
@@ -235,10 +236,12 @@ src/
     template.ts                pure: parse, validate and render placeholders
     paths.ts                   pure: host, relative and container paths, inside checks
     resolver.ts                values of the fields for the form and the prompt, files of "upload" fields
-    send.ts                    pure: clean text, paste sequences, target choice
+    cleanText.ts               pure: clean text, text that an agent can run as a shell command (the phone uses it too)
+    send.ts                    pure: paste sequences, agent of a terminal, target choice
     rawText.ts                 pure: text of an editor for Submit text / Send text
     completion.ts              pure: completion sites, hover text, problems
     protocol.ts                pure: WebView messages and PROMPT_STRINGS
+    messages.ts, translate.ts  ids and texts of messages for the user (pure), their translation
     scriptRunner.ts            loads scripts with sucrase and an own require (no vscode)
     promptState.ts             field values and script approval in workspaceState
     fieldSession.ts            fields, values and scripts, shared by the form, the API client and workflows
@@ -313,13 +316,31 @@ src/
                                certificate, HTTP and HTTPS on one port, QR code (no vscode)
     remoteProblem.ts, errorText.ts
                                problems of the modules without vscode (pure), their texts for the user
-    store.ts                   state, windows, sessions and codes as files, lock files (node:fs)
+    store.ts                   state, windows, sessions, codes and the switch for input as files, lock files (node:fs)
     messages.ts, windowApi.ts  checks of requests, internal API between the windows (no vscode)
     hostApi.ts                 public API of the host: page, login, windows, events (no vscode)
-    tabs.ts, files.ts          tabs, text and close; browse, find and open files; pictures and links of a Markdown tab
+    tabs.ts, files.ts          tabs without terminals, text and close; browse, find and open files; pictures and links of a Markdown tab
     remoteManager.ts           start, stop, takeover, network address, status bar
     questions.ts, tunnel.ts    native questions, port forwarding of VS Code
     remotePanel.ts             page "Remote Control" in VS Code
+  terminals/                   terminals for the remote control: recording, screen, input
+    record.ts                  pure: command that records a terminal in the container, quoting for sh
+    timing.ts                  pure: sizes from the timing file of `script`
+    followerMain.ts            entry of dist/follower.js, runs IN the container (node built-ins only): sends a recording
+    follow.ts, recorded.ts     starts and ends the follower, screen of one recording (no vscode)
+    endRecording.ts            ends the program of a closed terminal in the container (no vscode)
+    screen.ts                  terminal emulator to numbered lines with styles (no vscode)
+    input.ts, throttle.ts      pure: codes of keys and text, agent of a command line; at most 5 events per second
+    shells.ts                  output of commands with shell integration, as a screen
+    watch.ts                   which command runs in each shell (always on, also without the remote control)
+    remember.ts                recording of each terminal in workspaceState, for a reload of the window
+    openTerminal.ts, registry.ts
+                               one terminal: view, screen, input, close; all terminals of the window
+  images/                      pictures for agents: from the clipboard and from the phone
+    format.ts                  pure: PNG or JPEG by the first bytes, names, limits (the phone uses it too)
+    base64.ts                  pictures in the messages of the remote control, strict check (no vscode)
+    saveImage.ts               saves in workspace/.aitools/images, removes own old pictures (node:fs)
+    clipboard.ts               reads the clipboard with osascript, PowerShell, wl-paste or xclip (no vscode)
   boards/                      Kanban boards (.ai-board, tools vscode_*_board*)
     types.ts                   pure: types, limits and labels (imports nothing)
     format.ts, jsonLoss.ts     pure: read, check and write the JSON, smallest text change
@@ -477,7 +498,7 @@ src/
     handover/                  "Handover" UI
     remote/                    "Remote Control" UI in VS Code
     phone/                     page of the remote control in a browser, own style, built to dist/remote/,
-                               with the preview of Markdown files (react-markdown, mermaid)
+                               with the preview of Markdown files (react-markdown, mermaid) and live terminals
     board/                     "Board" UI (rows, cards, dialog, drag and drop)
     api/                       "API Client" UI (endpoints, request, fields, response, history)
       workflows/               UI of the workflows, also in the editor "API Workflows"
@@ -494,12 +515,13 @@ scripts/                       build helper scripts
   build/notices.ts             makes the text of dist/THIRD-PARTY-NOTICES.txt
   build/scriptWorker.ts        packages and files of both script engines
   build/remotePage.ts          build options and fonts of dist/remote/
+  build/follower.ts            build options of dist/follower.js
   demos/                       records the demo GIFs (see section 8, "Demo GIFs")
     overview.ts                makes overview.gif from the last recordings
     demos.json                 list of the demos and what they cover, exceptions, pending recordings
     scenes/                    one file per demo: what happens in the GIF
     fixtures/                  sample files of the demos
-    fake/docker.ts             fake "docker" with the replayed agent
+    fake/docker.ts, agent.ts   fake "docker", and the replayed agent that it starts
     lib/                       tools, VS Code server, pointer, recording, GIF, checks
   website/                     builds the website (see section 8, "The website")
     main.ts                    fills the templates, copies all files to dist/website/
@@ -520,7 +542,7 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
 - **Pure logic in pure modules.** Code that does not need the `vscode` API MUST NOT import it.
   This keeps it easy to unit test with Vitest. Modules that use `vscode` stay thin.
 - **Bundling:** esbuild (`esbuild.mjs`) builds `dist/extension.js` (CommonJS, `vscode` is
-  external), `dist/collector.js` (Node.js, runs in the container), `dist/bridge.js`,
+  external), `dist/collector.js` and `dist/follower.js` (Node.js, run in the container), `dist/bridge.js`,
   `dist/appBundler.js` (Worker of the app bundler, esbuild-wasm inside), `dist/archiveWorker.js`
   (Worker of 7-Zip), `dist/tableWorker.js` (Worker of the table readers), `dist/scriptWorker.mjs` (Worker of
   the workflow scripts, ES module), `dist/webview/*` (browser), `dist/remote/` (the page for phones, ES modules in
@@ -556,9 +578,12 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
   The Worker of the workflow scripts may use `node:fs` to read its two WASM files.
   The remote control may use `node:fs` for its files in the global storage (`src/remote/store.ts`: lock files need the
   flag `wx`), to read its own page (`src/remote/hostApi.ts`), and for path checks (`src/remote/files.ts`: `realpath`).
+  Pictures for agents may use `node:fs` too (`src/images/saveImage.ts`: `lstat`, and the flag `wx`).
 - **The remote control talks to strangers.** The host MUST check each request as if a stranger sent it, and the window MUST check
   it again. It MUST NEVER listen on all interfaces, and a password is ALWAYS needed. Before the login, it MUST NOT show a name of a
   user, a window or the computer. Passwords, codes, session keys, tokens and private keys MUST NEVER be in a log or an error text.
+- **The remote control types into terminals only when the user allowed it.** Host and window MUST both check it, and missing or
+  not readable means off.
 - **Never use `unzipper` or the `stream` API of ExcelJS.** ExcelJS 4.4.0 brings an `unzipper` with a
   security hole (GHSA-2756-j7rr-9464: a prepared ZIP file can write outside of the target folder).
   Read Excel files with `workbook.xlsx.load` and ZIP files with `fflate`. ESLint checks the imports.
@@ -567,7 +592,8 @@ resources/                     hand-drawn icons (ai-prompt.svg, ai-progress.svg)
 - **External programs:** run them without a shell. Use `vscode.Task` with `ProcessExecution`
   (see `utils/tasks.ts`) when the user should see the output, `child_process.execFile` when not,
   and `createTerminal({ shellPath, shellArgs })` for interactive programs. Never build shell
-  command strings. This avoids quoting problems on Windows.
+  command strings. This avoids quoting problems on Windows. Exception: `script` in the container takes its command only as one
+  text. `quoteForSh` (`src/terminals/record.ts`) quotes it for `sh` and `zsh`. Use it for nothing on the host.
 - **Extension kind** is `workspace`: the extension runs where the files and Docker are
   (on the remote machine in a remote window).
 - **Workspace trust:** tasks do not run in untrusted folders. Wait for trust, and tell the user.
@@ -668,7 +694,8 @@ build --no-cache` -> ask "start?" (default yes) -> `docker compose up -d` -> ask
   start / unpause / create, never recreate -> note if the config hash changed -> note once for
   old layouts (no migration, the user decided this) -> VS Code bridge (ask once, keep the agent
   entries current, `bridgeOnOpen`) -> pick an installed agent or "Shell (zsh)"
-  -> terminal with `docker compose exec dev <command>`.
+  -> terminal with `docker compose exec dev <command>`. The command is wrapped (`recordCommand` in `src/terminals/record.ts`), so
+  that the terminal is recorded in the container. Resumed sessions use the same way.
 - Update flow (`updateFlow.ts`): same start as the open flow -> for each installed agent:
   `--version` -> visible task with its `updateArgs` (pi: `updateFallbackArgs` on failure) ->
   `--version` -> one summary message. Agents update themselves in the home volume; never
@@ -727,7 +754,7 @@ update README, CHANGELOG and wiki.
   "AI Tools: Show changelog"). Write each entry for users: what they can do now, what changed
   for them, in Simple English. Notes only for developers go into the wiki.
 - `test/changelog.test.ts` checks `CHANGELOG.md`: versions newest first, no "### " heading twice in one version.
-- `.vscodeignore` is an allowlist: only `dist/extension.js`, `dist/collector.js`,
+- `.vscodeignore` is an allowlist: only `dist/extension.js`, `dist/collector.js`, `dist/follower.js`,
   `dist/bridge.js`, `dist/appBundler.js`, `dist/esbuild.wasm`, `dist/archiveWorker.js`,
   `dist/sevenzip/`, `dist/tableWorker.js`, `dist/scriptWorker.mjs`, `dist/quickjs.wasm`, `dist/micropython.wasm`, `dist/webview/*.js`, `dist/webview/*.css`, `dist/remote/`,
   `dist/THIRD-PARTY-NOTICES.txt`, `dist/codicons/`, `package.json`,
@@ -814,6 +841,14 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-30 | Pictures for agents: saved in `workspace/.aitools/images`, and the agent gets the path as its own paste. Not chosen: a clipboard program in the container, `docker cp`.                                                                 |
+| 2026-12-30 | Terminals: closing a terminal ends its program in the container, because `docker compose exec` leaves it running. Not chosen: also when the window closes, because a reload cannot be told apart.                                       |
+| 2026-12-30 | Remote control: a third area "Terminals" shows all terminals live (variant B). They are no longer in the list of tabs.                                                                                                                  |
+| 2026-12-30 | Terminals: agents and shells in the container are recorded there with `script`, always, also while the remote control is off. The recording keeps the last 16 MB.                                                                       |
+| 2026-12-30 | Remote control: input in terminals is off at first. The choice of the user is saved and holds for all windows of the computer.                                                                                                          |
+| 2026-12-30 | Remote control: the phone gets lines of a terminal, not its raw data. The CSP of the page did not change.                                                                                                                               |
+| 2026-12-30 | Terminals: `@xterm/headless` 6.0.0 makes the lines, with `@xterm/addon-unicode11` 0.9.0 for the same widths of characters as in VS Code.                                                                                                |
+| 2026-12-30 | Remote control: no input into terminals that cannot be shown.                                                                                                                                                                           |
 | 2026-12-30 | Remote control: a button at the top of a Markdown file switches between source and preview (variant C).                                                                                                                                 |
 | 2026-12-30 | Remote control: Markdown is rendered on the phone, without raw HTML. Pictures only from the project, as `blob:` addresses in the CSP.                                                                                                   |
 | 2026-12-30 | Remote control: `mermaid` 13.0.0 draws the diagrams on the phone. They are shown only as `<img>`, never as SVG code in the page.                                                                                                        |

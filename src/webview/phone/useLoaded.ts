@@ -14,11 +14,11 @@ export interface Loaded<T> {
 
 /** One request at a time. Answers of requests that do not count any more are ignored. */
 class Loader<T> {
-  private running?: symbol | undefined;
+  private running?: AbortController | undefined;
   private isAgain = false;
 
   constructor(
-    private readonly load: () => Promise<T>,
+    private readonly load: (signal: AbortSignal) => Promise<T>,
     private readonly change: (update: (old: Loaded<T>) => Loaded<T>) => void,
     private readonly onSignedOut: () => void,
   ) {}
@@ -34,13 +34,14 @@ class Loader<T> {
 
   /** A running request can be dead, for example after the phone was in the pocket. */
   async loadNow(): Promise<void> {
-    const own = Symbol();
+    this.running?.abort();
+    const own = new AbortController();
     this.running = own;
     this.isAgain = false;
     let update: (old: Loaded<T>) => Loaded<T>;
     let isSignedOut = false;
     try {
-      const value = await this.load();
+      const value = await this.load(own.signal);
       update = () => ({ value });
     } catch (error) {
       isSignedOut = error instanceof SignedOutError;
@@ -59,19 +60,24 @@ class Loader<T> {
 
   private show(update: (old: Loaded<T>) => Loaded<T>): void {
     this.change(update);
-    if (this.isAgain) {
+    // A hidden page loads again when the phone wakes up.
+    if (this.isAgain && document.visibilityState === 'visible') {
       this.reload();
     }
   }
 
   end(): void {
+    this.running?.abort();
     this.running = undefined;
   }
 }
 
-/** `load` and `onSignedOut` must stay the same function while they mean the same. */
+/**
+ * The signal ends when nobody waits for the answer any more.
+ * `load` and `onSignedOut` must stay the same function while they mean the same.
+ */
 export function useLoaded<T>(
-  load: () => Promise<T>,
+  load: (signal: AbortSignal) => Promise<T>,
   onSignedOut: () => void,
 ): Loaded<T> & {
   reload: () => void;

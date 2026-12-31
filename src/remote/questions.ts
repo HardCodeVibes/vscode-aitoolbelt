@@ -85,3 +85,19 @@ export async function askNewPassword(): Promise<string | undefined> {
       text === password ? undefined : vscode.l10n.t('The passwords are not the same.'),
   });
 }
+
+/** Only the button allows it. */
+export async function askInput(): Promise<boolean> {
+  const allow = vscode.l10n.t('Allow Input');
+  const answer = await vscode.window.showWarningMessage(
+    vscode.l10n.t('Allow input in terminals?'),
+    {
+      modal: true,
+      detail: vscode.l10n.t(
+        'Every signed-in device can then run commands on this computer and send messages to AI agents. This is also true over the internet, if you forward the port.',
+      ),
+    },
+    allow,
+  );
+  return answer === allow;
+}

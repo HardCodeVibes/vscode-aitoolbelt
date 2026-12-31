@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 
-import type { TabView, WindowView } from '../../remote/types';
+import type { TabView, TerminalView, WindowView } from '../../remote/types';
 import { Agents, isWaiting } from './Agents';
 import { SignedOutError, type RemoteClient } from './client';
 import { CloseSheet } from './CloseSheet';
@@ -12,21 +12,27 @@ import { DiagramSheet } from './Diagram';
 import { Files, filesOf, filesProblem, nameOf, type FileToOpen } from './Files';
 import { Icon } from './Icon';
 import { LanguageSheet } from './LanguageSheet';
-import { problemText } from './problems';
+import { problemText, terminalProblem } from './problems';
 import { Reader } from './Reader';
 import { setLanguage, useReaderSettings } from './readerSettings';
 import { Sheet } from './Sheet';
 import { SignIn } from './SignIn';
 import { signIn } from './signInFlow';
 import { t } from './strings';
+import { Terminal } from './Terminal';
+import { TerminalInputs } from './terminalInputs';
+import { Terminals, terminalSelector } from './Terminals';
 import { useNewCode } from './useNewCode';
 import {
   isSameTab,
+  isSameTerminal,
   usePlace,
   type CloseQuestion,
   type OpenFolder,
   type OpenTab,
+  type OpenTerminal,
   type Place,
+  type TerminalQuestion,
 } from './usePlace';
 import { useRemote } from './useRemote';
 import { filesSelector, rowSelector, windowNameOf, Windows } from './Windows';
@@ -109,13 +115,25 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
   const [settings, setSettings] = useReaderSettings();
   /** Gets the focus back after the sheet. */
   const opener = useRef<Element>(null);
-  const { area, files, tab, sheet } = place;
+  const { area, files, tab, terminal, sheet } = place;
+  /** What covers the list on a phone. */
+  const top: Pick<Place, 'tab' | 'terminal'> | undefined = tab ? { tab } : terminal && { terminal };
   const shownFiles = area === 'windows' ? files : undefined;
   /** For answers that come later: the user can be somewhere else then. */
   const latest = useRef({ place, state });
   useEffect(() => {
     latest.current = { place, state };
   }, [place, state]);
+
+  const [inputs] = useState(
+    () => new TerminalInputs(client, { changed: reload, failed: setToast }),
+  );
+  const windows = state?.windows;
+  useEffect(() => {
+    if (windows) {
+      inputs.forgetClosed(windows);
+    }
+  }, [inputs, windows]);
 
   const isSignedIn = state !== undefined;
   const onNewCode = useCallback(
@@ -166,14 +184,28 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
     showTab({ windowId: window.id, tabId: id, label });
   };
   const showTab = (next: OpenTab): void => {
-    const { area, files, tab } = latest.current.place;
-    const below: Place = { area, ...(files && { files }) };
-    // On a wide screen, a tab can be open already. Going back must not show all of them again.
-    if (tab) {
-      replace({ ...below, tab: next });
+    showOnTop({ tab: next });
+  };
+  const showOnTop = (next: Pick<Place, 'tab' | 'terminal'>): void => {
+    const { area, files, tab, terminal } = latest.current.place;
+    const to: Place = { area, ...(files && { files }), ...next };
+    // On a wide screen, one can be open already. Going back must not show all of them again.
+    if (tab ?? terminal) {
+      replace(to);
     } else {
-      push({ ...below, tab: next });
+      push(to);
     }
+  };
+  const openTerminal = (window: WindowView, { id, name }: TerminalView): void => {
+    showOnTop({ terminal: { windowId: window.id, terminalId: id, label: name } });
+  };
+  const askCloseTerminal = (window: WindowView, { id, name }: TerminalView): void => {
+    openSheet({
+      windowId: window.id,
+      terminalId: id,
+      label: name,
+      windowName: windowNameOf(window),
+    });
   };
   /** Opens a file on the computer. `show` gets its tab, and decides if the user still waits for it. */
   const openOnComputer = async (
@@ -230,13 +262,20 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
       },
     );
   };
-  const onClosed = (closed: CloseQuestion, isShown: boolean, error?: unknown): void => {
+  const onClosed = (
+    closed: CloseQuestion | TerminalQuestion,
+    isShown: boolean,
+    error?: unknown,
+  ): void => {
+    const isTab = 'tabId' in closed;
     if (isShown) {
-      // The text of a closed tab goes away together with the sheet.
-      back(error === undefined && isSameTab(tab, closed) ? 2 : 1);
+      // The text of a closed tab goes away together with the sheet, and so does a terminal.
+      const isOnTop = isTab ? isSameTab(tab, closed) : isSameTerminal(terminal, closed);
+      back(error === undefined && isOnTop ? 2 : 1);
     }
     if (!(error instanceof SignedOutError)) {
-      setToast(error === undefined ? t('{0} is closed.', closed.label) : problemText(error));
+      const problem = isTab ? problemText : terminalProblem;
+      setToast(error === undefined ? t('{0} is closed.', closed.label) : problem(error));
     }
     reload();
   };
@@ -244,26 +283,29 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
     back();
     try {
       await client.signOut();
+      inputs.clear();
     } catch (error) {
-      if (!(error instanceof SignedOutError)) {
+      if (error instanceof SignedOutError) {
+        inputs.clear(); // The session had already ended.
+      } else {
         setToast(problemText(error));
       }
     }
     reload();
   };
-  // The order of the entries is always: windows, files, agents, tab, sheet. So "back" closes what is on
-  // top, and an open tab goes on top of the new entry.
+  // The order of the entries is always: windows, files, terminals or agents, tab or terminal, sheet. So
+  // "back" closes what is on top, and an open tab goes on top of the new entry.
   const goInto = (next: Place): void => {
-    if (tab) {
+    if (top) {
       replace(next);
-      push({ ...next, tab });
+      push({ ...next, ...top });
     } else {
       push(next);
     }
   };
   const goUp = (steps: number, to: Place): void => {
-    if (tab) {
-      back(steps + 1, { ...to, tab });
+    if (top) {
+      back(steps + 1, { ...to, ...top });
     } else {
       back(steps);
     }
@@ -278,10 +320,14 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
   const goTo = (next: Place['area']): void => {
     if (next !== area) {
       const to: Place = { area: next, ...(files && { files }) };
-      if (next === 'agents') {
+      if (area === 'windows') {
         goInto(to);
-      } else {
+      } else if (next === 'windows') {
         goUp(1, to);
+      } else if (top) {
+        back(2, to, { ...to, ...top });
+      } else {
+        replace(to);
       }
     } else if (shownFiles) {
       goUpTo(shownFiles, -1);
@@ -291,7 +337,7 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
   const waiting = state.cards.filter(isWaiting).length;
   return (
     <>
-      <div className={tab ? 'page has-tab' : 'page'} inert={hasSheet}>
+      <div className={top ? 'page has-tab' : 'page'} inert={hasSheet}>
         <div className="list">
           <header className="top">
             {shownFiles && (
@@ -306,7 +352,13 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
               </button>
             )}
             <h1 tabIndex={-1}>
-              {area === 'agents' ? t('Agents') : shownFiles ? t('Files') : t('Windows')}
+              {area === 'agents'
+                ? t('Agents')
+                : area === 'terminals'
+                  ? t('Terminals')
+                  : shownFiles
+                    ? t('Files')
+                    : t('Windows')}
             </h1>
             {!shownFiles && (
               <button
@@ -323,6 +375,13 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
           <main className="scroll" key={listKey(place)}>
             {area === 'agents' ? (
               <Agents cards={state.cards} />
+            ) : area === 'terminals' ? (
+              <Terminals
+                windows={state.windows}
+                openTerminal={terminal}
+                onOpen={openTerminal}
+                onClose={askCloseTerminal}
+              />
             ) : shownFiles ? (
               <Files
                 client={client}
@@ -364,6 +423,15 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
               {t('Windows')}
             </NavButton>
             <NavButton
+              isOn={area === 'terminals'}
+              icon="terminal"
+              onClick={() => {
+                goTo('terminals');
+              }}
+            >
+              {t('Terminals')}
+            </NavButton>
+            <NavButton
               isOn={area === 'agents'}
               icon="checklist"
               onClick={() => {
@@ -399,8 +467,31 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
             onClose={askClose}
             onSignedOut={reload}
           />
+        ) : terminal ? (
+          <Terminal
+            key={`${terminal.windowId}/${terminal.terminalId}`}
+            client={client}
+            terminal={terminal}
+            windows={state.windows}
+            isConnected={phase === 'ready'}
+            settings={settings}
+            onSettings={setSettings}
+            listen={listen}
+            onBack={closeSheet}
+            onSignedOut={reload}
+            input={inputs.of(terminal)}
+            isInputAllowed={state.isInputAllowed}
+            isAsking={sheet === 'shell-text'}
+            onAsk={() => {
+              openSheet('shell-text');
+            }}
+          />
         ) : (
-          <div className="no-tab dim">{t('Select a tab to read its text.')}</div>
+          <div className="no-tab dim">
+            {area === 'terminals'
+              ? t('Select a terminal to see its output.')
+              : t('Select a tab to read its text.')}
+          </div>
         )}
       </div>
       {sheet === 'menu' && (
@@ -425,7 +516,7 @@ function Remote(props: { client: RemoteClient; onCode: (code: string) => void })
           onClose={closeSheet}
         />
       )}
-      {typeof sheet === 'object' && 'kind' in sheet && (
+      {typeof sheet === 'object' && 'windowName' in sheet && (
         <CloseSheet
           client={client}
           question={sheet}
@@ -452,12 +543,13 @@ const listKey = ({ area, files }: Place): string =>
  * opened the screen, else to the title of the list. Returns how to tell the row of a file.
  */
 function useFocus(place: Place, isReady: boolean): (row: HTMLElement) => void {
-  const { tab, sheet } = place;
+  const { tab, terminal, sheet } = place;
   const files = place.area === 'windows' ? place.files : undefined;
   const list = listKey(place);
   const before = useRef<{
     list: string;
     tab?: OpenTab | undefined;
+    terminal?: OpenTerminal | undefined;
     files?: OpenFolder | undefined;
   }>(undefined);
   const fileRow = useRef<HTMLElement>(undefined);
@@ -467,11 +559,14 @@ function useFocus(place: Place, isReady: boolean): (row: HTMLElement) => void {
       return;
     }
     const old = before.current;
-    before.current = { list, tab, files };
+    before.current = { list, tab, terminal, files };
     const find = (selector: string) => document.querySelector<HTMLElement>(selector);
     const isLost = (): boolean =>
       document.activeElement === null || document.activeElement === document.body;
-    if (old?.tab && !tab) {
+    const isClosed = !tab && !terminal;
+    if (old?.terminal && isClosed) {
+      (find(terminalSelector(old.terminal)) ?? find('h1'))?.focus();
+    } else if (old?.tab && isClosed) {
       const row = fileRow.current?.isConnected ? fileRow.current : undefined;
       (find(rowSelector(old.tab)) ?? row ?? find('h1'))?.focus();
       fileRow.current = undefined;
@@ -479,7 +574,7 @@ function useFocus(place: Place, isReady: boolean): (row: HTMLElement) => void {
       const opener = old.files && !files ? find(filesSelector(old.files.windowId)) : undefined;
       (opener ?? find('h1'))?.focus();
     }
-  }, [isReady, sheet, list, tab, files]);
+  }, [isReady, sheet, list, tab, terminal, files]);
 
   return useCallback((row: HTMLElement) => {
     fileRow.current = row;

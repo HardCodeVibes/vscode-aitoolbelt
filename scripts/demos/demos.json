@@ -199,10 +199,10 @@
     {
       "id": "remote-control",
       "title": "Remote control",
-      "alt": "Start the remote control, sign in on a phone, read a Markdown file with a diagram and see that an agent waits for an answer",
+      "alt": "Start the remote control and allow input, sign in on a phone, read a Markdown file with a diagram, and answer the question of an agent in its live terminal",
       "wikiPage": "Remote-Control",
       "agent": true,
-      "poster": 30.5,
+      "poster": 27.4,
       "covers": ["command:aitoolbelt.openRemoteControl", "command:aitoolbelt.stopRemoteControl"]
     }
   ],
@@ -210,6 +210,10 @@
     {
       "item": "command:aitoolbelt.updateCodingEnvironment",
       "reason": "Small. The wiki explains it well."
+    },
+    {
+      "item": "command:aitoolbelt.pasteImage",
+      "reason": "It reads the clipboard of the computer. The computer that records the demos has none."
     },
     {
       "item": "command:aitoolbelt.showChangelog",

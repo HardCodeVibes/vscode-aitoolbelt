@@ -105,6 +105,8 @@ describe('isRemoteMessage', () => {
     { type: 'checkAgain' },
     { type: 'copy', what: 'internet' },
     { type: 'signOut', hash: 'a' },
+    { type: 'setInput', isAllowed: true },
+    { type: 'setInput', isAllowed: false },
   ])('takes %j', (message) => {
     expect(isRemoteMessage(message)).toBe(true);
   });
@@ -119,6 +121,8 @@ describe('isRemoteMessage', () => {
     { type: 'signOut' },
     { type: 'signOut', hash: 1 },
     { type: 'copy', what: 'code' },
+    { type: 'setInput' },
+    { type: 'setInput', isAllowed: 'false' },
   ])('refuses %j', (message) => {
     expect(isRemoteMessage(message)).toBe(false);
   });
@@ -540,6 +544,59 @@ describe('page in VS Code', () => {
     await waitUntil(() => {
       expect(setAccess).toHaveBeenLastCalledWith('network', '127.0.0.3');
     });
+  });
+
+  it('asks before it allows input, and another window sees the change', async () => {
+    const manager = await open();
+    await manager.start();
+    const other = windows.open().manager;
+    const changed = vi.fn();
+    other.onDidChange(changed);
+    const isAllowed = async (): Promise<boolean[]> => [
+      (await manager.status()).isInputAllowed,
+      (await other.status()).isInputAllowed,
+      await windows.store.isInputAllowed(),
+    ];
+    const setInput = async (allow: boolean): Promise<void> => {
+      const count = panel.posted.length;
+      panel.send({ type: 'setInput', isAllowed: allow });
+      await waitUntil(() => {
+        expect(panel.posted.length).toBeGreaterThan(count);
+      });
+      await someChecks();
+    };
+    const question = [
+      'warning',
+      'Allow input in terminals?',
+      {
+        modal: true,
+        detail:
+          'Every signed-in device can then run commands on this computer and send messages to AI agents. This is also true over the internet, if you forward the port.',
+      },
+      'Allow Input',
+    ];
+    expect(panel.last?.status.isInputAllowed).toBe(false);
+
+    // Cancel.
+    await setInput(true);
+    expect(host.message.mock.calls).toEqual([question]);
+    expect(await isAllowed()).toEqual([false, false, false]);
+
+    host.message.mockImplementation((_kind, _text, _options, button) => Promise.resolve(button));
+    changed.mockClear();
+    await setInput(true);
+    expect(host.message).toHaveBeenCalledTimes(2);
+    expect(await isAllowed()).toEqual([true, true, true]);
+    expect(panel.last?.status.isInputAllowed).toBe(true);
+    expect(changed).toHaveBeenCalled();
+    // Always: the page can be behind the state.
+    await setInput(true);
+    expect(host.message.mock.calls).toEqual([question, question, question]);
+
+    await setInput(false);
+    expect(host.message).toHaveBeenCalledTimes(3);
+    expect(await isAllowed()).toEqual([false, false, false]);
+    expect(panel.last?.status.isInputAllowed).toBe(false);
   });
 
   it('shows the error of a password change', async () => {

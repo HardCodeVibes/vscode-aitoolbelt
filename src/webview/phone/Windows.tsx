@@ -2,6 +2,8 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
+import type { ReactNode } from 'react';
+
 import type { TabView, WindowView } from '../../remote/types';
 import { Icon } from './Icon';
 import { t } from './strings';
@@ -40,6 +42,31 @@ export function Windows(
   return windows.map((window) => <WindowCard key={window.id} window={window} {...rest} />);
 }
 
+/** The card of a window. */
+export function WindowSection(props: {
+  window: WindowView;
+  /** Below the name. */
+  detail: string | undefined;
+  /** At the end of the head. */
+  action?: ReactNode;
+  children: ReactNode;
+}) {
+  const { window, detail, action, children } = props;
+  const name = windowNameOf(window);
+  return (
+    <section className="window" aria-label={name}>
+      <div className="window-head">
+        <div className="window-name">
+          <h2>{name}</h2>
+          {detail && <div className="dim cut">{detail}</div>}
+        </div>
+        {action}
+      </div>
+      {children}
+    </section>
+  );
+}
+
 function WindowCard(props: WindowActions & { window: WindowView; openTab: OpenTab | undefined }) {
   const { window, openTab, onOpen, onClose, onFiles } = props;
   const { folders, groups } = window;
@@ -47,13 +74,11 @@ function WindowCard(props: WindowActions & { window: WindowView; openTab: OpenTa
   const [folder] = folders;
   const place = folders.length === 1 ? folder?.path : folders.map((item) => item.name).join(', ');
   return (
-    <section className="window" aria-label={name}>
-      <div className="window-head">
-        <div className="window-name">
-          <h2>{name}</h2>
-          {place && <div className="dim cut">{place}</div>}
-        </div>
-        {folders.length > 0 && (
+    <WindowSection
+      window={window}
+      detail={place}
+      action={
+        folders.length > 0 && (
           <button
             className="icon-button"
             aria-label={t('Files of {0}', name)}
@@ -64,8 +89,9 @@ function WindowCard(props: WindowActions & { window: WindowView; openTab: OpenTa
           >
             <Icon name="folder" />
           </button>
-        )}
-      </div>
+        )
+      }
+    >
       {groups.map((tabs, index) => (
         // A group has no id. Its tabs have one.
         <ul
@@ -89,7 +115,7 @@ function WindowCard(props: WindowActions & { window: WindowView; openTab: OpenTa
           ))}
         </ul>
       ))}
-    </section>
+    </WindowSection>
   );
 }
 

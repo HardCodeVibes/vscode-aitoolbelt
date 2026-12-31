@@ -608,7 +608,7 @@ describe('connection', () => {
       });
       await wait(60_000);
       expect(state).toHaveBeenCalledTimes(1);
-      slow.resolve({ windows: [], cards: [] });
+      slow.resolve({ windows: [], cards: [], isInputAllowed: false });
       await wait(0);
       expect(state).toHaveBeenCalledTimes(1);
     });

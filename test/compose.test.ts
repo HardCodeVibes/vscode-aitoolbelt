@@ -15,6 +15,7 @@ import {
   parseWhichOutput,
   type ContainerInfo,
 } from '../src/environment/compose';
+import { recordCommand } from '../src/terminals/record';
 
 function container(state: string, labels: Record<string, string> = {}): ContainerInfo {
   return { service: 'dev', state, labels };
@@ -102,34 +103,31 @@ describe('parseWhichOutput', () => {
 });
 
 describe('buildContainerTerminalSpec', () => {
-  it('runs docker compose exec in the dev service', () => {
-    expect(buildContainerTerminalSpec({ name: 'Claude Code', command: ['claude'] })).toEqual({
+  it('gives docker the wrapped command', () => {
+    const command = ['claude', '--resume', 'abc'];
+    const cwd = '/workspace/app';
+    expect(
+      buildContainerTerminalSpec({ name: 'Claude Code', command, cwd, recordId: 'id-1' }),
+    ).toEqual({
       name: 'Claude Code',
       shellPath: 'docker',
-      shellArgs: ['compose', 'exec', 'dev', 'claude'],
+      shellArgs: ['compose', 'exec', '--workdir', cwd, 'dev', ...recordCommand('id-1', command)],
       hideFromUser: true,
     });
   });
 
-  it('adds the working folder before the service', () => {
-    const spec = buildContainerTerminalSpec({
-      name: 'x',
-      command: ['claude', '--resume', 'abc'],
-      cwd: '/workspace/app',
-    });
+  it('gives no working folder when there is none', () => {
+    const spec = buildContainerTerminalSpec({ name: 'x', command: ['claude'], recordId: 'id-1' });
     expect(spec.shellArgs).toEqual([
       'compose',
       'exec',
-      '--workdir',
-      '/workspace/app',
       'dev',
-      'claude',
-      '--resume',
-      'abc',
+      ...recordCommand('id-1', ['claude']),
     ]);
   });
 
   it('hides the terminal from other extensions (no Python venv activation in the agent)', () => {
-    expect(buildContainerTerminalSpec({ name: 'x', command: ['zsh'] }).hideFromUser).toBe(true);
+    const spec = buildContainerTerminalSpec({ name: 'x', command: ['zsh'], recordId: 'id-1' });
+    expect(spec.hideFromUser).toBe(true);
   });
 });

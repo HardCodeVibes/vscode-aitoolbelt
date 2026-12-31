@@ -4,6 +4,8 @@
 
 /** What the fake "docker" command answers. Pure. Only calls that the demos need are known. */
 
+import { isRecordingId, unwrapCommand } from '../../../src/terminals/record.ts';
+
 export interface FakeState {
   container: 'none' | 'running';
   image: boolean;
@@ -13,7 +15,7 @@ export interface FakeState {
 
 export type FakeAnswer =
   | { kind: 'text'; stdout: string; exitCode: number }
-  | { kind: 'build' | 'up' | 'collector' }
+  | { kind: 'build' | 'up' | 'collector' | 'follower' }
   | { kind: 'agent'; agent: string }
   | { kind: 'unknown' };
 
@@ -77,7 +79,9 @@ function answerCompose(args: readonly string[], state: FakeState): FakeAnswer {
 function answerExec(args: readonly string[], isScript: boolean, state: FakeState): FakeAnswer {
   const [program = '', ...rest] = args;
   if (!isScript) {
-    return AGENT_COMMANDS.includes(program) ? { kind: 'agent', agent: program } : UNKNOWN;
+    // The terminals of the extension are recorded, so the command is wrapped.
+    const [agent = ''] = unwrapCommand(args).command;
+    return AGENT_COMMANDS.includes(agent) ? { kind: 'agent', agent } : UNKNOWN;
   }
   if (program === 'which') {
     return text(
@@ -88,6 +92,10 @@ function answerExec(args: readonly string[], isScript: boolean, state: FakeState
     );
   }
   if (program === 'node') {
+    // "node -e <script> <id>" is dist/follower.js: it sends the recording of a terminal.
+    if (rest[0] === '-e') {
+      return isRecordingId(rest[2] ?? '') ? { kind: 'follower' } : UNKNOWN;
+    }
     // "node -" gets the collector on stdin. All other scripts are "mcp.js remove-opencode-entry".
     return rest[0] === '-' ? { kind: 'collector' } : text('No MCP server named "vscode".');
   }

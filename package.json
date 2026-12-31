@@ -2,7 +2,7 @@
   "name": "vscode-aitoolbelt",
   "displayName": "AI ToolBelt",
   "description": "AI ToolBelt for Visual Studio Code: create safe Docker coding environments for AI agents like Claude Code, opencode and pi.",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "publisher": "mkloubert",
   "author": {
     "name": "Marcel Joachim Kloubert",
@@ -460,6 +460,11 @@
         "category": "%command.category%"
       },
       {
+        "command": "aitoolbelt.pasteImage",
+        "title": "%command.pasteImage.title%",
+        "category": "%command.category%"
+      },
+      {
         "command": "aitoolbelt.runApp",
         "title": "%command.runApp.title%",
         "category": "%command.category%",
@@ -569,6 +574,19 @@
         "category": "%command.category%"
       }
     ],
+    "keybindings": [
+      {
+        "command": "aitoolbelt.pasteImage",
+        "key": "ctrl+alt+v",
+        "mac": "cmd+alt+v",
+        "when": "terminalFocus && aitoolbelt.hasCodingEnvironment"
+      }
+    ],
+    "configurationDefaults": {
+      "terminal.integrated.commandsToSkipShell": [
+        "aitoolbelt.pasteImage"
+      ]
+    },
     "taskDefinitions": [
       {
         "type": "aitoolbelt",
@@ -617,6 +635,10 @@
         },
         {
           "command": "aitoolbelt.showWorkflowReviews",
+          "when": "aitoolbelt.hasCodingEnvironment"
+        },
+        {
+          "command": "aitoolbelt.pasteImage",
           "when": "aitoolbelt.hasCodingEnvironment"
         },
         {
@@ -889,6 +911,8 @@
     "@modelcontextprotocol/sdk": "1.32.3",
     "@vscode-elements/react-elements": "2.4.0",
     "@vscode/codicons": "0.0.46-24",
+    "@xterm/addon-unicode11": "0.9.0",
+    "@xterm/headless": "6.0.0",
     "@zumer/snapdom": "3.11.1",
     "@zumer/snapdom-vector": "1.0.6",
     "esbuild-wasm": "0.28.2",

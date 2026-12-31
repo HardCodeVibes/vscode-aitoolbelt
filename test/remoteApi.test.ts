@@ -7,6 +7,7 @@ import * as http from 'node:http';
 import * as https from 'node:https';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { PassThrough } from 'node:stream';
 
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -18,16 +19,26 @@ import { remoteCards } from '../src/remote/cards';
 import { makeCertificate } from '../src/remote/certificate';
 import { createHostApi, type HostOptions } from '../src/remote/hostApi';
 import { listenPublic } from '../src/remote/listener';
+import { MAX_IMAGES_BODY_BYTES, readObject, RequestError } from '../src/remote/messages';
 import { hashPassword } from '../src/remote/password';
 import { REMOTE_STRINGS, type PageState } from '../src/remote/protocol';
 import { RemoteStore } from '../src/remote/store';
-import { KEY_HEADER, type CloseKind, type WindowEntry, type WindowView } from '../src/remote/types';
+import {
+  KEY_HEADER,
+  MAX_IMAGE_BYTES,
+  type CloseKind,
+  type TerminalScreenView,
+  type TerminalView,
+  type WindowEntry,
+  type WindowView,
+} from '../src/remote/types';
 import {
   connectWindow,
   serveWindow,
   type RemoteEvent,
   type WindowActions,
 } from '../src/remote/windowApi';
+import { TerminalScreen } from '../src/terminals/screen';
 
 const USER = 'Ada';
 const PASSWORD = 'correct horse';
@@ -67,6 +78,29 @@ afterEach(async () => {
   await fs.rm(folder, { recursive: true, force: true });
 });
 
+const TERMINAL: TerminalView = {
+  id: 'terminal-1',
+  name: '* Fix the cart',
+  agent: 'Claude Code',
+  isRunning: true,
+  show: 'screen',
+  canType: true,
+  canAttach: true,
+};
+const SCREEN: TerminalScreenView = {
+  version: 'abc-1',
+  cols: 80,
+  first: 3,
+  end: 5,
+  lines: [
+    { index: 3, parts: [{ text: '<b>ä', fg: 1, bg: '#010203', style: 'bdiuv' }, { text: ' ok' }] },
+    { index: 4, parts: [] },
+  ],
+  isWhole: true,
+  isCut: false,
+  canBeWrong: false,
+};
+
 function viewOf(id: string, name: string, focusedAt: number): WindowView {
   return {
     id,
@@ -87,6 +121,7 @@ function viewOf(id: string, name: string, focusedAt: number): WindowView {
         },
       ],
     ],
+    terminals: [TERMINAL],
   };
 }
 
@@ -142,6 +177,32 @@ class FakeWindow implements WindowActions {
   openLink: WindowActions['openLink'] = (tabId, src) => {
     this.calls.push(['openLink', tabId, src]);
     return Promise.resolve({ ok: true, value: { tabId: 'linked' } });
+  };
+  screen: WindowActions['screen'] = (id, since) => {
+    this.calls.push(['screen', id, since]);
+    return id === 'broken'
+      ? Promise.reject(new Error('Docker said: secret output'))
+      : Promise.resolve({ ok: true, value: SCREEN });
+  };
+  sendText: WindowActions['sendText'] = (id, text, images) => {
+    this.calls.push(['sendText', id, text, ...(images ? [images] : [])]);
+    return Promise.resolve(
+      id === 'hidden'
+        ? { ok: false, error: 'not-shown' }
+        : id === 'shell'
+          ? { ok: false, error: 'no-image' }
+          : { ok: true, value: undefined },
+    );
+  };
+  sendKey: WindowActions['sendKey'] = (id, key) => {
+    this.calls.push(['sendKey', id, key]);
+    return Promise.resolve({ ok: true, value: undefined });
+  };
+  closeTerminal: WindowActions['closeTerminal'] = (id) => {
+    this.calls.push(['closeTerminal', id]);
+    return Promise.resolve(
+      id === 'gone' ? { ok: false, error: 'gone' } : { ok: true, value: undefined },
+    );
   };
 }
 
@@ -287,7 +348,7 @@ async function session(port: number): Promise<Phone> {
 }
 
 /** All that need the key: everything below /api/ except the sign-in and the events. */
-const KEY_ROUTES: readonly [target: string, body?: object][] = [
+const KEY_ROUTES: readonly [target: string, body?: object | undefined][] = [
   ['/api/state'],
   ['/api/windows/a/tabs/tab-a/text'],
   ['/api/windows/a/files?folder=0&path='],
@@ -297,6 +358,10 @@ const KEY_ROUTES: readonly [target: string, body?: object][] = [
   ['/api/windows/a/open', { folder: 0, path: 'a.ts' }],
   ['/api/windows/a/tabs/tab-a/image?src=a.png'],
   ['/api/windows/a/tabs/tab-a/open', { src: 'a.md' }],
+  ['/api/windows/a/terminals/t1/screen'],
+  ['/api/windows/a/terminals/t1/text', { text: 'ls' }],
+  ['/api/windows/a/terminals/t1/key', { key: 'enter' }],
+  ['/api/windows/a/terminals/t1/close', {}],
   // The last one: with the right key, it ends the session.
   ['/api/sign-out', {}],
 ];
@@ -333,8 +398,22 @@ async function openEvents(port: number, headers: http.OutgoingHttpHeaders): Prom
   return { text: () => text, isEnded: () => isEnded, response };
 }
 
+/** A window that gives this value for each call. */
+async function windowThatAnswers(value: () => unknown): Promise<WindowActions> {
+  const server = await listen(
+    (_req, res) => {
+      res.end(JSON.stringify({ value: value() }));
+    },
+    ['127.0.0.1'],
+  );
+  cleanups.push(() => server.close());
+  return connectWindow(entryOf('b', server.port));
+}
+
 const waitUntil = (check: () => void, timeout = 5_000): Promise<void> =>
   vi.waitFor(check, { timeout });
+const waitUntilAsync = (check: () => Promise<void>): Promise<void> =>
+  vi.waitFor(check, { timeout: 5_000 });
 
 describe('before the login', () => {
   it('answers 401 on every route and tells no names', async () => {
@@ -411,7 +490,8 @@ describe('sign in', () => {
     );
     const state = await ask(port, '/api/state', { headers: phoneOf(answer) });
     expect(state.headers['cache-control']).toBe('no-store');
-    const { windows, cards } = JSON.parse(state.text) as PageState;
+    const { windows, cards, isInputAllowed } = JSON.parse(state.text) as PageState;
+    expect(isInputAllowed).toBe(false);
     expect(windows).toEqual([viewOf('b', 'website', 2), viewOf('a', 'shop', 1)]);
     expect(cards).toEqual([]);
   });
@@ -658,6 +738,7 @@ describe('the key of the page', () => {
     api.send({ kind: 'tabs', ...more });
     api.send({ kind: 'progress', ...more });
     api.send({ kind: 'text', windowId: 'w', tabId: 't', ...more });
+    api.send({ kind: 'screen', windowId: 'w', terminalId: 't', ...more });
     await waitUntil(() => {
       expect(stream.text()).toBe(
         [
@@ -665,6 +746,7 @@ describe('the key of the page', () => {
           'data: {"kind":"tabs"}',
           'data: {"kind":"progress"}',
           'data: {"kind":"text","windowId":"w","tabId":"t"}',
+          'data: {"kind":"screen","windowId":"w","terminalId":"t"}',
           '',
         ].join('\n\n'),
       );
@@ -712,6 +794,9 @@ describe('who may ask', () => {
       ['/api/windows/a/tabs/tab-a/close', '{"expected":"saved"}'],
       ['/api/windows/a/open', '{"folder":0,"path":"a.ts"}'],
       ['/api/windows/a/tabs/tab-a/open', '{"src":"a.md"}'],
+      ['/api/windows/a/terminals/t1/text', '{"text":"ls"}'],
+      ['/api/windows/a/terminals/t1/key', '{"key":"enter"}'],
+      ['/api/windows/a/terminals/t1/close', '{}'],
     ] as const) {
       const status = async (more: http.OutgoingHttpHeaders): Promise<number> =>
         (await ask(port, target, { method: 'POST', body, headers: { ...headers, ...more } }))
@@ -914,6 +999,37 @@ describe('windows', () => {
     expect(a.calls).toEqual([]);
   });
 
+  it('takes no route with an encoded slash, a backslash or an empty part', async () => {
+    await store.writeInputAllowed(true);
+    const { port, a } = await startHost();
+    const headers = await session(port);
+    for (const [route, body] of [
+      ['terminals%2F*%2Ftext', { text: 'ls' }],
+      ['terminals/%2F/text', { text: 'ls' }],
+      ['terminals/t%5C1/key', { key: 'enter' }],
+      ['terminals//close', {}],
+      ['tabs%2F*%2Fclose', { expected: 'saved' }],
+      ['tabs/..%2Ft1/close', { expected: 'saved' }],
+      ['open/', { folder: 0, path: 'a.ts' }],
+      ['tabs%2F*%2Ftext', undefined],
+      ['tabs//text', undefined],
+    ] as const) {
+      const answer = await call(port, [`/api/windows/a/${route}`, body], headers);
+      expect([answer.status, errorOf(answer)], route).toEqual([404, 'not-found']);
+    }
+    expect(a.calls).toEqual([]);
+    // Paths of files are in the query or in the body.
+    const below = 'src/a\\b//c.ts';
+    const files = `/api/windows/a/files?folder=0&path=${encodeURIComponent(below)}`;
+    expect((await ask(port, files, { headers })).status).toBe(200);
+    const opened = await post(port, '/api/windows/a/open', { folder: 0, path: below }, { headers });
+    expect(opened.status).toBe(200);
+    expect(a.calls).toEqual([
+      ['folder', 0, below],
+      ['open', 0, below],
+    ]);
+  });
+
   it.each(['a', 'b'])('answers when the search of window %s fails', async (id) => {
     const { port } = await startHost();
     const headers = await session(port);
@@ -941,6 +1057,526 @@ describe('windows', () => {
   });
 });
 
+const pngOf = (bytes: number): string =>
+  Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), Buffer.alloc(bytes - 8, 7)]).toString(
+    'base64',
+  );
+const PNG = pngOf(20);
+const JPEG = Buffer.from('ffd8ffe000104a46', 'hex').toString('base64');
+const BIG_PNG = pngOf(MAX_IMAGE_BYTES);
+const WRONG_IMAGES: unknown[] = [
+  PNG,
+  {},
+  null,
+  [1],
+  [''],
+  [`data:image/png;base64,${PNG}`],
+  [`${PNG}\n`],
+  [PNG, Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>').toString('base64')],
+  [Buffer.from('<!DOCTYPE html>').toString('base64')],
+  [Buffer.from('GIF89a').toString('base64')],
+  Array(5).fill(PNG),
+  [pngOf(MAX_IMAGE_BYTES + 1)],
+];
+
+describe('pictures for an agent', () => {
+  const at = (window = 'a', terminal = 't1'): string =>
+    `/api/windows/${window}/terminals/${terminal}/text`;
+
+  it.each(['a', 'b'])('sends the largest pictures to window %s', async (id) => {
+    await store.writeInputAllowed(true);
+    const host = await startHost();
+    const headers = await session(host.port);
+    const { calls } = host[id === 'a' ? 'a' : 'b'];
+    const images = [BIG_PNG, JPEG, BIG_PNG, BIG_PNG];
+    for (const text of ['Look', '']) {
+      const answer = await post(host.port, at(id), { text, images }, { headers });
+      expect([answer.status, answer.text]).toEqual([204, '']);
+      expect(calls.pop()).toEqual(['sendText', 't1', text, images]);
+    }
+    const answer = await post(host.port, at(id, 'shell'), { text: 'x', images }, { headers });
+    expect([answer.status, errorOf(answer)]).toEqual([422, 'no-image']);
+  });
+
+  it('refuses wrong pictures, and a message with nothing in it', async () => {
+    await store.writeInputAllowed(true);
+    const { port, a } = await startHost();
+    const headers = await session(port);
+    for (const images of WRONG_IMAGES) {
+      const answer = await post(port, at(), { text: 'x', images }, { headers });
+      expect([answer.status, answer.text]).toEqual([422, '{"error":"no-image"}']);
+    }
+    for (const body of [
+      { text: '', images: [] },
+      { images: [PNG] },
+      { text: 1, images: [PNG] },
+      { text: 'x'.repeat(10_001), images: [PNG] },
+    ]) {
+      expect((await post(port, at(), body, { headers })).status).toBe(400);
+    }
+    expect(a.calls).toEqual([]);
+  });
+
+  /** Sends only the head and the start of a body. Without a length: in chunks. */
+  function begin(
+    port: number,
+    target: string,
+    headers: http.OutgoingHttpHeaders,
+    length?: number,
+  ): { answer: Promise<Answer>; end(text: string): void; stop(): void } {
+    const answer = Promise.withResolvers<Answer>();
+    const request = http.request(
+      {
+        host: '127.0.0.1',
+        port,
+        path: target,
+        method: 'POST',
+        agent: false,
+        headers: {
+          Origin: `http://127.0.0.1:${port}`,
+          'Content-Type': 'application/json',
+          ...(length !== undefined && { 'Content-Length': length }),
+          ...headers,
+        },
+      },
+      (response) => {
+        response.setEncoding('utf8');
+        let text = '';
+        response.on('data', (chunk: string) => {
+          text += chunk;
+        });
+        response.on('end', () => {
+          answer.resolve({ status: response.statusCode ?? 0, headers: response.headers, text });
+        });
+      },
+    );
+    request.on('error', answer.reject);
+    answer.promise.catch(() => undefined);
+    request.write('{');
+    cleanups.push(() => {
+      request.destroy();
+    });
+    return {
+      answer: answer.promise,
+      end: (text) => request.end(text),
+      stop: () => request.destroy(),
+    };
+  }
+
+  it('does not wait for a big body without a session, or while input is off', async () => {
+    const { port, a } = await startHost();
+    const headers = await session(port);
+    const answers = async (own: http.OutgoingHttpHeaders): Promise<unknown[]> =>
+      Promise.all(
+        [1_000_000, undefined].map(async (length) => {
+          const { status, text } = await begin(port, at(), own, length).answer;
+          return [status, text];
+        }),
+      );
+    const off = [403, '{"error":"input-off"}'];
+    expect(await answers(headers)).toEqual([off, off]);
+    await store.writeInputAllowed(true);
+    const out = [401, '{"error":"signed-out"}'];
+    expect(await answers({})).toEqual([out, out]);
+    expect(await answers({ ...headers, [KEY_HEADER]: 'x' })).toEqual([out, out]);
+    const noJson = [415, '{"error":"no-json"}'];
+    expect(await answers({ ...headers, 'Content-Type': 'text/plain' })).toEqual([noJson, noJson]);
+    expect(a.calls).toEqual([]);
+  });
+
+  it('keeps the small limit for all other routes', async () => {
+    await store.writeInputAllowed(true);
+    const { port, a } = await startHost();
+    const headers = await session(port);
+    for (const route of ['terminals/t1/key', 'terminals/t1/close', 'open', 'tabs/text/close']) {
+      const sent = begin(port, `/api/windows/a/${route}`, headers, 100_000);
+      sent.end(`"key":"enter","x":"${'x'.repeat(99_980)}`.slice(0, 99_997) + '"}');
+      expect((await sent.answer).status, route).toBe(413);
+    }
+    expect(a.calls).toEqual([]);
+  });
+
+  it('takes two big bodies at one time, and small ones always', async () => {
+    await store.writeInputAllowed(true);
+    const { port, a } = await startHost();
+    const headers = await session(port);
+    const body = JSON.stringify({ text: 'x', images: [pngOf(60_000)] });
+    const sendBig = (): Promise<Answer> =>
+      post(port, at(), { text: 'x', images: [pngOf(60_000)] }, { headers });
+    const first = begin(port, at(), headers, body.length);
+    const second = begin(port, at(), headers, body.length);
+    await waitUntilAsync(async () => {
+      expect((await sendBig()).status).toBe(429);
+    });
+    // Also for another device.
+    const other = await session(port);
+    expect((await post(port, at(), JSON.parse(body), { headers: other })).status).toBe(429);
+    expect((await post(port, at(), { text: 'x', images: [PNG] }, { headers })).status).toBe(204);
+
+    first.end(body.slice(1));
+    expect((await first.answer).status).toBe(204);
+    expect((await sendBig()).status).toBe(204);
+    // A phone that lost its connection does not keep its place.
+    const third = begin(port, at(), headers, body.length);
+    await waitUntilAsync(async () => {
+      expect((await sendBig()).status).toBe(429);
+    });
+    second.stop();
+    third.stop();
+    await waitUntilAsync(async () => {
+      expect((await sendBig()).status).toBe(204);
+    });
+    expect(a.calls.length).toBeGreaterThan(3);
+  });
+
+  it('keeps no place for phones that were cut off before their body was read', async () => {
+    await store.writeInputAllowed(true);
+    const { port, a } = await startHost();
+    const headers = await session(port);
+    const reads = vi.spyOn(store, 'isInputAllowed');
+    for (let count = 0; count < 4; count++) {
+      const cut = Promise.withResolvers<undefined>();
+      reads.mockImplementationOnce(async () => {
+        sent.stop();
+        // The host must see the end of the connection first.
+        await new Promise((resolve) => setTimeout(resolve, 100));
+        cut.resolve(undefined);
+        return true;
+      });
+      const sent = begin(port, at(), headers, 100_000);
+      await cut.promise;
+    }
+    reads.mockRestore();
+    const images = [pngOf(60_000)];
+    expect((await post(port, at(), { text: 'x', images }, { headers })).status).toBe(204);
+    expect(a.calls).toHaveLength(1);
+  });
+
+  it('refuses the pictures when input is turned off, or the phone signed out, in the meantime', async () => {
+    const { port, a } = await startHost();
+    const headers = await session(port);
+    const body = JSON.stringify({ text: 'x', images: [pngOf(60_000)] });
+    for (const [change, status] of [
+      [() => store.writeInputAllowed(false), 403],
+      [() => store.changeSessions(() => []), 401],
+    ] as const) {
+      await store.writeInputAllowed(true);
+      const reads = vi.spyOn(store, 'isInputAllowed');
+      const sent = begin(port, at(), headers, body.length);
+      await waitUntil(() => {
+        expect(reads).toHaveBeenCalled();
+      });
+      await reads.mock.results[0]?.value;
+      await change();
+      sent.end(body.slice(1));
+      expect((await sent.answer).status).toBe(status);
+      reads.mockRestore();
+    }
+    expect(a.calls).toEqual([]);
+  });
+});
+
+describe('terminals', () => {
+  const at = (action: string, window = 'a', terminal = 't1'): string =>
+    `/api/windows/${window}/terminals/${terminal}/${action}`;
+
+  it.each(['a', 'b'])('shows, types and closes in window %s', async (id) => {
+    await store.writeInputAllowed(true);
+    const host = await startHost();
+    const { port } = host;
+    const headers = await session(port);
+    const screen = await ask(port, at('screen', id), { headers });
+    expect([screen.status, JSON.parse(screen.text)]).toEqual([200, SCREEN]);
+    expect(screen.headers['cache-control']).toBe('no-store');
+    await ask(port, `${at('screen', id)}?since=abc-1`, { headers });
+
+    const text = 'Grüße "Ada"\n$HOME `x`\n';
+    for (const [action, body] of [
+      ['text', { text }],
+      ['key', { key: 'interrupt' }],
+      ['close', {}],
+    ] as const) {
+      const answer = await post(port, at(action, id), body, { headers });
+      expect([answer.status, answer.text], action).toEqual([204, '']);
+    }
+    expect(host[id === 'a' ? 'a' : 'b'].calls).toEqual([
+      ['screen', 't1', undefined],
+      ['screen', 't1', 'abc-1'],
+      ['sendText', 't1', text],
+      ['sendKey', 't1', 'interrupt'],
+      ['closeTerminal', 't1'],
+    ]);
+  });
+
+  it.each(['a', 'b'])('gives the errors of window %s, but no output', async (id) => {
+    await store.writeInputAllowed(true);
+    const { port } = await startHost();
+    const headers = await session(port);
+    const hidden = await post(port, at('text', id, 'hidden'), { text: 'ls' }, { headers });
+    expect([hidden.status, errorOf(hidden)]).toEqual([422, 'not-shown']);
+    const gone = await post(port, at('close', id, 'gone'), {}, { headers });
+    expect([gone.status, errorOf(gone)]).toEqual([404, 'gone']);
+    const broken = await ask(port, at('screen', id, 'broken'), { headers });
+    expect([broken.status, broken.text]).toEqual([502, '{"error":"no-answer"}']);
+  });
+
+  it.each(['a', 'b'])('refuses input for window %s when it is off', async (id) => {
+    const host = await startHost();
+    const { port } = host;
+    const headers = await session(port);
+    const inputs = async (): Promise<unknown[]> => {
+      const answers = [
+        await post(port, at('text', id), { text: 'ls' }, { headers }),
+        await post(port, at('key', id), { key: 'enter' }, { headers }),
+      ];
+      return answers.map((answer) => [answer.status, answer.text]);
+    };
+    const off = [403, '{"error":"input-off"}'];
+    const { calls } = host[id === 'a' ? 'a' : 'b'];
+    expect(await inputs()).toEqual([off, off]);
+    expect(calls).toEqual([]);
+
+    await store.writeInputAllowed(true);
+    expect(await inputs()).toEqual([
+      [204, ''],
+      [204, ''],
+    ]);
+    // At once: the next request is refused.
+    await store.writeInputAllowed(false);
+    expect(await inputs()).toEqual([off, off]);
+    expect(calls).toHaveLength(2);
+
+    // Watching and closing need no switch.
+    expect((await ask(port, at('screen', id), { headers })).status).toBe(200);
+    expect((await post(port, at('close', id), {}, { headers })).status).toBe(204);
+  });
+
+  it('tells the page if input is allowed', async () => {
+    const { port } = await startHost();
+    const headers = await session(port);
+    for (const isInputAllowed of [true, false]) {
+      await store.writeInputAllowed(isInputAllowed);
+      const { text } = await ask(port, '/api/state', { headers });
+      expect(JSON.parse(text)).toMatchObject({ isInputAllowed });
+    }
+  });
+
+  it('checks all values', async () => {
+    await store.writeInputAllowed(true);
+    const { port, a } = await startHost();
+    const headers = await session(port);
+    for (const [action, body] of [
+      ['text', {}],
+      ['text', { text: '' }],
+      ['text', { text: ' \n\t' }],
+      ['text', { text: '\u001b\u0003' }],
+      ['text', { text: ['ls'] }],
+      ['text', { text: 'x'.repeat(10_001) }],
+      ['key', {}],
+      ['key', { key: 'f1' }],
+      ['key', { key: '\u001b' }],
+      ['key', { key: ['enter'] }],
+      ['key', { key: 'toString' }],
+      ['close', []],
+    ] as const) {
+      const answer = await post(port, at(action), body, { headers });
+      expect(answer.status, `${action} ${JSON.stringify(body).slice(0, 40)}`).toBe(400);
+    }
+    const since = `${at('screen')}?since=${'x'.repeat(200)}`;
+    expect((await ask(port, since, { headers })).status).toBe(400);
+    for (const target of [
+      at('screen', 'x'),
+      at('screen', 'a', 'x'.repeat(201)),
+      at('other'),
+      `${at('screen')}/more`,
+      '/api/windows/a/terminals/t1',
+      '/api/windows/a/terminals',
+      // The parts of tabs are not there for terminals, and the other way round.
+      at('image'),
+      '/api/windows/a/tabs/t1/screen',
+    ]) {
+      expect((await ask(port, target, { headers })).status, target.slice(0, 60)).toBe(404);
+    }
+    // A change is never a GET.
+    for (const action of ['text', 'key', 'close']) {
+      expect((await ask(port, at(action), { headers })).status, action).toBe(404);
+    }
+    expect(a.calls).toEqual([]);
+  });
+
+  it('takes the longest text, also when JSON makes each character longer', async () => {
+    await store.writeInputAllowed(true);
+    const { port, b } = await startHost();
+    const headers = await session(port);
+    const text = `a${'\u0001'.repeat(9_999)}`;
+    expect((await post(port, at('text', 'b'), { text }, { headers })).status).toBe(204);
+    expect(b.calls).toEqual([['sendText', 't1', text]]);
+  });
+
+  it('checks the answers of a window, and gives on only what it knows', async () => {
+    let value: unknown;
+    const window = await windowThatAnswers(() => value);
+    const { port } = await startHost({ windows: () => Promise.resolve(new Map([['w', window]])) });
+    const headers = await session(port);
+    const screen = (): Promise<Answer> => ask(port, at('screen', 'w'), { headers });
+    const withPart = (part: object): object => ({
+      ...SCREEN,
+      lines: [{ index: 3, parts: [{ text: 'a', ...part }] }],
+    });
+
+    value = {
+      ok: true,
+      value: {
+        ...SCREEN,
+        title: 'secret',
+        lines: SCREEN.lines.map((line) => ({
+          ...line,
+          html: '<b>',
+          parts: line.parts.map((part) => ({ ...part, url: 'javascript:' })),
+        })),
+      },
+    };
+    expect(JSON.parse((await screen()).text)).toEqual(SCREEN);
+    // The largest terminal, after very many lines.
+    const largest = { ...SCREEN, cols: 1_000, first: 9e12, end: 9e12 + 2_000, lines: [] };
+    value = { ok: true, value: largest };
+    expect(JSON.parse((await screen()).text)).toEqual(largest);
+    for (const good of [{ fg: 0, bg: 255 }, { fg: '#ABcdef' }, { style: 'bu' }]) {
+      value = { ok: true, value: withPart(good) };
+      expect(JSON.parse((await screen()).text)).toEqual(withPart(good));
+    }
+
+    for (const wrong of [
+      withPart({ fg: 'red;x' }),
+      withPart({ bg: '#12345' }),
+      withPart({ bg: '#123456\n' }),
+      withPart({ fg: 256 }),
+      withPart({ fg: -1 }),
+      withPart({ fg: 1.5 }),
+      withPart({ fg: null }),
+      withPart({ style: 'z' }),
+      withPart({ style: 1 }),
+      withPart({ text: 1 }),
+      withPart({ text: undefined }),
+      { ...SCREEN, lines: [{ index: 3.5, parts: [] }] },
+      { ...SCREEN, lines: [{ index: '3', parts: [] }] },
+      { ...SCREEN, lines: [{ index: 3 }] },
+      { ...SCREEN, lines: [SCREEN.lines[0], SCREEN.lines[0]] },
+      { ...SCREEN, lines: [SCREEN.lines[1], SCREEN.lines[0]] },
+      { ...SCREEN, cols: 1_001 },
+      { ...SCREEN, cols: 9e15 },
+      { ...SCREEN, end: 9e15 },
+      { ...SCREEN, end: SCREEN.first + 2_001 },
+      // Not between "first" and "end".
+      { ...SCREEN, lines: [{ index: 2, parts: [] }] },
+      { ...SCREEN, lines: [{ index: 5, parts: [] }] },
+      { ...SCREEN, lines: {} },
+      { ...SCREEN, cols: 0 },
+      { ...SCREEN, first: -1 },
+      { ...SCREEN, end: 2, lines: [] },
+      { ...SCREEN, version: 1 },
+      { ...SCREEN, version: 'x'.repeat(200) },
+      { ...SCREEN, isWhole: 1 },
+      { ...SCREEN, isCut: undefined },
+      { ...SCREEN, canBeWrong: 'no' },
+    ]) {
+      value = { ok: true, value: wrong };
+      const answer = await screen();
+      expect([answer.status, answer.text], JSON.stringify(wrong)).toEqual([
+        502,
+        '{"error":"no-answer"}',
+      ]);
+    }
+  });
+
+  it.each([
+    ['terminals/t1/text', { text: 'ls' }],
+    ['terminals/t1/key', { key: 'enter' }],
+    ['terminals/t1/close', {}],
+    ['tabs/t1/close', { expected: 'saved' }],
+    ['tabs/t1/open', { src: 'a.md' }],
+    ['open', { folder: 0, path: 'a.ts' }],
+  ])(
+    'does nothing for %s when the phone was signed out before the end of the body',
+    async (route, body) => {
+      await store.writeInputAllowed(true);
+      const { port, a } = await startHost();
+      const headers = await session(port);
+      const sessions = vi.spyOn(store, 'sessions');
+      const text = JSON.stringify(body);
+      const answer = Promise.withResolvers<http.IncomingMessage>();
+      const request = http.request(
+        {
+          host: '127.0.0.1',
+          port,
+          path: `/api/windows/a/${route}`,
+          method: 'POST',
+          agent: false,
+          headers: {
+            ...headers,
+            Origin: `http://127.0.0.1:${port}`,
+            'Content-Type': 'application/json',
+            'Content-Length': text.length,
+          },
+        },
+        answer.resolve,
+      );
+      request.on('error', answer.reject);
+      request.write(text.slice(0, 1));
+      // The first check of the session is done now.
+      await waitUntil(() => {
+        expect(sessions).toHaveBeenCalledTimes(1);
+      });
+      await sessions.mock.results[0]?.value;
+      await store.changeSessions(() => []);
+      request.end(text.slice(1));
+      const response = await answer.promise;
+      response.resume();
+      expect(response.statusCode).toBe(401);
+      expect(a.calls).toEqual([]);
+    },
+  );
+
+  it('never sends input a second time by itself', async () => {
+    await store.writeInputAllowed(true);
+    const names: (string | undefined)[] = [];
+    // The window gets the text, but its answer is lost.
+    const server = await listen(
+      (req) => {
+        names.push(req.url);
+        req.socket.destroy();
+      },
+      ['127.0.0.1'],
+    );
+    cleanups.push(() => server.close());
+    const window = connectWindow(entryOf('w', server.port));
+    const { port } = await startHost({ windows: () => Promise.resolve(new Map([['w', window]])) });
+    const headers = await session(port);
+    const text = await post(port, at('text', 'w'), { text: 'ls' }, { headers });
+    const key = await post(port, at('key', 'w'), { key: 'enter' }, { headers });
+    expect([text.status, key.status]).toEqual([502, 502]);
+    expect(names).toEqual(['/v1/sendText', '/v1/sendKey']);
+  });
+
+  it('gives a full screen where each cell has its own colors', async () => {
+    const screen = new TerminalScreen(200, 50);
+    let output = '';
+    for (let cell = 0; cell < 200 * 1_050; cell++) {
+      const [r, g, b] = [cell & 255, (cell >> 8) & 255, 128 + (cell >> 16)];
+      output += `\u001b[1;38;2;${r};${g};${b};48;2;${b};${r};${g}m▀`;
+    }
+    await screen.write(output);
+    const { port, b } = await startHost();
+    b.screen = () =>
+      Promise.resolve({ ok: true, value: { ...screen.update(), isCut: false, canBeWrong: false } });
+    const { status, text } = await ask(port, at('screen', 'b'), { headers: await session(port) });
+    expect(status).toBe(200);
+    const { lines } = JSON.parse(text) as TerminalScreenView;
+    expect([lines.length, lines.at(-1)?.parts.length]).toEqual([1_050, 200]);
+    screen.dispose();
+  }, 30_000);
+});
+
 describe('events', () => {
   it('bring an event of another window to the phone', async () => {
     const { port, internalPort } = await startHost();
@@ -951,6 +1587,17 @@ describe('events', () => {
     connectWindow(entryOf('a', internalPort)).event(event);
     await waitUntil(() => {
       expect(stream.text()).toContain(`data: ${JSON.stringify(event)}\n\n`);
+    });
+  });
+
+  it('have no output of terminals, also when a window sends more', async () => {
+    const { port, internalPort } = await startHost();
+    const stream = await openEvents(port, await session(port));
+    const event = { kind: 'screen', windowId: 'b', terminalId: 't1' } as const;
+    const more = { ...event, lines: ['secret'], name: 'secret' };
+    connectWindow(entryOf('a', internalPort)).event(more);
+    await waitUntil(() => {
+      expect(stream.text()).toBe(`:\n\ndata: ${JSON.stringify(event)}\n\n`);
     });
   });
 
@@ -1095,6 +1742,54 @@ describe('events', () => {
   });
 });
 
+describe('reading a body', () => {
+  const request = (): PassThrough & http.IncomingMessage =>
+    new PassThrough() as unknown as PassThrough & http.IncomingMessage;
+  const failure = (result: Promise<unknown>): Promise<unknown> =>
+    result.then(
+      () => 'read',
+      (error: unknown) => (error instanceof RequestError ? error.status : error),
+    );
+
+  it('ends when the connection ended before or while it is read', async () => {
+    const before = request();
+    before.destroy();
+    expect(await failure(readObject(before))).toBe(400);
+    const during = request();
+    const result = failure(readObject(during));
+    during.write('{');
+    during.destroy();
+    expect(await result).toBe(400);
+  });
+
+  it('gives a small body 60 s, and a big one the time of the server', async () => {
+    vi.useFakeTimers();
+    const small = failure(readObject(request()));
+    let isOver = false;
+    const slow = request();
+    const big = readObject(slow, MAX_IMAGES_BODY_BYTES).finally(() => {
+      isOver = true;
+    });
+    await vi.advanceTimersByTimeAsync(59_000);
+    const early = Promise.race([small, Promise.resolve('waiting')]);
+    expect(await early).toBe('waiting');
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await small).toBe(408);
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(isOver).toBe(false);
+    slow.end('{}');
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await big).toEqual({});
+
+    const done = request();
+    done.end('{}');
+    const result = readObject(done);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await result).toEqual({});
+    expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
 describe('internal API', () => {
   const send = (port: number, name: string, body: unknown, headers = {}): Promise<Answer> =>
     ask(port, `/v1/${name}`, {
@@ -1129,6 +1824,18 @@ describe('internal API', () => {
       ['openLink', { tabId: 'a', src: 'x'.repeat(5_000) }],
       ['event', { event: { kind: 'text', windowId: 'b' } }],
       ['event', { event: { kind: 'other' } }],
+      ['event', { event: { kind: 'screen', windowId: 'b' } }],
+      ['event', { event: { kind: 'screen', terminalId: 't' } }],
+      ['screen', { since: 'abc-1' }],
+      ['screen', { terminalId: 't', since: 1 }],
+      ['screen', { terminalId: 't', since: 'x'.repeat(200) }],
+      ['sendText', { terminalId: 't' }],
+      ['sendText', { terminalId: 't', text: '' }],
+      ['sendText', { terminalId: 't', text: 'x'.repeat(10_001) }],
+      ['sendText', { terminalId: 't', text: '', images: [] }],
+      ['sendText', { terminalId: 't', images: [PNG] }],
+      ['sendKey', { terminalId: 't', key: 'f1' }],
+      ['closeTerminal', { terminalId: 1 }],
     ] as const) {
       expect((await send(internalPort, name, body)).status, name).toBe(400);
     }
@@ -1137,6 +1844,24 @@ describe('internal API', () => {
       (await ask(internalPort, '/', { headers: { Authorization: `Bearer ${TOKEN}` } })).status,
     ).toBe(404);
     expect(a.calls).toEqual([]);
+  });
+
+  it('checks pictures again, and takes a big body only with the token and for a text', async () => {
+    const { internalPort, a } = await startHost();
+    const sendImages = (images: unknown): Promise<Answer> =>
+      send(internalPort, 'sendText', { terminalId: 't', text: 'x', images });
+    for (const images of WRONG_IMAGES) {
+      expect((await sendImages(images)).status).toBe(422);
+    }
+    const body = { terminalId: 't', text: '', key: 'enter', images: Array(4).fill(BIG_PNG) };
+    const status = async (name: string, headers = {}): Promise<unknown> =>
+      (await send(internalPort, name, body, headers).catch(() => ({ status: 'cut' }))).status;
+    // The rest of the body is not read, so the connection can end before the answer.
+    expect([413, 'cut']).toContain(await status('sendKey'));
+    expect([401, 'cut']).toContain(await status('sendText', { Authorization: 'Bearer x' }));
+    expect(a.calls).toEqual([]);
+    expect(await status('sendText')).toBe(200);
+    expect(a.calls).toHaveLength(1);
   });
 
   it('does the calls of the host with unchanged values', async () => {
@@ -1177,6 +1902,12 @@ describe('internal API', () => {
     slow.close = () => later({ ok: true, value: undefined });
     slow.open = () => later({ ok: true, value: { tabId: 'new' } });
     slow.openLink = () => later({ ok: true, value: { tabId: 'new' } });
+    // Input waits for the input before it.
+    slow.sendText = () => later({ ok: true, value: undefined });
+    slow.sendKey = () => later({ ok: true, value: undefined });
+    slow.closeTerminal = () => later({ ok: true, value: undefined });
+    // The first look at a terminal starts Docker.
+    slow.screen = () => later({ ok: true, value: SCREEN });
     const server = await serveWindow(slow, TOKEN, {
       event: () => undefined,
       forward: () => Promise.resolve(undefined),
@@ -1188,9 +1919,14 @@ describe('internal API', () => {
       other.close('t', 'saved'),
       other.open(0, 'a'),
       other.openLink('t', 'a'),
+      other.sendText('t', 'a'),
+      other.sendKey('t', 'enter'),
+      other.closeTerminal('t'),
+      other.screen('t'),
     ]);
-    expect(answers.map(({ ok }) => ok)).toEqual([true, true, true]);
-    expect(limits.mock.calls).toEqual([[20_000], [20_000], [20_000]]);
+    expect(answers.map(({ ok }) => ok)).toEqual(answers.map(() => true));
+    // Below the 30 s of the page.
+    expect(limits.mock.calls.flat()).toEqual([...answers.slice(1).map(() => 20_000), 10_000]);
     limits.mockRestore();
   }, 10_000);
 
@@ -1238,6 +1974,13 @@ describe('internal API', () => {
       { ...view, folders: [{}] },
       { ...view, groups: [[{ id: 'x' }]] },
       { ...view, groups: {} },
+      { ...view, terminals: null },
+      { ...view, terminals: {} },
+      { ...view, terminals: [{ ...TERMINAL, id: 1 }] },
+      { ...view, terminals: [{ ...TERMINAL, name: undefined }] },
+      { ...view, terminals: [{ ...TERMINAL, agent: 1 }] },
+      { ...view, terminals: [{ ...TERMINAL, show: 'all' }] },
+      { ...view, terminals: [{ ...TERMINAL, canType: 'yes' }] },
     ]) {
       value = wrong;
       await expect(other.view(), JSON.stringify(wrong)).rejects.toThrow('wrong answer');
@@ -1272,6 +2015,17 @@ describe('internal API', () => {
     }
     value = { ok: false, error: 'not-saved' };
     await expect(other.close('t', 'saved')).resolves.toEqual({ ok: false, error: 'not-saved' });
+  });
+
+  it('takes a window without terminals, and gives on only what it knows of a terminal', async () => {
+    const { terminals, ...old } = viewOf('b', 'website', 2);
+    // A window with an older version still has its terminals in the tabs.
+    const tab = { ...old.groups[0]?.[0], icon: 'terminal', close: 'terminal' };
+    let value: unknown = { ...old, groups: [[tab]] };
+    const other = await windowThatAnswers(() => value);
+    await expect(other.view()).resolves.toMatchObject({ groups: [[tab]], terminals: [] });
+    value = { ...old, terminals: [{ ...TERMINAL, output: 'secret' }] };
+    expect((await other.view()).terminals).toEqual(terminals);
   });
 
   it('ignores an event for a host that is gone', async () => {

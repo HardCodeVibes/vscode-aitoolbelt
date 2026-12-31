@@ -51,6 +51,7 @@ import {
   openAsTable,
   openTableAsText,
 } from './commands/tableCommands';
+import { PASTE_IMAGE_COMMAND_ID, pasteImageCommand } from './commands/pasteImage';
 import { SEND_TEXT_COMMAND_ID, SUBMIT_TEXT_COMMAND_ID, sendTextCommand } from './commands/sendText';
 import {
   CREATE_WORKFLOWS_FILE_COMMAND_ID,
@@ -107,6 +108,8 @@ import { registerPromptLanguageFeatures } from './prompts/languageFeatures';
 import { registerPromptEditor } from './prompts/promptEditor';
 import { RemoteManager } from './remote/remoteManager';
 import { registerTableEditors } from './tables/tableEditor';
+import { rememberRecordings } from './terminals/remember';
+import { watchShells } from './terminals/watch';
 import { registerAgentUi, showAgentReviews } from './workflows/agent/agentUi';
 import { getRunRequests, getSuggestions } from './workflows/agent/workflowTools';
 import { createShowReview } from './workflows/reviewPanel';
@@ -140,9 +143,13 @@ export function activate(context: vscode.ExtensionContext): void {
   const bridge = new BridgeManager(context, progress, boards, workflows);
   context.subscriptions.push(progress, bridge, boards, workflows.service);
   const progressView = registerProgressView(context, progress);
+  // Always, and before the remote control: it must know what ran in the shells before its start.
+  context.subscriptions.push(watchShells());
   // The page for phones: this window shows its tabs there while the remote control is on.
   const remote = new RemoteManager(context, progress);
   context.subscriptions.push(remote);
+  // Always, also while the remote control is off: it can start after a reload of the window.
+  context.subscriptions.push(rememberRecordings(context));
   setBeforeAgentStarts((folder) => bridgeOnOpen(context, bridge, folder));
 
   context.subscriptions.push(
@@ -187,6 +194,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.commands.registerCommand(SEND_TEXT_COMMAND_ID, (uri?: unknown) =>
       runSafely(() => sendTextCommand(false, uri)),
     ),
+    vscode.commands.registerCommand(PASTE_IMAGE_COMMAND_ID, () => runSafely(pasteImageCommand)),
     // The Explorer menu gives the selected file or folder as argument.
     vscode.commands.registerCommand(RUN_APP_COMMAND_ID, (uri?: unknown) =>
       runSafely(() => runAppCommand(context, uri)),

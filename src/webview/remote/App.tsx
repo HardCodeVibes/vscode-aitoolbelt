@@ -102,7 +102,7 @@ function summary({ state, isHost, windowCount }: RemoteStatus): string {
 
 interface ButtonProps {
   send: Send;
-  type: Exclude<RemoteFromWebview['type'], 'copy' | 'signOut'>;
+  type: Exclude<RemoteFromWebview['type'], 'copy' | 'signOut' | 'setInput'>;
   secondary?: boolean;
   children: ReactNode;
 }
@@ -146,6 +146,12 @@ function Off({ view, send }: PartProps) {
           {t('Start Server')}
         </Button>
       </p>
+      {view.status.isInputAllowed && (
+        <p>
+          {t('Input in terminals is still allowed, also after the next start.')}{' '}
+          <InputButton isAllowed send={send} />
+        </p>
+      )}
       {view.forwardedPort !== undefined && (
         <div className="note is-warning">
           <p>
@@ -158,6 +164,21 @@ function Off({ view, send }: PartProps) {
         </div>
       )}
     </main>
+  );
+}
+
+/** The extension asks the user before it allows input. */
+function InputButton({ isAllowed, send }: { isAllowed: boolean; send: Send }) {
+  return (
+    <button
+      type="button"
+      className="link"
+      onClick={() => {
+        send({ type: 'setInput', isAllowed: !isAllowed });
+      }}
+    >
+      {isAllowed ? t('Turn Off') : t('Allow Input')}
+    </button>
   );
 }
 
@@ -440,7 +461,7 @@ interface SecurityProps {
 }
 
 function Security({ status, now, send }: SecurityProps) {
-  const { certificate, devices, userName } = status;
+  const { certificate, devices, isInputAllowed, userName } = status;
   const date = new Intl.DateTimeFormat(locale(), { dateStyle: 'medium' });
   return (
     <section>
@@ -477,6 +498,17 @@ function Security({ status, now, send }: SecurityProps) {
                   {t('Make New Certificate')}
                 </Link>
               )}
+            </td>
+          </tr>
+          <tr>
+            <th scope="row">{t('Input in terminals')}</th>
+            <td>
+              {isInputAllowed
+                ? t('Allowed. Signed-in devices can type in the terminals of all windows.')
+                : t('Off. Devices can only watch terminals.')}
+            </td>
+            <td>
+              <InputButton isAllowed={isInputAllowed} send={send} />
             </td>
           </tr>
           {devices.length === 0 && (

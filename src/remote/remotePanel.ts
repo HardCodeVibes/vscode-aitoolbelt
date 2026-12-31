@@ -16,7 +16,7 @@ import {
   type RemoteToWebview,
 } from './protocol';
 import { qrPath } from './qrCode';
-import { askAccess, askNetwork } from './questions';
+import { askAccess, askInput, askNetwork } from './questions';
 import type { RemoteManager } from './remoteManager';
 import { qrAddress } from './tunnel';
 import type { RemoteStatus } from './types';
@@ -163,6 +163,12 @@ export class RemotePanel {
         return;
       case 'signOut':
         await manager.signOut(message.hash);
+        return;
+      case 'setInput':
+        // Always here: the page only sends what the user clicked.
+        if (!message.isAllowed || (await askInput())) {
+          await manager.setInputAllowed(message.isAllowed);
+        }
         return;
     }
   }

@@ -171,8 +171,11 @@ ul {
   height: 100%;
 }
 
+/* Above the keyboard of the phone, see useKeyboard.ts. */
 .page {
   position: relative;
+  top: var(--page-top, 0px);
+  height: calc(100% - var(--keyboard, 0px));
 }
 
 .list,
@@ -691,6 +694,346 @@ h1 {
   justify-content: center;
 }
 
+/* A terminal. Its colors are the same in light and dark mode, see terminalLook.ts. */
+
+.reader.is-terminal {
+  max-width: none;
+  background: var(--bg);
+}
+
+.live {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding-right: 8px;
+  color: var(--ok);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.live::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 8px;
+  background: currentColor;
+  content: '';
+}
+
+.live.is-idle {
+  color: var(--muted);
+}
+
+.term-area {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: #16171b;
+  color: #e4e3df;
+  color-scheme: dark;
+}
+
+.term-empty {
+  padding: 14px 16px;
+  color: #b3b3ba;
+  font-size: 14px;
+}
+
+.term {
+  /* The height of a line, and the width of a drawn line. */
+  --row: 1.36em;
+  --pen: max(1px, 0.08em);
+
+  height: 100%;
+  overflow: auto;
+  overflow-anchor: none;
+  overscroll-behavior: contain;
+  padding: 10px 8px max(10px, var(--safe-bottom));
+  container-type: inline-size;
+}
+
+/* Whole pixels: between other heights, frames would have small gaps. */
+@supports (height: round(1em, 1px)) {
+  .term {
+    --row: round(1.36em, 1px);
+  }
+}
+
+/* Something is below it, for example the input. */
+.term-area:not(:last-child) {
+  --safe-bottom: 0px;
+}
+
+/* At the end of the page, above the bar of the phone. */
+.is-terminal > .notice.is-bar:last-child {
+  padding-bottom: max(6px, var(--safe-bottom));
+}
+
+.term:focus-visible {
+  outline-color: #7fb0ff;
+}
+
+.term pre {
+  width: max-content;
+  min-width: 100%;
+  font: 12.5px var(--mono);
+  font-variant-ligatures: none;
+  text-rendering: geometricPrecision;
+  white-space: pre;
+}
+
+/* A character of our font is 0.6 em wide. */
+.term.is-whole pre {
+  font-size: calc(100cqi / (var(--cols) * 0.6));
+}
+
+.term-line {
+  display: block;
+  height: var(--row);
+  line-height: var(--row);
+}
+
+/* As high as the line, so colors and frames have no gaps. */
+.term :is(.is-filled, .cell) {
+  display: inline-block;
+  height: var(--row);
+  vertical-align: top;
+}
+
+.cell {
+  text-align: center;
+  /* A box does not get the underline of its text by itself. */
+  text-decoration: inherit;
+}
+
+/* The background shows the character. Its text is only for readers and for a copy. */
+.cell.is-drawn {
+  /* A bit over the next cell: places between two pixels would make small gaps. */
+  box-sizing: content-box;
+  margin-right: -0.5px;
+  padding-right: 0.5px;
+  overflow: hidden;
+  -webkit-text-fill-color: transparent;
+}
+
+.to-end {
+  position: absolute;
+  right: 16px;
+  bottom: max(16px, var(--safe-bottom));
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px 0 12px;
+  border-radius: 22px;
+  background: #e4e3df;
+  color: #16171b;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* The input of a terminal */
+
+.term-input {
+  flex: none;
+  border-top: 1px solid var(--line);
+}
+
+.keys {
+  display: flex;
+  gap: 6px;
+  padding: 8px 8px 0;
+}
+
+.keys button {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  min-width: 0;
+  min-height: 44px;
+  border-radius: 10px;
+  background: var(--sunken);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.keys button:active {
+  background: var(--line-strong);
+}
+
+.ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px;
+  /* The keyboard covers the bar of the phone. */
+  padding: 8px 8px max(8px, calc(max(20px, var(--safe-bottom)) - var(--keyboard, 0px)));
+}
+
+.ask .icon-button {
+  height: 46px;
+}
+
+.ask [aria-expanded='true'] {
+  background: var(--sunken);
+  color: var(--accent);
+}
+
+/* useFieldHeight.ts knows the height of a line and the space around the text. */
+.ask .field {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  line-height: 24px;
+  resize: none;
+}
+
+/* A second line would make the empty field higher. */
+.ask .field::placeholder {
+  white-space: nowrap;
+}
+
+.send {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--fill);
+  color: #fff;
+}
+
+.term-input [aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.input-note {
+  padding: 8px 16px 0;
+  color: var(--bad);
+  font-size: 14px;
+}
+
+.input-note.is-quiet {
+  color: var(--muted);
+}
+
+/* An own row above the field */
+.previews {
+  display: flex;
+  flex: 1 0 100%;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.previews li {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 68px;
+  height: 68px;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 10px;
+  background: var(--sunken);
+}
+
+.previews img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.previews.is-off img {
+  opacity: 0.4;
+}
+
+/* A finger needs more room than the eye. */
+.previews button {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: grid;
+  place-items: start end;
+  width: 44px;
+  height: 44px;
+  padding: 3px;
+}
+
+.previews button .codicon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 11px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 14px;
+}
+
+/* The keyboard leaves only little room, see useKeyboard.ts. "Send" and some output must stay. */
+[data-visible] .is-terminal > .cut-note,
+[data-visible='tiny'] .is-terminal > .top {
+  display: none;
+}
+
+[data-visible='tiny'] :is(.keys, .ask) {
+  padding-block: 4px;
+}
+
+[data-visible='tiny'] .keys {
+  padding-bottom: 0;
+}
+
+[data-visible='tiny'] .term {
+  padding-block: 4px;
+}
+
+/* There can be two of them. The button is higher than its bar, so a finger still finds it. */
+[data-visible='tiny'] .is-terminal .notice.is-bar {
+  padding-block: 2px;
+}
+
+[data-visible='tiny'] .is-terminal .notice-button {
+  margin-block: -10px;
+}
+
+[data-visible] .previews li {
+  width: 46px;
+  height: 46px;
+}
+
+[data-visible='tiny'] .input-note {
+  padding-top: 2px;
+  font-size: 13px;
+  line-height: 18px;
+}
+
+/* A turned phone has room for them beside the field. */
+@media (min-width: 500px) {
+  [data-visible='tiny'] .previews {
+    flex: none;
+    gap: 4px;
+  }
+}
+
+[data-visible='tiny'] .to-end {
+  bottom: 4px;
+}
+
+.input-off {
+  flex: none;
+  padding: 14px 16px max(20px, var(--safe-bottom));
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 14px;
+}
+
 /* Nothing to show, or a problem */
 
 .notice {
@@ -975,6 +1318,21 @@ h1 {
 .messages.is-top {
   top: calc(12px + env(safe-area-inset-top, 0px));
   bottom: auto;
+}
+
+/* The input is at the bottom, so they are over the output, which is always dark. */
+.page:has(.term-input) ~ .messages:not(.is-top) {
+  top: calc(72px + var(--page-top, 0px) + env(safe-area-inset-top, 0px));
+  bottom: auto;
+}
+
+[data-visible='tiny'] .page:has(.term-input) ~ .messages:not(.is-top) {
+  top: calc(4px + var(--page-top, 0px) + env(safe-area-inset-top, 0px));
+}
+
+.page:has(.term-input) ~ .messages:not(.is-top) .toast {
+  background: #e4e3df;
+  color: #16171b;
 }
 
 /* Easy to see on the dark shade. */

@@ -55,18 +55,8 @@ export async function sendTextCommand(submit: boolean, argument?: unknown): Prom
     return;
   }
 
-  // A key binding can run the command in a window without a coding environment.
-  const folders = await findEnvironmentFolders();
-  if (folders.length === 0) {
-    warn(
-      vscode.l10n.t(
-        'No coding environment found. A coding environment has a docker-compose.yaml file and a workspace/.aitools folder.',
-      ),
-    );
-    return;
-  }
-  if (folders.every((folder) => findAgentTargets(folder).length === 0)) {
-    await offerToOpenAgent();
+  const folders = await findFoldersWithAgent();
+  if (!folders) {
     return;
   }
 
@@ -83,6 +73,25 @@ export async function sendTextCommand(submit: boolean, argument?: unknown): Prom
 }
 
 let sending = false;
+
+/** The coding environments of this window. Tells the user when there is none, or no open agent. */
+export async function findFoldersWithAgent(): Promise<vscode.WorkspaceFolder[] | undefined> {
+  // A key binding can run a command in a window without a coding environment.
+  const folders = await findEnvironmentFolders();
+  if (folders.length === 0) {
+    warn(
+      vscode.l10n.t(
+        'No coding environment found. A coding environment has a docker-compose.yaml file and a workspace/.aitools folder.',
+      ),
+    );
+    return undefined;
+  }
+  if (folders.every((folder) => findAgentTargets(folder).length === 0)) {
+    await offerToOpenAgent();
+    return undefined;
+  }
+  return folders;
+}
 
 async function pickAndSend(
   folders: readonly vscode.WorkspaceFolder[],
@@ -101,14 +110,18 @@ async function pickAndSend(
   }
   // The terminal can close while a question is open.
   if (target.terminal.exitStatus !== undefined) {
-    warn(vscode.l10n.t('The AI agent was closed. Nothing was sent.'));
+    warnClosed();
     return;
   }
   await sendToTarget(target, text, submit);
 }
 
-function warn(message: string): void {
+export function warn(message: string): void {
   void vscode.window.showWarningMessage(message);
+}
+
+export function warnClosed(): void {
+  warn(vscode.l10n.t('The AI agent was closed. Nothing was sent.'));
 }
 
 /** The text is not sent later on its own: we cannot know when the agent is ready. */

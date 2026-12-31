@@ -11,6 +11,8 @@ import {
   type RemoteError,
   type RemotePicture,
   type TabText,
+  type TerminalKey,
+  type TerminalScreenView,
 } from '../../remote/types';
 import { SessionKey } from './sessionKey';
 
@@ -18,9 +20,15 @@ import { SessionKey } from './sessionKey';
 const STATE_TIMEOUT_MS = 10_000;
 /** A text can have 2 MB. */
 const TIMEOUT_MS = 30_000;
+/** Up to 16 MB, from a phone that is not at home. */
+const PICTURES_TIMEOUT_MS = 120_000;
 
-/** `forbidden`: the computer does not know the address of this page. */
-type AnswerError = RemoteError | 'forbidden';
+/**
+ * - `forbidden`: the computer does not know the address of this page.
+ * - `wait`: too many pictures are on their way to the computer. The sign-in reads its 429 itself.
+ * - `too-large`: the computer did not read all of the request.
+ */
+type AnswerError = RemoteError | 'forbidden' | 'wait' | 'too-large';
 
 const ANSWER_ERRORS: readonly unknown[] = [
   'gone',
@@ -29,7 +37,12 @@ const ANSWER_ERRORS: readonly unknown[] = [
   'not-saved',
   'not-found',
   'ask-on-computer',
+  'input-off',
+  'not-shown',
+  'no-image',
   'forbidden',
+  'wait',
+  'too-large',
 ] satisfies AnswerError[];
 
 /** The session ended, or there is none. */
@@ -58,6 +71,25 @@ export interface RemoteClient {
   picture(windowId: string, tabId: string, src: string): Promise<Blob>;
   /** Opens the file that a link in the text of a tab leads to. */
   openLink(windowId: string, tabId: string, src: string): Promise<{ tabId: string }>;
+  /** Only what changed since this version. `signal` ends the request. */
+  screen(
+    windowId: string,
+    terminalId: string,
+    since?: string,
+    signal?: AbortSignal,
+  ): Promise<TerminalScreenView>;
+  closeTerminal(windowId: string, terminalId: string): Promise<void>;
+  /**
+   * Also presses Enter. After `offline` or `no-answer`, the text can have arrived. `images` are PNG or JPEG
+   * files as Base64.
+   */
+  sendText(
+    windowId: string,
+    terminalId: string,
+    text: string,
+    images?: readonly string[],
+  ): Promise<void>;
+  sendKey(windowId: string, terminalId: string, key: TerminalKey): Promise<void>;
   /** Does not connect again by itself. */
   events(on: (event: RemoteEvent) => void, onLost: () => void): { close(): void };
 }
@@ -74,9 +106,27 @@ export function takeCode(): string | undefined {
 /** With plain headers, so more can be added. */
 type PlainInit = Omit<RequestInit, 'headers'> & { headers?: Record<string, string> };
 
+/** `AbortSignal.any` is too new for some phones. */
+function endOf(timeoutMs: number, stop: AbortSignal | null | undefined): AbortSignal {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  if (!stop) {
+    return timeout;
+  }
+  const first = new AbortController();
+  const end = (): void => {
+    first.abort();
+  };
+  timeout.addEventListener('abort', end);
+  stop.addEventListener('abort', end);
+  if (stop.aborted) {
+    end();
+  }
+  return first.signal;
+}
+
 async function send(url: string, init: PlainInit, timeoutMs = TIMEOUT_MS): Promise<Response> {
   try {
-    return await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+    return await fetch(url, { ...init, signal: endOf(timeoutMs, init.signal) });
   } catch {
     throw new RemoteRequestError('offline');
   }
@@ -120,6 +170,9 @@ const windowUrl = (windowId: string): string => `/api/windows/${encodeURICompone
 const tabUrl = (windowId: string, tabId: string): string =>
   `${windowUrl(windowId)}/tabs/${encodeURIComponent(tabId)}`;
 
+const terminalUrl = (windowId: string, terminalId: string): string =>
+  `${windowUrl(windowId)}/terminals/${encodeURIComponent(terminalId)}`;
+
 function toBlob({ type, data }: RemotePicture): Blob {
   return new Blob([Uint8Array.from(atob(data), (char) => char.charCodeAt(0))], { type });
 }
@@ -139,7 +192,8 @@ export function createClient(): RemoteClient {
   };
   const get = async <T>(url: string, timeoutMs?: number): Promise<T> =>
     read<T>(await ask(url, {}, timeoutMs));
-  const post = (url: string, body: unknown): Promise<Response> => ask(url, postOf(body));
+  const post = (url: string, body: unknown, timeoutMs?: number): Promise<Response> =>
+    ask(url, postOf(body), timeoutMs);
 
   return {
     async signIn(body) {
@@ -181,6 +235,25 @@ export function createClient(): RemoteClient {
     },
     async openLink(windowId, tabId, src) {
       return read(await post(`${tabUrl(windowId, tabId)}/open`, { src }));
+    },
+    async screen(windowId, terminalId, since, signal) {
+      const query = since === undefined ? '' : `?${new URLSearchParams({ since }).toString()}`;
+      const url = `${terminalUrl(windowId, terminalId)}/screen${query}`;
+      return read(await ask(url, signal ? { signal } : {}));
+    },
+    async closeTerminal(windowId, terminalId) {
+      await post(`${terminalUrl(windowId, terminalId)}/close`, {});
+    },
+    async sendText(windowId, terminalId, text, images = []) {
+      const url = `${terminalUrl(windowId, terminalId)}/text`;
+      if (images.length > 0) {
+        await post(url, { text, images }, PICTURES_TIMEOUT_MS);
+      } else {
+        await post(url, { text });
+      }
+    },
+    async sendKey(windowId, terminalId, key) {
+      await post(`${terminalUrl(windowId, terminalId)}/key`, { key });
     },
     events(on, onLost) {
       const source = new EventSource('/api/events');

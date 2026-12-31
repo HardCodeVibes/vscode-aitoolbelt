@@ -62,3 +62,34 @@ export function runCommand(
     child.stdin?.end(options.input ?? '');
   });
 }
+
+/** Like `runCommand`, for output that is not text. Longer output than `maxBytes` stops the program. */
+export function runForBytes(
+  command: string,
+  args: string[],
+  { timeoutMs, maxBytes }: { timeoutMs: number; maxBytes: number },
+): Promise<{
+  exitCode: number | undefined;
+  stdout: Buffer;
+  notFound: boolean;
+  isTooLong: boolean;
+}> {
+  return new Promise((resolve) => {
+    const child = execFile(
+      command,
+      args,
+      { encoding: 'buffer', timeout: timeoutMs, windowsHide: true, maxBuffer: maxBytes },
+      (error, stdout) => {
+        const code = error?.code as unknown;
+        resolve({
+          exitCode: !error ? 0 : typeof code === 'number' ? code : undefined,
+          stdout,
+          notFound: code === 'ENOENT',
+          isTooLong: code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER',
+        });
+      },
+    );
+    child.stdin?.on('error', () => undefined);
+    child.stdin?.end();
+  });
+}

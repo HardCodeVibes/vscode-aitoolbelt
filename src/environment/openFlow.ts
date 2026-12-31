@@ -2,6 +2,7 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
+import { randomUUID } from 'node:crypto';
 import * as vscode from 'vscode';
 
 import { runCommand } from '../utils/exec';
@@ -100,7 +101,7 @@ export function openContainerTerminal(
   // hideFromUser (in the spec) keeps other extensions from typing into the agent; show() below
   // still opens the terminal as an editor tab.
   const terminal = vscode.window.createTerminal({
-    ...buildContainerTerminalSpec(options),
+    ...buildContainerTerminalSpec({ ...options, recordId: randomUUID() }),
     cwd: folder.uri,
     iconPath: new vscode.ThemeIcon(options.icon ?? 'sparkle'),
     location: vscode.TerminalLocation.Editor,

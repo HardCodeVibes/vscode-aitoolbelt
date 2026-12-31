@@ -2,9 +2,10 @@
 // Licensed under the MIT License. See LICENSE in the project root for details.
 // SPDX-License-Identifier: MIT
 
-// The tabs of this window for the phone. The id of a tab and the kind of a close come from the network.
+// The tabs of this window for the phone, without the terminals: those are in `src/terminals/`.
+// The id of a tab and the kind of a close come from the network.
 
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 
 import * as vscode from 'vscode';
@@ -34,7 +35,7 @@ const TEXT_ENDINGS = ['', '.adoc', '.csv', '.log', '.markdown', '.md', '.rst', '
 
 interface Content {
   kind: string;
-  /** Tells tabs of the same kind apart. For some terminals it is empty. */
+  /** Tells tabs of the same kind apart. */
   address: string;
   /** The file of the tab. In a diff it is the right side. */
   uri?: vscode.Uri;
@@ -47,25 +48,6 @@ interface OpenTab extends Content {
 
 function failed(error: RemoteError): { ok: false; error: RemoteError } {
   return { ok: false, error };
-}
-
-/** Random, so an id of an earlier session never names a terminal of this one. */
-const terminalIds = new WeakMap<vscode.Terminal, string>();
-
-/** The terminal of a tab. VS Code does not tell it, so only a name that is there once is safe. */
-function terminalOf(tab: vscode.Tab): vscode.Terminal | undefined {
-  const [terminal, ...others] = vscode.window.terminals.filter(({ name }) => name === tab.label);
-  return others.length === 0 ? terminal : undefined;
-}
-
-function terminalAddress(tab: vscode.Tab): string {
-  const terminal = terminalOf(tab);
-  if (terminal === undefined) {
-    return '';
-  }
-  const known = terminalIds.get(terminal) ?? randomUUID();
-  terminalIds.set(terminal, known);
-  return known;
 }
 
 function contentOf(tab: vscode.Tab): Content {
@@ -87,29 +69,29 @@ function contentOf(tab: vscode.Tab): Content {
   if (input instanceof vscode.TabInputNotebook) {
     return { kind: 'notebook', address: input.uri.toString(), uri: input.uri };
   }
-  if (input instanceof vscode.TabInputTerminal) {
-    return { kind: 'terminal', address: terminalAddress(tab) };
-  }
   return {
     kind: 'other',
     address: input instanceof vscode.TabInputWebview ? input.viewType : '',
   };
 }
 
-const allTabs = (): vscode.Tab[] => vscode.window.tabGroups.all.flatMap(({ tabs }) => tabs);
+const withoutTerminals = ({ tabs }: vscode.TabGroup): vscode.Tab[] =>
+  tabs.filter(({ input }) => !(input instanceof vscode.TabInputTerminal));
+
+const allTabs = (): vscode.Tab[] => vscode.window.tabGroups.all.flatMap(withoutTerminals);
 
 /** The same text for tabs that show the same, in all groups. */
 function sameKey(tab: vscode.Tab): string {
   const { kind, address } = contentOf(tab);
-  // Agents change the title of their terminal all the time while they work.
-  const hasStableAddress = kind === 'terminal' && address !== '';
-  return JSON.stringify(hasStableAddress ? [kind, address] : [kind, address, tab.label]);
+  return JSON.stringify([kind, address, tab.label]);
 }
 
 const countSame = (key: string): number => allTabs().filter((tab) => sameKey(tab) === key).length;
 
 function openTabs(): OpenTab[][] {
-  return vscode.window.tabGroups.all.map(({ tabs, viewColumn }) => {
+  return vscode.window.tabGroups.all.map((group) => {
+    const { viewColumn } = group;
+    const tabs = withoutTerminals(group);
     const keys = tabs.map(sameKey);
     return tabs.map((tab, index) => {
       const key = keys[index];
@@ -165,9 +147,6 @@ function documentOf(uri: vscode.Uri): vscode.TextDocument | undefined {
 }
 
 function closeKindOf({ kind, tab, uri }: OpenTab): CloseKind {
-  if (kind === 'terminal') {
-    return 'terminal';
-  }
   if (uri === undefined || kind === 'media') {
     return 'other';
   }
@@ -178,9 +157,6 @@ function closeKindOf({ kind, tab, uri }: OpenTab): CloseKind {
 }
 
 function iconOf(open: OpenTab): TabView['icon'] {
-  if (open.kind === 'terminal') {
-    return 'terminal';
-  }
   const uri = textUriOf(open);
   if (uri === undefined) {
     return 'other';
@@ -216,7 +192,7 @@ function toView(open: OpenTab): TabView {
   };
 }
 
-export function windowView(id: string, focusedAt: number): WindowView {
+export function windowView(id: string, focusedAt: number): Omit<WindowView, 'terminals'> {
   const { name, workspaceFolders = [] } = vscode.workspace;
   return {
     id,
@@ -224,7 +200,10 @@ export function windowView(id: string, focusedAt: number): WindowView {
     isFocused: vscode.window.state.focused,
     focusedAt,
     folders: workspaceFolders.map((folder) => ({ name: folder.name, path: folder.uri.fsPath })),
-    groups: openTabs().map((tabs) => tabs.map(toView)),
+    // A group can have only terminals.
+    groups: openTabs()
+      .filter((tabs) => tabs.length > 0)
+      .map((tabs) => tabs.map(toView)),
   };
 }
 
@@ -342,24 +321,6 @@ async function saveAndClose(id: string, uri: vscode.Uri): Promise<Result<void>> 
   return open.tab.isDirty ? failed('not-saved') : closeSaved(open.tab);
 }
 
-/** "tabGroups.close" would ask on the computer when a program runs in the terminal. */
-async function stopTerminal(tab: vscode.Tab): Promise<Result<void>> {
-  const terminal = terminalOf(tab);
-  if (terminal === undefined) {
-    return failed('ask-on-computer');
-  }
-  // Not by the key: without its terminal, a tab that is still there has another one.
-  const countTerminals = (): number =>
-    allTabs().filter(({ input }) => input instanceof vscode.TabInputTerminal).length;
-  const before = countTerminals();
-  terminal.dispose();
-  const isGone = await waitFor(
-    () => !vscode.window.terminals.includes(terminal) && countTerminals() < before,
-    [vscode.window.onDidCloseTerminal, vscode.window.tabGroups.onDidChangeTabs],
-  );
-  return isGone ? { ok: true, value: undefined } : failed('changed');
-}
-
 export async function closeTab(tabId: string, expected: CloseKind): Promise<Result<void>> {
   const open = findTab(tabId);
   if (open === undefined) {
@@ -369,9 +330,6 @@ export async function closeTab(tabId: string, expected: CloseKind): Promise<Resu
   const kind = closeKindOf(open);
   if (kind !== expected) {
     return failed('changed');
-  }
-  if (kind === 'terminal') {
-    return stopTerminal(tab);
   }
   if (kind === 'unsaved' && uri !== undefined) {
     return saveAndClose(tabId, uri);

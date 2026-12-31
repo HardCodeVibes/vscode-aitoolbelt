@@ -4,6 +4,35 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.10.0] - 2026-12-30
+
+### Added
+
+- **Live terminals in the remote control:** the new area **Terminals** on your phone shows the screen of your agents and the output
+  of your shells while they work. Agents and shells that AI ToolBelt opens in the container are shown as on the computer. Other
+  shells need the shell integration of VS Code, and their output is shown from the next command on. See
+  [Terminals](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Remote-Control#terminals).
+- **Answer from your phone:** send text to a terminal, or press Esc, Up, Down, Enter and Ctrl+C. This is **off** until you click
+  **Allow Input** on the page "Remote Control" in VS Code. Then each signed-in device can run commands on your computer. The choice
+  is saved and holds for all windows. **Turn Off** ends it at once.
+- **Pictures for your agents:** **AI Tools: Paste image into agent** (`Ctrl+Alt+V` in the terminal, macOS: `Cmd+Alt+V`) gives the
+  picture of your clipboard to an agent in the container. On your phone, **Add picture** sends up to 4 pictures with a message. AI
+  ToolBelt saves them in `workspace/.aitools/images` and deletes them after 7 days, when it saves the next one. See
+  [Pictures](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Send-Text#pictures).
+
+### Changed
+
+- **Remote control:** terminals are in their own area **Terminals**, no longer in the list of tabs. You can now also close
+  terminals of the panel, and terminals that have the same name.
+- **Agents and shells in the container are recorded there**, also while the remote control is off, so your phone can show the whole
+  screen later. Each recording keeps about the last 16 MB in the folder `/tmp/aitoolbelt-terminals` of the container. Agents in the
+  same container can read it. See
+  [Recording](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Open-Coding-Environment#recording).
+- **Closing a terminal ends its agent or shell in the container.** Before, it went on there without a terminal. A reload of the
+  window does not end it. When you close VS Code itself, it may go on.
+- **Agents and shells of the container that were open before this update** cannot be shown on the phone. Quit the agent or close
+  the shell, then open it again.
+
 ## [1.9.0] - 2026-12-30
 
 ### Added

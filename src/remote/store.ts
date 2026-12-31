@@ -24,6 +24,8 @@ import {
 const STATE = 'state.json';
 const SESSIONS = 'sessions.json';
 const STOPPED = 'stopped.json';
+/** Not in the state: a stop deletes that. */
+const INPUT = 'input.json';
 const WINDOWS = 'windows';
 const CODES = 'codes';
 const START_LOCK = 'start.lock';
@@ -214,6 +216,30 @@ export class RemoteStore {
 
   async removeStopped(): Promise<void> {
     await remove(this.file(STOPPED));
+  }
+
+  /** May devices type in terminals? Missing or not readable means no. */
+  async isInputAllowed(): Promise<boolean> {
+    try {
+      return (await readJson(this.file(INPUT))) === true;
+    } catch {
+      return false;
+    }
+  }
+
+  async writeInputAllowed(isAllowed: boolean): Promise<void> {
+    const file = this.file(INPUT);
+    try {
+      await writeText(file, JSON.stringify(isAllowed));
+    } catch (error) {
+      if (isAllowed) {
+        throw error;
+      }
+      // For example a full disk. Without the file it is off too.
+      await remove(file).catch(() => {
+        throw error;
+      });
+    }
   }
 
   private async allWindows(): Promise<WindowEntry[]> {

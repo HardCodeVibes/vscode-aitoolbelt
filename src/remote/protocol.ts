@@ -18,6 +18,8 @@ export interface PageState {
   /** The window with the last focus is first. */
   windows: WindowView[];
   cards: RemoteCard[];
+  /** The switch of the user for input in terminals. */
+  isInputAllowed: boolean;
 }
 
 /**
@@ -25,7 +27,11 @@ export interface PageState {
  * this computer can read the events, see `checkKey` in `hostApi.ts`.
  */
 export type RemoteEvent =
-  { kind: 'tabs' } | { kind: 'progress' } | { kind: 'text'; windowId: string; tabId: string };
+  | { kind: 'tabs' }
+  | { kind: 'progress' }
+  | { kind: 'text'; windowId: string; tabId: string }
+  /** The screen of this terminal has something new. The output itself is never in an event. */
+  | { kind: 'screen'; windowId: string; terminalId: string };
 
 /** The picture of a QR code, with its white border, has this width and height. */
 export const QR_SIZE = 100;
@@ -70,18 +76,22 @@ const PLAIN_MESSAGES = [
 export type RemoteFromWebview =
   | { type: (typeof PLAIN_MESSAGES)[number] }
   | { type: 'copy'; what: 'local' | 'internet' }
-  | { type: 'signOut'; hash: string };
+  | { type: 'signOut'; hash: string }
+  /** `true` only asks the user. */
+  | { type: 'setInput'; isAllowed: boolean };
 
 export function isRemoteMessage(value: unknown): value is RemoteFromWebview {
   if (typeof value !== 'object' || value === null) {
     return false;
   }
-  const { type, what, hash } = value as Record<string, unknown>;
+  const { type, what, hash, isAllowed } = value as Record<string, unknown>;
   switch (type) {
     case 'copy':
       return what === 'local' || what === 'internet';
     case 'signOut':
       return typeof hash === 'string';
+    case 'setInput':
+      return typeof isAllowed === 'boolean';
     default:
       return PLAIN_MESSAGES.some((name) => name === type);
   }
@@ -95,6 +105,7 @@ export const REMOTE_STRINGS = [
   'The user name or the password is wrong.',
   'Connecting again',
   'Windows',
+  'Terminals',
   'Agents',
   'Unsaved',
   'No windows are open. Open VS Code on your computer.',
@@ -129,6 +140,54 @@ export const REMOTE_STRINGS = [
   'Find a Language',
   'No languages found.',
   'Plain Text',
+  'No terminals are open.',
+  '1 terminal',
+  '{0} terminals',
+  'Live',
+  'Idle',
+  'Waiting for the next command',
+  'Cannot be shown',
+  'Select a terminal to see its output.',
+  'Output of {0}',
+  'To the End',
+  'Whole Width',
+  'The output of the next command shows up here.',
+  'Output from before the remote control started is not shown.',
+  'The start of this session is not shown.',
+  'This can look wrong here. Open the agent with AI ToolBelt to see it as on the computer.',
+  'Open this session again to see it here.',
+  'This terminal cannot be shown. VS Code gives the output only of terminals that AI ToolBelt opened, and of shells with shell integration.',
+  'This terminal is closed.',
+  'The terminal is still open. Close it on your computer.',
+  'The output cannot be read now.',
+  'Input is off. To allow it, open the page "Remote Control" in VS Code on your computer.',
+  'This terminal cannot take input right now.',
+  'Message to the agent',
+  'Command',
+  'Send',
+  'Keys',
+  'Esc',
+  'Up',
+  'Down',
+  'Enter',
+  'Ctrl+C',
+  'Send this text?',
+  'This text starts with "!". {0} can run it as a shell command.',
+  'Cancel',
+  '{0}: {1}',
+  'Not sure if the text arrived. Look at the terminal first.',
+  'Not sure if the key arrived. Look at the terminal first.',
+  'This text is too long: {0} of {1} characters.',
+  'Add picture',
+  'Remove picture {0}',
+  'Picture {0}',
+  'This file is not a picture that the browser can read.',
+  'At most {0} pictures.',
+  'This terminal does not take pictures.',
+  'The picture could not be used here.',
+  'Pictures are being sent ...',
+  'Other pictures are being sent. Try again in a moment.',
+  'The pictures are too large.',
   'Wrap Long Lines',
   'Large Text',
   'Show Preview',
@@ -223,6 +282,12 @@ export const REMOTE_STRINGS = [
   'SHA-256 fingerprint',
   'Off. Devices in the local network use HTTP.',
   'Make New Certificate',
+  'Input in terminals',
+  'Off. Devices can only watch terminals.',
+  'Allow Input',
+  'Allowed. Signed-in devices can type in the terminals of all windows.',
+  'Turn Off',
+  'Input in terminals is still allowed, also after the next start.',
   'Signed in',
   'No devices',
   'Unknown device',

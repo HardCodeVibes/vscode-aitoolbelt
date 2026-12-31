@@ -8,7 +8,7 @@
 import * as nodeFs from 'node:fs/promises';
 import * as path from 'node:path';
 
-import { vi } from 'vitest';
+import { type Mock, vi } from 'vitest';
 import type * as vscode from 'vscode';
 
 import { globToRegExp } from '../../src/remote/paths';
@@ -56,7 +56,32 @@ export interface RemoteTab {
 
 export interface FakeTerminal {
   name: string;
+  readonly creationOptions: Record<string, unknown>;
+  readonly processId: Promise<number | undefined>;
+  /** Only with shell integration. */
+  shellIntegration: object | undefined;
+  exitStatus: { code: number | undefined; reason: number } | undefined;
+  sendText: Mock<(text: string, shouldExecute?: boolean) => void>;
+  show: Mock<() => void>;
   dispose: () => void;
+  /** Closes it for another reason than `dispose`. */
+  end: (reason: number) => void;
+}
+
+/** The same numbers as in VS Code. */
+export const TerminalExitReason = { Unknown: 0, Shutdown: 1, Process: 2, User: 3, Extension: 4 };
+
+export interface FakeTerminalOptions {
+  creationOptions?: Record<string, unknown>;
+  processId?: number | Promise<number | undefined>;
+  hasShellIntegration?: boolean;
+}
+
+/** A command that runs in a shell with shell integration. */
+export interface FakeCommand {
+  write: (data: string) => void;
+  /** Like VS Code: first the output ends, then comes the event. */
+  end: (exitCode?: number) => Promise<void>;
 }
 
 const base = tabsVscode() as {
@@ -72,7 +97,12 @@ export const remote = {
   name: undefined as string | undefined,
   isFocused: true,
   terminals: [] as FakeTerminal[],
+  openedTerminal: new FakeEmitter(),
   closedTerminal: new FakeEmitter(),
+  changedIntegration: new FakeEmitter(),
+  startedCommand: new FakeEmitter(),
+  endedCommand: new FakeEmitter(),
+  startedTask: new FakeEmitter(),
   save: vi.fn<(uri: FakeUri) => Promise<unknown>>(),
   close: vi.fn<(tab: RemoteTab, preserveFocus?: boolean) => Promise<boolean>>(),
   findFiles: vi.fn<(include: string, exclude?: string, max?: number) => Promise<FakeUri[]>>(),
@@ -114,20 +144,30 @@ export function addDiffTab(original: FakeUri, modified: FakeUri): RemoteTab {
   );
 }
 
-export function addTerminalTab(name: string): void {
+export function addTerminalTab(name: string, column = 1): void {
   addTerminal(name);
-  addTab(new base.TabInputTerminal(), name);
+  addTab(new base.TabInputTerminal(), name, { column });
 }
 
 /** A terminal in the panel, or one more for a tab. */
-export function addTerminal(name: string): void {
+export function addTerminal(name: string, options: FakeTerminalOptions = {}): FakeTerminal {
   const terminal: FakeTerminal = {
     name,
+    creationOptions: options.creationOptions ?? { shellPath: '/bin/zsh' },
+    processId: Promise.resolve(options.processId),
+    shellIntegration: options.hasShellIntegration === true ? {} : undefined,
+    exitStatus: undefined,
+    sendText: vi.fn<(text: string, shouldExecute?: boolean) => void>(),
+    show: vi.fn<() => void>(),
     dispose: () => {
       remote.calls.push('dispose');
+      terminal.end(TerminalExitReason.Extension);
+    },
+    end: (reason) => {
       // Like VS Code: the terminal is gone a bit later.
       setTimeout(() => {
         remote.terminals.splice(remote.terminals.indexOf(terminal), 1);
+        terminal.exitStatus = { code: undefined, reason };
         const tab = allTabs().find(
           ({ input, label }) => input instanceof base.TabInputTerminal && label === terminal.name,
         );
@@ -139,18 +179,60 @@ export function addTerminal(name: string): void {
     },
   };
   remote.terminals.push(terminal);
+  remote.openedTerminal.fire(terminal);
+  return terminal;
 }
 
-/** The program in the terminal sends a new title. */
-export function changeTitle(name: string, title: string): void {
-  const terminal = remote.terminals.find((item) => item.name === name);
-  const tab = allTabs().find(({ label }) => label === name);
-  if (terminal === undefined || tab === undefined) {
-    throw new Error('There is no such terminal.');
+/** The shell of the terminal tells VS Code about its commands from now on. */
+export function startIntegration(terminal: FakeTerminal): void {
+  terminal.shellIntegration = {};
+  remote.changedIntegration.fire({ terminal, shellIntegration: terminal.shellIntegration });
+}
+
+/** Like VS Code: output that comes before the first call of `read` is lost. */
+export function startCommand(terminal: FakeTerminal, commandLine: string): FakeCommand {
+  const waiting: string[] = [];
+  let isRead = false;
+  let isOver = false;
+  let wake = (): void => undefined;
+  async function* stream(): AsyncGenerator<string> {
+    for (;;) {
+      const data = waiting.shift();
+      if (data !== undefined) {
+        yield data;
+      } else if (isOver) {
+        return;
+      } else {
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+      }
+    }
   }
-  terminal.name = title;
-  tab.label = title;
-  tabEvents.tabs.fire({ opened: [], closed: [], changed: [tab] });
+  const execution = {
+    commandLine: { value: commandLine, isTrusted: true, confidence: 2 },
+    cwd: undefined,
+    read: () => {
+      isRead = true;
+      return stream();
+    },
+  };
+  const { shellIntegration } = terminal;
+  remote.startedCommand.fire({ terminal, shellIntegration, execution });
+  return {
+    write: (data) => {
+      if (isRead) {
+        waiting.push(data);
+        wake();
+      }
+    },
+    end: async (exitCode = 0) => {
+      isOver = true;
+      wake();
+      await Promise.resolve();
+      remote.endedCommand.fire({ terminal, shellIntegration, execution, exitCode });
+    },
+  };
 }
 
 /** Like VS Code: without tabs a group goes away, and the groups after it get new numbers. */
@@ -209,7 +291,12 @@ export function resetRemote(): void {
   remote.name = undefined;
   remote.isFocused = true;
   remote.terminals.length = 0;
+  remote.openedTerminal.dispose();
   remote.closedTerminal.dispose();
+  remote.changedIntegration.dispose();
+  remote.startedCommand.dispose();
+  remote.endedCommand.dispose();
+  remote.startedTask.dispose();
   remote.save.mockReset().mockImplementation(async (uri) => {
     remote.calls.push('save');
     const isSaved = (await host.documents.get(uri.toString())?.save()) ?? true;
@@ -248,9 +335,22 @@ export function fakeVscode(): Record<string, unknown> {
   });
   Object.assign(base.window, {
     onDidChangeWindowState: host.progress.focus.event,
+    onDidOpenTerminal: remote.openedTerminal.event,
     onDidCloseTerminal: remote.closedTerminal.event,
+    onDidChangeTerminalShellIntegration: remote.changedIntegration.event,
+    onDidStartTerminalShellExecution: remote.startedCommand.event,
+    onDidEndTerminalShellExecution: remote.endedCommand.event,
   });
   Object.defineProperty(base.workspace, 'name', { get: () => remote.name });
   Object.assign(base.workspace, { save: remote.save, findFiles: remote.findFiles });
-  return { ...base, Disposable, TabInputNotebook, TabInputNotebookDiff, TabInputWebview };
+  const tasks = { onDidStartTaskProcess: remote.startedTask.event };
+  return {
+    ...base,
+    tasks,
+    Disposable,
+    TabInputNotebook,
+    TabInputNotebookDiff,
+    TabInputWebview,
+    TerminalExitReason,
+  };
 }

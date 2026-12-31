@@ -13,6 +13,7 @@ import {
   toPasteSequence,
   type SendBlockInput,
 } from '../src/prompts/send';
+import { recordCommand } from '../src/terminals/record';
 
 describe('cleanForPaste', () => {
   it('normalizes line endings and removes control characters', () => {
@@ -45,6 +46,19 @@ describe('agentOfTerminal', () => {
         ]),
       ),
     ).toBe('opencode');
+  });
+  it('finds the agent in both forms', () => {
+    const resume = ['claude', '--resume', '1'];
+    const inFolder = ['compose', 'exec', '--workdir', '/x', 'dev'];
+    expect(agentOfTerminal(docker(['compose', 'exec', 'dev', 'claude']))).toBe('claude');
+    expect(agentOfTerminal(docker([...inFolder, ...resume]))).toBe('claude');
+    expect(
+      agentOfTerminal(docker(['compose', 'exec', 'dev', ...recordCommand('id-1', ['claude'])])),
+    ).toBe('claude');
+    expect(agentOfTerminal(docker([...inFolder, ...recordCommand('id-1', resume)]))).toBe('claude');
+    expect(
+      agentOfTerminal(docker(['compose', 'exec', 'dev', ...recordCommand('id-1', ['zsh'])])),
+    ).toBeUndefined();
   });
   it('ignores other terminals', () => {
     expect(agentOfTerminal(docker(['compose', 'exec', 'dev', 'zsh']))).toBeUndefined();

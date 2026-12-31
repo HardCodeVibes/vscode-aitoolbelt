@@ -9,7 +9,7 @@ import type { RemoteString } from '../../remote/protocol';
 import type { RemoteClient } from './client';
 import { Sheet } from './Sheet';
 import { t } from './strings';
-import type { CloseQuestion } from './usePlace';
+import type { CloseQuestion, TerminalQuestion } from './usePlace';
 
 interface Warning {
   title: RemoteString;
@@ -52,13 +52,14 @@ const WARNINGS: Record<CloseKind, Warning> = {
 
 export function CloseSheet(props: {
   client: RemoteClient;
-  question: CloseQuestion;
+  question: CloseQuestion | TerminalQuestion;
   onClose: () => void;
-  /** With the error, if the tab was not closed. The user can close the sheet before the answer. */
+  /** With the error, if it was not closed. The user can close the sheet before the answer. */
   onDone: (isShown: boolean, error?: unknown) => void;
 }) {
   const { client, question, onClose, onDone } = props;
-  const { windowId, tabId, label, kind, windowName } = question;
+  const { windowId, label, windowName } = question;
+  const kind = 'tabId' in question ? question.kind : 'terminal';
   const { title, text, action, isDanger = false } = WARNINGS[kind];
   const [isBusy, setIsBusy] = useState(false);
 
@@ -72,7 +73,11 @@ export function CloseSheet(props: {
 
   const close = (): void => {
     setIsBusy(true);
-    client.close(windowId, tabId, kind).then(
+    const closing =
+      'tabId' in question
+        ? client.close(windowId, question.tabId, question.kind)
+        : client.closeTerminal(windowId, question.terminalId);
+    closing.then(
       () => {
         onDone(isShown.current);
       },

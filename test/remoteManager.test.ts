@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as tls from 'node:tls';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { l10n } from 'vscode';
 
 import { HOST_CHECK_MS } from '../src/remote/election';
@@ -16,7 +16,10 @@ import { errorText } from '../src/remote/errorText';
 import { RemoteProblem } from '../src/remote/remoteProblem';
 import type { RemoteManager } from '../src/remote/remoteManager';
 import { RemoteStore } from '../src/remote/store';
-import type { RemoteState } from '../src/remote/types';
+import type { RemoteState, TerminalView, WindowView } from '../src/remote/types';
+import { connectWindow } from '../src/remote/windowApi';
+import { TerminalRegistry } from '../src/terminals/registry';
+import { watchShells } from '../src/terminals/watch';
 import { ui } from './helpers/boardUiVscode';
 import { host as progressHost } from './helpers/progressVscode';
 import {
@@ -30,7 +33,7 @@ import {
   signIn,
   type Phone,
 } from './helpers/remoteWindows';
-import { resetRemote } from './helpers/remoteVscode';
+import { addTerminal, remote, resetRemote, startCommand } from './helpers/remoteVscode';
 import { changeSetting, settings } from './helpers/tabsVscode';
 
 vi.mock('vscode', async () =>
@@ -905,6 +908,161 @@ describe('windows on the phone', () => {
     await expectNews(count);
     await allOn([back]);
     expect(await namesOf(phone)).toBe(2);
+  });
+});
+
+describe('terminals', () => {
+  async function terminalsOf(phone: Phone): Promise<(TerminalView & { windowId: string })[]> {
+    const { text } = await ask(windows.port, '/api/state', { phone });
+    const all = (JSON.parse(text) as { windows: WindowView[] }).windows;
+    return all.flatMap(({ id, terminals }) => terminals.map((view) => ({ ...view, windowId: id })));
+  }
+
+  it('are read only while it is on', async () => {
+    const dispose = vi.spyOn(TerminalRegistry.prototype, 'dispose');
+    try {
+      await windows.setUp();
+      const terminal = addTerminal('zsh', { hasShellIntegration: true });
+      const { manager } = windows.open();
+      await someChecks();
+      const early = startCommand(terminal, 'cat .env');
+      expect(remote.startedCommand.count).toBe(0);
+
+      await manager.start();
+      expect(remote.startedCommand.count).toBe(1);
+      const phone = await signIn(windows.port);
+      const [view, ...others] = await terminalsOf(phone);
+      expect(others).toEqual([]);
+      expect(view).toMatchObject({ name: 'zsh', show: 'commands', isRunning: false });
+      await early.end();
+
+      await manager.stop();
+      expect(dispose).toHaveBeenCalledTimes(1);
+      expect(remote.startedCommand.count).toBe(0);
+      await manager.start();
+      // The same terminal has the same id.
+      expect((await terminalsOf(phone))[0]?.id).toBe(view?.id);
+      manager.dispose();
+      expect(dispose).toHaveBeenCalledTimes(2);
+      expect(remote.startedCommand.count).toBe(0);
+    } finally {
+      dispose.mockRestore();
+    }
+  });
+
+  it('get input only while it is allowed, also in a direct call of the window', async () => {
+    await windows.setUp();
+    const terminal = addTerminal('zsh', { hasShellIntegration: true, processId: 4711 });
+    // As the extension does at its start. After a command, it is sure that the shell is idle.
+    const watcher = watchShells();
+    onTestFinished(() => {
+      watcher.dispose();
+    });
+    await startCommand(terminal, 'ls').end();
+    const { manager } = windows.open();
+    await manager.start();
+    const phone = await signIn(windows.port);
+    const [view] = await terminalsOf(phone);
+    const [entry] = await windows.store.windows();
+    if (!view || !entry) {
+      throw new Error('The terminal or its window is missing.');
+    }
+    const direct = connectWindow(entry);
+    const target = `/api/windows/${view.windowId}/terminals/${view.id}`;
+    const send = async (): Promise<unknown[]> => [
+      (await ask(windows.port, `${target}/key`, { phone, body: { key: 'up' } })).status,
+      await direct.sendKey(view.id, 'down'),
+      await direct.sendText(view.id, 'ls'),
+    ];
+    const off = { ok: false, error: 'input-off' };
+    const done = { ok: true, value: undefined };
+    expect(await send()).toEqual([403, off, off]);
+    expect(terminal.sendText).not.toHaveBeenCalled();
+
+    await manager.setInputAllowed(true);
+    expect(await send()).toEqual([204, done, done]);
+    expect(terminal.sendText.mock.calls.map(([text]) => text)).toEqual([
+      '\u001b[A',
+      '\u001b[B',
+      'ls',
+      '\r',
+    ]);
+    await manager.setInputAllowed(false);
+    expect(await send()).toEqual([403, off, off]);
+    expect(terminal.sendText).toHaveBeenCalledTimes(4);
+
+    expect((await ask(windows.port, `${target}/close`, { phone, body: {} })).status).toBe(204);
+    expect(await terminalsOf(phone)).toEqual([]);
+    const gone = await ask(windows.port, `${target}/screen`, { phone });
+    expect([gone.status, gone.text]).toEqual([404, '{"error":"gone"}']);
+  });
+
+  it('keeps input allowed after a stop and a new start', async () => {
+    await windows.setUp();
+    const { manager } = windows.open();
+    await manager.start();
+    await manager.setInputAllowed(true);
+    await manager.stop();
+    expect((await manager.status()).isInputAllowed).toBe(true);
+    await manager.start();
+    expect((await manager.status()).isInputAllowed).toBe(true);
+  });
+
+  it('tell the phone about new output and about the switch', async () => {
+    await windows.setUp();
+    const terminal = addTerminal('zsh', { hasShellIntegration: true });
+    const a = windows.open().manager;
+    await a.start();
+    const b = windows.open().manager;
+    await allOn([b]);
+    const phone = await signIn(windows.port);
+    const controller = new AbortController();
+    const response = await fetch(`http://127.0.0.1:${windows.port}/api/events`, {
+      headers: phone,
+      signal: controller.signal,
+    });
+    let events = '';
+    void (async () => {
+      const decoder = new TextDecoder();
+      for await (const part of response.body ?? []) {
+        events += decoder.decode(part as Uint8Array, { stream: true });
+      }
+    })().catch(() => undefined); // The end of the test aborts it.
+    try {
+      // Both windows see the same terminals here. Each one tells about its own.
+      const views = await terminalsOf(phone);
+      expect(views).toHaveLength(2);
+      const command = startCommand(terminal, 'npm test');
+      command.write('secret output\r\n');
+      const screens = await Promise.all(
+        views.map(({ id, windowId }) =>
+          ask(windows.port, `/api/windows/${windowId}/terminals/${id}/screen`, { phone }),
+        ),
+      );
+      // The fake command gives its output only once, so one of the windows has it.
+      expect(screens.map(({ text }) => text).join()).toContain('secret output');
+      await command.end();
+      await waitUntil(() => {
+        for (const { id, windowId } of views) {
+          expect(events).toContain(
+            `data: {"kind":"screen","windowId":"${windowId}","terminalId":"${id}"}\n\n`,
+          );
+        }
+      });
+      expect(events).not.toContain('secret');
+      await someChecks();
+
+      for (const isAllowed of [true, false]) {
+        events = '';
+        await b.setInputAllowed(isAllowed);
+        await waitUntil(() => {
+          expect(events).toContain('{"kind":"tabs"}');
+        });
+        await someChecks();
+      }
+    } finally {
+      controller.abort();
+    }
   });
 });
 

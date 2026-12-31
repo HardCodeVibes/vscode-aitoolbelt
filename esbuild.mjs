@@ -5,6 +5,7 @@
 // Builds all bundles into dist/:
 // - extension.js     the extension (Node.js, CommonJS)
 // - collector.js     the session collector that runs inside the container (Node.js)
+// - follower.js      sends the recording of a terminal, runs inside the container (Node.js)
 // - bridge.js        the MCP bridge script that runs inside the container (Node.js)
 // - appBundler.js    the Worker that bundles view.tsx of AI apps (Node.js, esbuild-wasm)
 // - esbuild.wasm     the WebAssembly file of esbuild-wasm (copied)
@@ -22,6 +23,7 @@ import process from 'node:process';
 
 import * as esbuild from 'esbuild';
 
+import { followerOptions } from './scripts/build/follower.ts';
 import { bundledPackages, thirdPartyNotices } from './scripts/build/notices.ts';
 import { copyFontLicenses, remotePageOptions } from './scripts/build/remotePage.ts';
 import { copyEngines, ENGINE_PACKAGES, scriptWorkerOptions } from './scripts/build/scriptWorker.ts';
@@ -60,6 +62,12 @@ const builds = [
     target: 'node20',
     outfile: 'dist/collector.js',
     sourcemap: false,
+  },
+  {
+    ...common,
+    // An argument of "node -e" in the container: always small, no source map.
+    ...followerOptions('.'),
+    outfile: 'dist/follower.js',
   },
   {
     ...common,
@@ -192,6 +200,7 @@ for (const file of ['codicon.css', 'codicon.ttf']) {
 const extraTexts = {
   missing: {
     '@micropython/micropython-webassembly-pyscript@1.29.0-6': 'licenses/micropython-1.29.0-6.txt',
+    '@xterm/headless@6.0.0': 'licenses/xterm-headless-6.0.0.txt',
     'isarray@1.0.0': 'licenses/isarray-1.0.0.txt',
     'saxes@5.0.1': 'licenses/saxes-5.0.1.txt',
   },

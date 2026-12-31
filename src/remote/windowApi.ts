@@ -19,13 +19,18 @@ import {
   isObject,
   isPath,
   isQuery,
+  isScreenVersion,
+  isTerminalKey,
   isText,
+  MAX_IMAGES_BODY_BYTES,
+  readMessage,
   readObject,
   RequestError,
   sendError,
   sendJson,
 } from './messages';
 import type { RemoteEvent } from './protocol';
+import { MAX_CELLS } from '../terminals/timing';
 import {
   MAX_FOUND,
   MAX_TEXT_BYTES,
@@ -35,8 +40,13 @@ import {
   type RemoteError,
   type RemotePicture,
   type Result,
+  type ScreenPart,
+  type ScreenUpdate,
   type TabText,
   type TabView,
+  type TerminalKey,
+  type TerminalScreenView,
+  type TerminalView,
   type WindowEntry,
   type WindowView,
 } from './types';
@@ -47,16 +57,26 @@ const LOOPBACK = '127.0.0.1';
 const CALL_TIMEOUT_MS = 5_000;
 /** Base64 has four characters for three bytes. */
 const MAX_PICTURE_LENGTH = Math.ceil(LIMITS.imageBytes / 3) * 4;
-/** For a close and an open: a save can wait for a formatter. The page itself waits 30 s. */
+/** The first look at a terminal waits up to 3.5 s for Docker, and then for the emulator. */
+const SCREEN_TIMEOUT_MS = 10_000;
+/**
+ * For a close and an open: a save can wait for a formatter. Also for input: it waits for the input
+ * before it. The page itself waits 30 s.
+ */
 const CHANGE_TIMEOUT_MS = 20_000;
 /** VS Code can ask the user to sign in to GitHub before it forwards a port. */
 const FORWARD_TIMEOUT_MS = 3 * 60_000;
 const CALL_PREFIX = '/v1/';
-/** The text of a tab has at most 2 MB, but JSON makes some characters longer. */
+/**
+ * The text of a tab has at most 2 MB, but JSON makes some characters longer. A full screen of a
+ * terminal with 200 columns fits too, also when each cell has its own colors.
+ */
 const MAX_ANSWER_BYTES = 16 * 1024 * 1024;
 /** Titles of terminals and WebViews can be long. */
 const MAX_NAME_LENGTH = 10_000;
 const MAX_ADDRESS_LENGTH = 2_000;
+/** 1,000 lines above the visible part of a terminal, and the largest visible part. */
+const MAX_SCREEN_LINES = 1_000 + MAX_CELLS;
 
 /** What one window can do. The own window is called directly, others over HTTP. */
 export interface WindowActions {
@@ -70,6 +90,15 @@ export interface WindowActions {
   image(tabId: string, src: string): Promise<Result<RemotePicture>>;
   /** Opens the file that a link in the text of the tab leads to. */
   openLink(tabId: string, src: string): Promise<Result<{ tabId: string }>>;
+  /** Only the changes when `since` is a version that the window knows. Rejects without Docker. */
+  screen(terminalId: string, since?: string): Promise<Result<TerminalScreenView>>;
+  /**
+   * Types the text and presses Enter. The window asks for the switch of the user again. The pictures
+   * are Base64 of PNG or JPEG files.
+   */
+  sendText(terminalId: string, text: string, images?: readonly string[]): Promise<Result<void>>;
+  sendKey(terminalId: string, key: TerminalKey): Promise<Result<void>>;
+  closeTerminal(terminalId: string): Promise<Result<void>>;
 }
 
 /** Internal messages to the host: an event, or "forward the port" from the page of another window. */
@@ -92,6 +121,9 @@ const ERRORS: readonly unknown[] = [
   'not-saved',
   'not-found',
   'ask-on-computer',
+  'input-off',
+  'not-shown',
+  'no-image',
 ] satisfies RemoteError[];
 
 const isRemoteError = (value: unknown): value is RemoteError => ERRORS.includes(value);
@@ -100,9 +132,14 @@ function isRemoteEvent(value: unknown): value is RemoteEvent {
   if (!isObject(value)) {
     return false;
   }
-  return value['kind'] === 'text'
-    ? isId(value['windowId']) && isId(value['tabId'])
-    : value['kind'] === 'tabs' || value['kind'] === 'progress';
+  switch (value['kind']) {
+    case 'text':
+      return isId(value['windowId']) && isId(value['tabId']);
+    case 'screen':
+      return isId(value['windowId']) && isId(value['terminalId']);
+    default:
+      return value['kind'] === 'tabs' || value['kind'] === 'progress';
+  }
 }
 
 const isTab = (value: unknown): value is TabView =>
@@ -121,14 +158,123 @@ const isGroup = (value: unknown): value is TabView[] => isListOf(value, isTab);
 const isFolder = (value: unknown): value is WindowView['folders'][number] =>
   isObject(value) && isName(value['name']) && isName(value['path']);
 
-const isWindowView = (value: unknown): value is WindowView =>
+const SHOWS: readonly unknown[] = [
+  'screen',
+  'commands',
+  'old',
+  'none',
+] satisfies TerminalView['show'][];
+
+const isTerminal = (value: unknown): value is TerminalView =>
+  isObject(value) &&
+  isId(value['id']) &&
+  isName(value['name']) &&
+  isOptionalName(value['agent']) &&
+  isOptionalName(value['command']) &&
+  isFlag(value['isRunning']) &&
+  SHOWS.includes(value['show']) &&
+  isFlag(value['canType']) &&
+  isFlag(value['canAttach']);
+
+const plainTerminal = (terminal: TerminalView): TerminalView => {
+  const { id, name, agent, command, isRunning, show, canType, canAttach } = terminal;
+  return {
+    id,
+    name,
+    ...(agent !== undefined && { agent }),
+    ...(command !== undefined && { command }),
+    isRunning,
+    show,
+    canType,
+    canAttach,
+  };
+};
+
+const isNumber = (value: unknown): value is number =>
+  Number.isSafeInteger(value) && Number(value) >= 0;
+
+/** The page uses colors as styles, so nothing else may come through. */
+const isColor = (value: unknown): boolean =>
+  value === undefined ||
+  (isNumber(value) && value <= 255) ||
+  (typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value));
+
+const isPart = (value: unknown): value is ScreenPart =>
+  isObject(value) &&
+  typeof value['text'] === 'string' &&
+  isColor(value['fg']) &&
+  isColor(value['bg']) &&
+  (value['style'] === undefined ||
+    (typeof value['style'] === 'string' && /^[bdiuv]{0,5}$/.test(value['style'])));
+
+const isLine = (value: unknown): value is ScreenUpdate['lines'][number] =>
+  isObject(value) && isNumber(value['index']) && isListOf(value['parts'], isPart);
+
+/** All between `first` and `end`, and none is there two times. */
+function areInOrder(lines: ScreenUpdate['lines'], first: number, end: number): boolean {
+  let next = first;
+  return lines.every(({ index }) => {
+    const isRight = index >= next && index < end;
+    next = index + 1;
+    return isRight;
+  });
+}
+
+function isScreen(value: unknown): value is TerminalScreenView {
+  if (!isObject(value)) {
+    return false;
+  }
+  const { version, cols, first, end, lines, isWhole, isCut, canBeWrong } = value;
+  return (
+    isScreenVersion(version) &&
+    isNumber(cols) &&
+    cols > 0 &&
+    cols <= MAX_CELLS &&
+    isNumber(first) &&
+    isNumber(end) &&
+    first <= end &&
+    end - first <= MAX_SCREEN_LINES &&
+    isListOf(lines, isLine) &&
+    areInOrder(lines, first, end) &&
+    isFlag(isWhole) &&
+    isFlag(isCut) &&
+    isFlag(canBeWrong)
+  );
+}
+
+const plainPart = ({ text, fg, bg, style }: ScreenPart): ScreenPart => ({
+  text,
+  ...(fg !== undefined && { fg }),
+  ...(bg !== undefined && { bg }),
+  ...(style !== undefined && { style }),
+});
+
+const plainScreen = (screen: TerminalScreenView): TerminalScreenView => {
+  const { version, cols, first, end, lines, isWhole, isCut, canBeWrong } = screen;
+  return {
+    version,
+    cols,
+    first,
+    end,
+    lines: lines.map(({ index, parts }) => ({ index, parts: parts.map(plainPart) })),
+    isWhole,
+    isCut,
+    canBeWrong,
+  };
+};
+
+/** A window with an older version has no terminals here. */
+type AnyWindowView = Omit<WindowView, 'terminals'> & Partial<WindowView>;
+
+const isWindowView = (value: unknown): value is AnyWindowView =>
   isObject(value) &&
   isId(value['id']) &&
   isOptionalName(value['name']) &&
   isFlag(value['isFocused']) &&
   Number.isFinite(value['focusedAt']) &&
   isListOf(value['folders'], isFolder) &&
-  isListOf(value['groups'], isGroup);
+  isListOf(value['groups'], isGroup) &&
+  (value['terminals'] === undefined || isListOf(value['terminals'], isTerminal));
 
 const isTabText = (value: unknown): value is TabText =>
   isObject(value) &&
@@ -160,6 +306,10 @@ const isPicture = (value: unknown): value is RemotePicture =>
 
 const isNothing = (value: unknown): value is undefined => value === undefined;
 
+/** Without pictures, a call is the same as before. */
+export const withImages = (images: readonly string[] = []): [images?: readonly string[]] =>
+  images.length > 0 ? [images] : [];
+
 /** Does the work of one call. It checks the values again: this server does not trust the host. */
 async function run(
   name: string,
@@ -168,6 +318,7 @@ async function run(
   host: HostMessages,
 ): Promise<unknown> {
   const { tabId, expected, folder, path, query, src, event } = values;
+  const { terminalId, since, key } = values;
   switch (name) {
     case 'view':
       return await actions.view();
@@ -206,6 +357,27 @@ async function run(
         return await actions.openLink(tabId, src);
       }
       break;
+    case 'screen':
+      if (isId(terminalId) && (since === undefined || isScreenVersion(since))) {
+        return await actions.screen(terminalId, since);
+      }
+      break;
+    case 'sendText':
+      if (isId(terminalId)) {
+        const { text, images } = readMessage(values);
+        return await actions.sendText(terminalId, text, ...withImages(images));
+      }
+      break;
+    case 'sendKey':
+      if (isId(terminalId) && isTerminalKey(key)) {
+        return await actions.sendKey(terminalId, key);
+      }
+      break;
+    case 'closeTerminal':
+      if (isId(terminalId)) {
+        return await actions.closeTerminal(terminalId);
+      }
+      break;
     case 'event':
       if (isRemoteEvent(event)) {
         host.event(event);
@@ -237,7 +409,8 @@ export function serveWindow(
       throw new RequestError(404, 'not-found');
     }
     const name = req.url.slice(CALL_PREFIX.length);
-    sendJson(res, 200, { value: await run(name, await readObject(req), actions, host) });
+    const values = await readObject(req, name === 'sendText' ? MAX_IMAGES_BODY_BYTES : undefined);
+    sendJson(res, 200, { value: await run(name, values, actions, host) });
   };
   return listen(
     (req, res) => {
@@ -307,8 +480,9 @@ function checkedResult<T>(answer: unknown, isValue: (value: unknown) => value is
 }
 
 /**
- * Each call has a time limit of 5 s, a close and an open have 20 s, and "forward" can wait for the user. A
- * window that does not answer rejects the call. Tests use a shorter limit for "forward".
+ * Each call has a time limit of 5 s. A screen has 10 s, a close, an open and input have 20 s, and "forward"
+ * can wait for the user. A window that does not answer rejects the call. Nothing is sent again: the window
+ * can have done it already. Tests use a shorter limit for "forward".
  */
 export function connectWindow(
   entry: WindowEntry,
@@ -322,14 +496,17 @@ export function connectWindow(
     const answer: unknown = JSON.parse(await post(entry, name, JSON.stringify(values), timeoutMs));
     return checked(answer, isObject)['value'];
   };
-  const isThisWindow = (value: unknown): value is WindowView =>
+  const isThisWindow = (value: unknown): value is AnyWindowView =>
     isWindowView(value) && value.id === entry.id;
   const isAddress = (value: unknown): value is string | undefined =>
     value === undefined || isText(value, MAX_ADDRESS_LENGTH);
   const isFound = (value: unknown): value is FoundFile[] =>
     isListOf(value, isFoundFile) && value.length <= MAX_FOUND;
   return {
-    view: async () => checked(await call('view'), isThisWindow),
+    view: async () => {
+      const { terminals = [], ...view } = checked(await call('view'), isThisWindow);
+      return { ...view, terminals: terminals.map(plainTerminal) };
+    },
     text: async (tabId) => checkedResult(await call('text', { tabId }), isTabText),
     close: async (tabId, expected) =>
       checkedResult(await call('close', { tabId, expected }, CHANGE_TIMEOUT_MS), isNothing),
@@ -341,6 +518,20 @@ export function connectWindow(
     image: async (tabId, src) => checkedResult(await call('image', { tabId, src }), isPicture),
     openLink: async (tabId, src) =>
       checkedResult(await call('openLink', { tabId, src }, CHANGE_TIMEOUT_MS), isOpened),
+    screen: async (terminalId, since) => {
+      const answer = await call('screen', { terminalId, since }, SCREEN_TIMEOUT_MS);
+      const result = checkedResult(answer, isScreen);
+      return result.ok ? { ok: true, value: plainScreen(result.value) } : result;
+    },
+    sendText: async (terminalId, text, images) =>
+      checkedResult(
+        await call('sendText', { terminalId, text, images }, CHANGE_TIMEOUT_MS),
+        isNothing,
+      ),
+    sendKey: async (terminalId, key) =>
+      checkedResult(await call('sendKey', { terminalId, key }, CHANGE_TIMEOUT_MS), isNothing),
+    closeTerminal: async (terminalId) =>
+      checkedResult(await call('closeTerminal', { terminalId }, CHANGE_TIMEOUT_MS), isNothing),
     event: (event) => {
       // The host can be gone. The page loads everything again when it connects to the next one.
       call('event', { event }).catch(() => undefined);

@@ -7,6 +7,8 @@
  * Pure functions only, so they are easy to test.
  */
 
+import { recordCommand } from '../terminals/record';
+
 /** Name of the service in docker-compose.yaml. */
 export const SERVICE_NAME = 'dev';
 
@@ -159,11 +161,16 @@ export interface ContainerTerminalSpec {
   hideFromUser: true;
 }
 
-/** Builds the terminal for `docker compose exec [--workdir cwd] dev <command...>`. */
+/**
+ * Builds the terminal for `docker compose exec [--workdir cwd] dev <command...>`.
+ * The command is wrapped, so that the terminal is recorded in the container.
+ */
 export function buildContainerTerminalSpec(options: {
   name: string;
   command: string[];
   cwd?: string;
+  /** Id of the recording: a random UUID. */
+  recordId: string;
 }): ContainerTerminalSpec {
   return {
     name: options.name,
@@ -173,7 +180,7 @@ export function buildContainerTerminalSpec(options: {
       'exec',
       ...(options.cwd ? ['--workdir', options.cwd] : []),
       SERVICE_NAME,
-      ...options.command,
+      ...recordCommand(options.recordId, options.command),
     ],
     hideFromUser: true,
   };

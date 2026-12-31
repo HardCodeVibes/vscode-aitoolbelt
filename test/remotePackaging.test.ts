@@ -72,6 +72,9 @@ describe('packaging of the page for phones', () => {
     // The name of an option of react-markdown.
     expect(scripts.some((name) => read(name).includes('skipHtml'))).toBe(true);
     expect([...first].filter((name) => read(name).includes('skipHtml'))).toEqual([]);
+    // The lines of terminals.
+    expect(scripts.some((name) => read(name).includes('term-line'))).toBe(true);
+    expect([...first].filter((name) => read(name).includes('term-line'))).toEqual([]);
     // Mermaid loads only when there is a diagram, so also not with the preview.
     const withPreview = new Set(scripts.filter((name) => read(name).includes('skipHtml')));
     for (const script of withPreview) {

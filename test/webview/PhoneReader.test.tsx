@@ -224,6 +224,7 @@ describe('language, wrap and size', () => {
       isWrapped: false,
       isLarge: false,
       isPreview: false,
+      isWholeWidth: false,
       languages: [],
     };
     for (let index = 0; index <= MAX_FILES; index++) {

@@ -57,12 +57,11 @@ export const OVERVIEW: readonly OverviewPart[] = [
   },
   {
     id: 'remote-control',
-    caption: 'See all windows and waiting agents on your phone',
+    caption: 'See all windows on your phone and answer a waiting agent',
     ranges: [
-      [4.5, 7.3],
-      [8.7, 10.3],
-      [13.4, 21.2],
-      [23, 31.6],
+      [3.2, 5.4],
+      [7.2, 11],
+      [11.4, 27.6],
     ],
   },
   {

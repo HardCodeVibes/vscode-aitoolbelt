@@ -16,7 +16,12 @@ import { failureText } from '../scripts/demos/lib/problems.ts';
 import { canInstall, missingTools } from '../scripts/demos/lib/tools.ts';
 
 import { bridgeAddArgs, bridgeShowArgs, isAddOk, isOurServer } from '../src/bridge/agentConfig';
-import { parseComposePs, parseConfigHash, parseWhichOutput } from '../src/environment/compose';
+import {
+  buildContainerTerminalSpec,
+  parseComposePs,
+  parseConfigHash,
+  parseWhichOutput,
+} from '../src/environment/compose';
 import { parseDockerInfo } from '../src/environment/resources';
 
 describe('tools of the demos', () => {
@@ -234,6 +239,33 @@ describe('answerDocker', () => {
     expect(kindOf('exec', '-T', 'dev', 'node', '-')).toBe('collector');
     expect(kindOf('build', '--no-cache')).toBe('build');
     expect(kindOf('up', '-d')).toBe('up');
+  });
+
+  it('knows the terminals of the extension: they are recorded', () => {
+    const recorded = (command: string[], cwd?: string) =>
+      answerDocker(
+        buildContainerTerminalSpec({
+          name: 'x',
+          command,
+          recordId: '5f0c2a9e-3b1d-4c7e-9a42-1f6d8e0b7c31',
+          ...(cwd !== undefined && { cwd }),
+        }).shellArgs,
+        state,
+      );
+    expect(recorded(['claude'])).toEqual({ kind: 'agent', agent: 'claude' });
+    expect(recorded(['pi', '--session', "it's"], '/workspace')).toEqual({
+      kind: 'agent',
+      agent: 'pi',
+    });
+    expect(recorded(['rm', '-rf', '/'])).toEqual({ kind: 'unknown' });
+  });
+
+  it('knows the program that follows a recording', () => {
+    const follow = (...args: string[]) =>
+      answerDocker(['compose', 'exec', '-T', 'dev', 'node', '-e', ...args], state);
+    expect(follow('script', '5f0c2a9e-3b1d-4c7e-9a42-1f6d8e0b7c31')).toEqual({ kind: 'follower' });
+    expect(follow('script', '../other')).toEqual({ kind: 'unknown' });
+    expect(follow('script')).toEqual({ kind: 'unknown' });
   });
 
   it.each([
