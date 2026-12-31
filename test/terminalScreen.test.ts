@@ -9,8 +9,8 @@ import { TerminalScreen } from '../src/terminals/screen';
 
 const screens: TerminalScreen[] = [];
 
-function newScreen(cols = 80, rows = 24): TerminalScreen {
-  const screen = new TerminalScreen(cols, rows);
+function newScreen(cols = 80, rows = 24, scrollback?: number): TerminalScreen {
+  const screen = new TerminalScreen(cols, rows, scrollback);
   screens.push(screen);
   return screen;
 }
@@ -122,15 +122,15 @@ describe('TerminalScreen', () => {
 
   it('keeps the numbers when old lines go', async () => {
     const screen = newScreen();
-    await screen.write(numberedLines(0, 900));
+    await screen.write(numberedLines(0, 4900));
     const early = screen.update();
-    await screen.write(numberedLines(900, 1500));
+    await screen.write(numberedLines(4900, 5500));
     const before = screen.update(early.version);
     expect(before.isWhole).toBe(false);
     expect(before.first).toBeGreaterThan(0);
-    expect(before.end - before.first).toBeLessThanOrEqual(1024);
-    expect(before.lines.find((line) => line.index === 1200)?.parts).toEqual([
-      { text: 'line 1200' },
+    expect(before.end - before.first).toBeLessThanOrEqual(5024);
+    expect(before.lines.find((line) => line.index === 5200)?.parts).toEqual([
+      { text: 'line 5200' },
     ]);
 
     await screen.write('one more\r\n');
@@ -143,9 +143,18 @@ describe('TerminalScreen', () => {
     expect(after.lines.length).toBeLessThanOrEqual(3);
   });
 
+  it('keeps 5,000 lines above the visible part', async () => {
+    const screen = newScreen();
+    await screen.write(numberedLines(0, 6000));
+    const update = screen.update();
+    // The last of the 24 rows has only the cursor.
+    expect(update.end - update.first).toBe(5024);
+    expect(textOf(update)[0]).toBe(`line ${String(6000 - 5023)}`);
+  });
+
   it('stays small when a program draws its last lines again', async () => {
     const screen = newScreen();
-    await screen.write(numberedLines(0, 1500) + 'status 1\r\n> ');
+    await screen.write(numberedLines(0, 5500) + 'status 1\r\n> ');
     const before = screen.update();
     await screen.write('\x1b[2K\x1b[1A\x1b[2K\x1b[Gnew text\r\nstatus 2\r\n> ');
     const after = screen.update(before.version);
@@ -188,7 +197,7 @@ describe('TerminalScreen', () => {
     const resized = screen.update(version);
     expect(resized).toMatchObject({ isWhole: true, cols: 10 });
 
-    await screen.write(numberedLines(0, 3000));
+    await screen.write(numberedLines(0, 8000));
     const lost = screen.update(resized.version);
     expect(lost.isWhole).toBe(true);
     version = lost.version;
@@ -447,7 +456,8 @@ describe('joined updates', () => {
 
   it.each([1, 2, 3])('are the same as a whole update (seed %i)', async (seed) => {
     const random = randomNumbers(seed);
-    const screen = newScreen(30, 12);
+    // Fewer lines, so that old lines go away often.
+    const screen = newScreen(30, 12, 1000);
     const devices: Device[] = [{ lines: new Map() }, { lines: new Map() }, { lines: new Map() }];
     const written: (string | [number, number])[] = [];
     let partUpdates = 0;
@@ -487,7 +497,7 @@ describe('joined updates', () => {
 
       if (step % 200 === 199) {
         // A screen that looks for the first time cannot take anything from an older look.
-        const fresh = newScreen(30, 12);
+        const fresh = newScreen(30, 12, 1000);
         for (const entry of written) {
           if (typeof entry === 'string') {
             await fresh.write(entry);

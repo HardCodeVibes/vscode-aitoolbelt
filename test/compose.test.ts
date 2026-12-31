@@ -15,6 +15,7 @@ import {
   parseWhichOutput,
   type ContainerInfo,
 } from '../src/environment/compose';
+import { agentOfTerminal } from '../src/prompts/send';
 import { recordCommand } from '../src/terminals/record';
 
 function container(state: string, labels: Record<string, string> = {}): ContainerInfo {
@@ -124,6 +125,23 @@ describe('buildContainerTerminalSpec', () => {
       'dev',
       ...recordCommand('id-1', ['claude']),
     ]);
+  });
+
+  it('starts Claude Code in its classic view when the user wants it', () => {
+    const cwd = '/workspace/app';
+    const spec = buildContainerTerminalSpec({
+      name: 'x',
+      command: ['claude'],
+      cwd,
+      recordId: 'id-1',
+      isClassicView: true,
+    });
+    expect(spec.shellArgs).toEqual([
+      ...['compose', 'exec', '--env', 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1'],
+      ...['--workdir', cwd, 'dev', ...recordCommand('id-1', ['claude'])],
+    ]);
+    // The rest of the extension still knows the terminal.
+    expect(agentOfTerminal(spec)).toBe('claude');
   });
 
   it('hides the terminal from other extensions (no Python venv activation in the agent)', () => {

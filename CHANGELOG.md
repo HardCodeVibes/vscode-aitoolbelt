@@ -4,6 +4,21 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.11.0] - 2026-12-31
+
+### Added
+
+- **Setting `aitoolbelt.claudeCode.classicView`** (on): Claude Code starts in its classic view in terminals that AI ToolBelt opens in
+  the container. So you can scroll up in the terminal and on the phone. In its fullscreen view, the terminal keeps no old lines, and the
+  phone shows only the visible part. See
+  [Claude Code: scroll up](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Open-Coding-Environment#claude-code-scroll-up).
+
+### Changed
+
+- **Claude Code can look different:** the classic view can flicker more, and `/tui fullscreen` has no effect while the setting is on.
+  Turn the setting off to let Claude Code choose its view. The change works for terminals that you open after the update.
+- **Remote control:** the phone shows up to 5,000 lines above the visible part of a terminal, no longer 1,000.
+
 ## [1.10.1] - 2026-12-31
 
 ### Fixed

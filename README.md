@@ -57,6 +57,8 @@ close tabs, but not edit files.
 
 - **Terminals** show live what your agents and shells do. When you allow input in VS Code, you can also send text and answer the
   questions of an agent, also with pictures. Input is off at first.
+- **Scroll up** through up to 5,000 lines. For this, Claude Code starts in its classic view (setting
+  `aitoolbelt.claudeCode.classicView`).
 - **Markdown files** can be shown as rendered text, with the pictures of your project and Mermaid diagrams.
 - **Off by default:** the server runs only after you start it, or with the setting `aitoolbelt.remoteControl.autoStart`.
 - **In the local network** it uses HTTPS with a self-signed certificate, so the browser shows a warning on the first visit.

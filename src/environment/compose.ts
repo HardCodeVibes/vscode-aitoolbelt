@@ -162,7 +162,15 @@ export interface ContainerTerminalSpec {
 }
 
 /**
- * Builds the terminal for `docker compose exec [--workdir cwd] dev <command...>`.
+ * Without it, Claude Code can use the whole screen, like `vim`. Such a screen has no old lines, so
+ * nobody can scroll up in it, also not on the phone. Other programs ignore the variable, so a shell
+ * gets it too: the user can start `claude` there.
+ * https://code.claude.com/docs/en/fullscreen
+ */
+const CLASSIC_VIEW = 'CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN=1';
+
+/**
+ * Builds the terminal for `docker compose exec [--env ...] [--workdir cwd] dev <command...>`.
  * The command is wrapped, so that the terminal is recorded in the container.
  */
 export function buildContainerTerminalSpec(options: {
@@ -171,6 +179,8 @@ export function buildContainerTerminalSpec(options: {
   cwd?: string;
   /** Id of the recording: a random UUID. */
   recordId: string;
+  /** Claude Code draws like a normal program, so the terminal keeps its old lines. */
+  isClassicView?: boolean;
 }): ContainerTerminalSpec {
   return {
     name: options.name,
@@ -178,6 +188,7 @@ export function buildContainerTerminalSpec(options: {
     shellArgs: [
       'compose',
       'exec',
+      ...(options.isClassicView === true ? ['--env', CLASSIC_VIEW] : []),
       ...(options.cwd ? ['--workdir', options.cwd] : []),
       SERVICE_NAME,
       ...recordCommand(options.recordId, options.command),

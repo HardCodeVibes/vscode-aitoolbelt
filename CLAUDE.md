@@ -695,7 +695,8 @@ build --no-cache` -> ask "start?" (default yes) -> `docker compose up -d` -> ask
   old layouts (no migration, the user decided this) -> VS Code bridge (ask once, keep the agent
   entries current, `bridgeOnOpen`) -> pick an installed agent or "Shell (zsh)"
   -> terminal with `docker compose exec dev <command>`. The command is wrapped (`recordCommand` in `src/terminals/record.ts`), so
-  that the terminal is recorded in the container. Resumed sessions use the same way.
+  that the terminal is recorded in the container. Resumed sessions use the same way. `--env` starts Claude Code in its classic
+  view (setting `aitoolbelt.claudeCode.classicView`), because a fullscreen program leaves no lines to scroll up to.
 - Update flow (`updateFlow.ts`): same start as the open flow -> for each installed agent:
   `--version` -> visible task with its `updateArgs` (pi: `updateFallbackArgs` on failure) ->
   `--version` -> one summary message. Agents update themselves in the home volume; never
@@ -841,6 +842,7 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-31 | Terminals: Claude Code starts in its classic view (setting `aitoolbelt.claudeCode.classicView`, on), and the phone gets 5,000 lines. Not chosen: buttons to scroll in the agent, an own view of the conversation.                       |
 | 2026-12-30 | Pictures for agents: saved in `workspace/.aitools/images`, and the agent gets the path as its own paste. Not chosen: a clipboard program in the container, `docker cp`.                                                                 |
 | 2026-12-30 | Terminals: closing a terminal ends its program in the container, because `docker compose exec` leaves it running. Not chosen: also when the window closes, because a reload cannot be told apart.                                       |
 | 2026-12-30 | Remote control: a third area "Terminals" shows all terminals live (variant B). They are no longer in the list of tabs.                                                                                                                  |

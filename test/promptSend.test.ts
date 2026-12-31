@@ -60,6 +60,15 @@ describe('agentOfTerminal', () => {
       agentOfTerminal(docker(['compose', 'exec', 'dev', ...recordCommand('id-1', ['zsh'])])),
     ).toBeUndefined();
   });
+  it('skips the options of docker', () => {
+    const env = ['--env', 'A=1'];
+    expect(agentOfTerminal(docker(['compose', 'exec', ...env, 'dev', 'claude']))).toBe('claude');
+    expect(
+      agentOfTerminal(docker(['compose', 'exec', ...env, '--workdir', '/x', 'dev', 'pi'])),
+    ).toBe('pi');
+    expect(agentOfTerminal(docker(['compose', 'exec', ...env]))).toBeUndefined();
+    expect(agentOfTerminal(docker(['compose', 'exec', '--env', 'dev', 'claude']))).toBeUndefined();
+  });
   it('ignores other terminals', () => {
     expect(agentOfTerminal(docker(['compose', 'exec', 'dev', 'zsh']))).toBeUndefined();
     expect(

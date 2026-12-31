@@ -93,6 +93,8 @@ export async function prepareEnvironment(
   return ensureContainerRunning(context, folder);
 }
 
+const CLASSIC_VIEW_SETTING = 'claudeCode.classicView';
+
 /** Opens an editor terminal that runs `docker compose exec [-w cwd] dev <command...>`. */
 export function openContainerTerminal(
   folder: vscode.WorkspaceFolder,
@@ -101,7 +103,13 @@ export function openContainerTerminal(
   // hideFromUser (in the spec) keeps other extensions from typing into the agent; show() below
   // still opens the terminal as an editor tab.
   const terminal = vscode.window.createTerminal({
-    ...buildContainerTerminalSpec({ ...options, recordId: randomUUID() }),
+    ...buildContainerTerminalSpec({
+      ...options,
+      recordId: randomUUID(),
+      isClassicView: vscode.workspace
+        .getConfiguration('aitoolbelt', folder.uri)
+        .get<boolean>(CLASSIC_VIEW_SETTING, true),
+    }),
     cwd: folder.uri,
     iconPath: new vscode.ThemeIcon(options.icon ?? 'sparkle'),
     location: vscode.TerminalLocation.Editor,

@@ -15,6 +15,9 @@
 /** No real terminal is bigger. It also protects the memory of the emulator. */
 export const MAX_CELLS = 1000;
 
+/** The phone gets at most so many lines above the visible part. */
+export const MAX_SCROLLBACK = 5000;
+
 export interface TerminalSize {
   cols: number;
   rows: number;

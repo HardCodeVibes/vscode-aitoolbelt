@@ -2,7 +2,7 @@
   "name": "vscode-aitoolbelt",
   "displayName": "AI ToolBelt",
   "description": "AI ToolBelt for Visual Studio Code: create safe Docker coding environments for AI agents like Claude Code, opencode and pi.",
-  "version": "1.10.1",
+  "version": "1.11.0",
   "publisher": "mkloubert",
   "author": {
     "name": "Marcel Joachim Kloubert",
@@ -812,6 +812,11 @@
           "type": "boolean",
           "default": true,
           "markdownDescription": "%configuration.bridge.enabled.description%"
+        },
+        "aitoolbelt.claudeCode.classicView": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "%configuration.claudeCode.classicView.description%"
         },
         "aitoolbelt.openTabs.share": {
           "type": "boolean",

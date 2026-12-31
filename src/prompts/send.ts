@@ -24,8 +24,8 @@ export interface TerminalShape {
 
 /**
  * The arguments after the service name, when AI ToolBelt opened this terminal in the container
- * (`docker compose exec [--workdir <dir>] dev <command> ...`). They can be wrapped for the
- * recording, see `unwrapCommand`.
+ * (`docker compose exec [--env <value>] [--workdir <dir>] dev <command> ...`). They can be wrapped
+ * for the recording, see `unwrapCommand`.
  */
 export function containerCommand({
   shellPath,
@@ -37,7 +37,10 @@ export function containerCommand({
   if (args[0] !== 'compose' || args[1] !== 'exec') {
     return undefined;
   }
-  const index = args[2] === '--workdir' ? 4 : 2;
+  let index = 2;
+  while (args[index] === '--env' || args[index] === '--workdir') {
+    index += 2;
+  }
   return args[index] === SERVICE_NAME && args.length > index + 1
     ? args.slice(index + 1)
     : undefined;

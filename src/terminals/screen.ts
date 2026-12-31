@@ -13,9 +13,7 @@ import { Unicode11Addon } from '@xterm/addon-unicode11';
 import { Terminal, type IBuffer, type IBufferCell, type IMarker } from '@xterm/headless';
 
 import type { ScreenPart, ScreenUpdate } from '../remote/types';
-
-/** Lines above the visible part. */
-const SCROLLBACK = 1000;
+import { MAX_SCROLLBACK } from './timing';
 
 interface Line {
   parts: ScreenPart[];
@@ -116,7 +114,12 @@ export class TerminalScreen {
   private readonly waiting = new Set<() => void>();
   private isDisposed = false;
 
-  constructor(cols: number, rows: number) {
+  constructor(
+    cols: number,
+    rows: number,
+    /** Lines above the visible part. Tests take fewer. */
+    private readonly scrollback = MAX_SCROLLBACK,
+  ) {
     this.terminal = this.open(cols, rows);
   }
 
@@ -223,7 +226,7 @@ export class TerminalScreen {
     const terminal = new Terminal({
       cols,
       rows,
-      scrollback: SCROLLBACK,
+      scrollback: this.scrollback,
       // For `buffer`, `parser` and `registerMarker`.
       allowProposedApi: true,
       // Output must never be in a log.
@@ -316,7 +319,7 @@ export class TerminalScreen {
       return place.isDisposed ? undefined : line - place.line;
     }
     // Without a line above the visible part, nothing can go away before the buffer is full.
-    return buffer.length < SCROLLBACK + this.terminal.rows ? 0 : undefined;
+    return buffer.length < this.scrollback + this.terminal.rows ? 0 : undefined;
   }
 
   /** Compares each line with the last look. Only a change makes a new version. */

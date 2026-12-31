@@ -1445,7 +1445,7 @@ describe('terminals', () => {
     };
     expect(JSON.parse((await screen()).text)).toEqual(SCREEN);
     // The largest terminal, after very many lines.
-    const largest = { ...SCREEN, cols: 1_000, first: 9e12, end: 9e12 + 2_000, lines: [] };
+    const largest = { ...SCREEN, cols: 1_000, first: 9e12, end: 9e12 + 6_000, lines: [] };
     value = { ok: true, value: largest };
     expect(JSON.parse((await screen()).text)).toEqual(largest);
     for (const good of [{ fg: 0, bg: 255 }, { fg: '#ABcdef' }, { style: 'bu' }]) {
@@ -1473,7 +1473,7 @@ describe('terminals', () => {
       { ...SCREEN, cols: 1_001 },
       { ...SCREEN, cols: 9e15 },
       { ...SCREEN, end: 9e15 },
-      { ...SCREEN, end: SCREEN.first + 2_001 },
+      { ...SCREEN, end: SCREEN.first + 6_001 },
       // Not between "first" and "end".
       { ...SCREEN, lines: [{ index: 2, parts: [] }] },
       { ...SCREEN, lines: [{ index: 5, parts: [] }] },

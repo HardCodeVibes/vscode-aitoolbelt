@@ -30,7 +30,7 @@ import {
   sendJson,
 } from './messages';
 import type { RemoteEvent } from './protocol';
-import { MAX_CELLS } from '../terminals/timing';
+import { MAX_CELLS, MAX_SCROLLBACK } from '../terminals/timing';
 import {
   MAX_FOUND,
   MAX_TEXT_BYTES,
@@ -68,15 +68,15 @@ const CHANGE_TIMEOUT_MS = 20_000;
 const FORWARD_TIMEOUT_MS = 3 * 60_000;
 const CALL_PREFIX = '/v1/';
 /**
- * The text of a tab has at most 2 MB, but JSON makes some characters longer. A full screen of a
- * terminal with 200 columns fits too, also when each cell has its own colors.
+ * The text of a tab has at most 2 MB, but JSON makes some characters longer. All lines of a terminal
+ * fit too. Known limit: not when thousands of long lines have another color in each cell.
  */
 const MAX_ANSWER_BYTES = 16 * 1024 * 1024;
 /** Titles of terminals and WebViews can be long. */
 const MAX_NAME_LENGTH = 10_000;
 const MAX_ADDRESS_LENGTH = 2_000;
-/** 1,000 lines above the visible part of a terminal, and the largest visible part. */
-const MAX_SCREEN_LINES = 1_000 + MAX_CELLS;
+/** The lines above the visible part of a terminal, and the largest visible part. */
+const MAX_SCREEN_LINES = MAX_SCROLLBACK + MAX_CELLS;
 
 /** What one window can do. The own window is called directly, others over HTTP. */
 export interface WindowActions {
