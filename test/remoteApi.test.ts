@@ -1203,26 +1203,33 @@ describe('pictures for an agent', () => {
     const body = JSON.stringify({ text: 'x', images: [pngOf(60_000)] });
     const sendBig = (): Promise<Answer> =>
       post(port, at(), { text: 'x', images: [pngOf(60_000)] }, { headers });
-    const first = begin(port, at(), headers, body.length);
-    const second = begin(port, at(), headers, body.length);
-    await waitUntilAsync(async () => {
-      expect((await sendBig()).status).toBe(429);
-    });
+    const reads = vi.spyOn(store, 'isInputAllowed');
+    /** Starts messages, and waits until each one has its place. A test message could take it. */
+    const hold = async (count: number) => {
+      reads.mockClear();
+      const sent = Array.from({ length: count }, () => begin(port, at(), headers, body.length));
+      await waitUntil(() => {
+        expect(reads).toHaveBeenCalledTimes(count);
+      });
+      await Promise.all(reads.mock.results.map(({ value }): unknown => value));
+      return sent;
+    };
+    const [first, second] = await hold(2);
+    expect((await sendBig()).status).toBe(429);
     // Also for another device.
     const other = await session(port);
     expect((await post(port, at(), JSON.parse(body), { headers: other })).status).toBe(429);
     expect((await post(port, at(), { text: 'x', images: [PNG] }, { headers })).status).toBe(204);
 
-    first.end(body.slice(1));
-    expect((await first.answer).status).toBe(204);
+    first?.end(body.slice(1));
+    expect((await first?.answer)?.status).toBe(204);
     expect((await sendBig()).status).toBe(204);
     // A phone that lost its connection does not keep its place.
-    const third = begin(port, at(), headers, body.length);
-    await waitUntilAsync(async () => {
-      expect((await sendBig()).status).toBe(429);
-    });
-    second.stop();
-    third.stop();
+    const [third] = await hold(1);
+    expect((await sendBig()).status).toBe(429);
+    reads.mockRestore();
+    second?.stop();
+    third?.stop();
     await waitUntilAsync(async () => {
       expect((await sendBig()).status).toBe(204);
     });

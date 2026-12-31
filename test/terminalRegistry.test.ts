@@ -467,8 +467,8 @@ describe('pictures', () => {
     }
     await expect(result).resolves.toEqual({ ok: true, value: undefined });
     expect(mocks.saveImage.mock.calls).toEqual([
-      ['/work/shop', PNG, 3 * 1024 * 1024],
-      ['/work/shop', PNG, 3 * 1024 * 1024],
+      [FOLDER.fsPath, PNG, 3 * 1024 * 1024],
+      [FOLDER.fsPath, PNG, 3 * 1024 * 1024],
     ]);
   });
 

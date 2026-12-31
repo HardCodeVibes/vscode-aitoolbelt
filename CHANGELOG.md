@@ -4,6 +4,14 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.10.1] - 2026-12-31
+
+### Fixed
+
+- **Closing a terminal** now always ends its agent or shell in the container in the same way as a normal terminal does. In
+  containers with a newer Linux, the agent got another signal. An agent whose terminal you closed directly after its start could
+  go on.
+
 ## [1.10.0] - 2026-12-30
 
 ### Added

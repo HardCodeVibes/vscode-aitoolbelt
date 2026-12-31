@@ -49,8 +49,8 @@ export const RECORD_SCRIPT = /* @__PURE__ */ [
   'mkdir -p $d && chmod 700 $d && echo $$ >$d/pid; } </dev/null >/dev/null 2>&1; then',
   // Ctrl+C must not end this script. A trap (not "ignore") keeps Ctrl+C working in the command.
   'trap : INT QUIT;',
-  // The loop. HUP comes from END_SCRIPT, or when this script is gone. `script` does not end at HUP,
-  // so the loop kills its process group. Then the command gets HUP, as without `script`.
+  // The loop. HUP comes when the terminal is gone. Not every version of `script` ends at HUP, so the
+  // loop kills its process group. Then the command gets HUP, as without `script`.
   "(trap 'rm -rf $d; kill -9 0' HUP;",
   'while sleep ${AITOOLBELT_PAUSE:-60} && kill -0 $$; do',
   `n=$(($(stat -c %s $d/out) - ${String(MAX_OUTPUT_BYTES)}));`,
@@ -92,11 +92,12 @@ export const END_SCRIPT = /* @__PURE__ */ [
   `[ "$a" = ${RECORD_NAME}/$1/ ] || exit 0;`,
   // The fifth value is the process group.
   'read -r x x x x g x </proc/$p/stat;',
-  // Docker makes the wrapper the leader of its own group. HUP ends the wrapper and the `sleep` of
-  // the loop, then the loop does the rest.
-  'if [ $g = $p ]; then kill -HUP -$p;',
-  // Else the group has other programs, and the loop would kill them too. So only `script` ends.
-  // Then the command gets HUP, and the wrapper deletes the folder.
+  // Docker makes the wrapper the leader of its own group: wrapper, loop and `script`. The command has
+  // its own group, and it gets HUP because its terminal is gone. Not `kill -HUP`: `script` 2.41 and
+  // newer would send TERM to the command, and the loop can miss a HUP directly after the start.
+  'if [ $g = $p ]; then kill -9 -$p; rm -rf $d;',
+  // Else the group has other programs. So only `script` ends, and it ends the command. Then the
+  // wrapper deletes the folder.
   'else for c in $(cat /proc/$p/task/$p/children); do',
   'read -r x </proc/$c/comm; [ $x = script ] && kill $c;',
   'done; fi; exit 0',

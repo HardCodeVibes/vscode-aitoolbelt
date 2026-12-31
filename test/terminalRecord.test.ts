@@ -260,9 +260,9 @@ describe.runIf(process.platform === 'linux')('the recording', () => {
     const idOf = (terminal: { folder: string }): string => path.basename(terminal.folder);
 
     /** Opens a command that first writes its process ID. */
-    async function openLoop(before = '', wrap: string[] = []) {
+    async function openLoop(before = '', env: Record<string, string> = {}) {
       const loop = `${before} echo "pid $$ "; while :; do sleep 0.05; done`;
-      const terminal = open([...wrap, 'sh', '-c', loop]);
+      const terminal = open(['sh', '-c', loop], env);
       await vi.waitFor(() => {
         expect(terminal.output()).toMatch(/pid \d+ /);
       }, 5000);
@@ -283,6 +283,24 @@ describe.runIf(process.platform === 'linux')('the recording', () => {
       }, 5000);
       expect(isRunning(other.command)).toBe(true);
       expect(fs.existsSync(path.join(other.folder, 'out'))).toBe(true);
+    });
+
+    it('ends the command with HUP when the loop does not see the signal', async () => {
+      const bin = fs.mkdtempSync(path.join(temp, 'bin-'));
+      const real = path.join(programs('sleep'), 'sleep');
+      fs.writeFileSync(path.join(bin, 'sleep'), `#!/bin/sh\ntrap '' HUP\nexec '${real}' "$@"\n`, {
+        mode: 0o755,
+      });
+      const got = path.join(temp, 'got');
+      const terminal = await openLoop(`trap 'echo HUP >${got}; exit' HUP;`, {
+        PATH: `${bin}:${process.env['PATH'] ?? ''}`,
+      });
+      expect(await end(idOf(terminal))).toEqual(quiet);
+      await vi.waitFor(() => {
+        expect(fs.readFileSync(got, 'utf8')).toBe('HUP\n');
+        expect(fs.existsSync(terminal.folder)).toBe(false);
+        expect(isRunning(terminal.command)).toBe(false);
+      }, 5000);
     });
 
     it('does not signal a process that has the old process ID now', async () => {

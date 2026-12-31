@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { ClipboardImage } from '../src/images/clipboard';
 
@@ -60,6 +60,10 @@ import { pasteImageCommand } from '../src/commands/pasteImage';
 
 const DATA = Buffer.from('picture');
 const PATH = '/workspace/.aitools/images/a.png';
+const platform = process.platform;
+const setPlatform = (value: NodeJS.Platform): void => {
+  Object.defineProperty(process, 'platform', { value });
+};
 const warnings = (): string[] => mocks.window.showWarningMessage.mock.calls.map(([text]) => text);
 
 describe('pasteImageCommand', () => {
@@ -75,6 +79,10 @@ describe('pasteImageCommand', () => {
     mocks.sendToTarget.mockReset().mockResolvedValue();
     mocks.read.mockReset().mockResolvedValue({ kind: 'image', data: DATA });
     mocks.save.mockReset().mockResolvedValue(PATH);
+  });
+
+  afterEach(() => {
+    setPlatform(platform);
   });
 
   it('pastes the path and a space, without Enter', async () => {
@@ -104,13 +112,23 @@ describe('pasteImageCommand', () => {
     ['none', /no picture in the clipboard/],
     ['too-big', /too big.*10 MB/],
     ['failed', /could not be read/],
-    ['no-program', /wl-clipboard.*xclip/],
   ])('says what is wrong: %s', async (kind, message) => {
     mocks.read.mockResolvedValue({ kind });
     await pasteImageCommand();
     expect(warnings()).toEqual([expect.stringMatching(message)]);
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.sendToTarget).not.toHaveBeenCalled();
+  });
+
+  it.each<[NodeJS.Platform, RegExp]>([
+    ['linux', /wl-clipboard.*xclip/],
+    ['darwin', /program of the system/],
+    ['win32', /program of the system/],
+  ])('says which program is missing: %s', async (value, message) => {
+    setPlatform(value);
+    mocks.read.mockResolvedValue({ kind: 'no-program' });
+    await pasteImageCommand();
+    expect(warnings()).toEqual([expect.stringMatching(message)]);
   });
 
   it('does not read the clipboard of another computer', async () => {
