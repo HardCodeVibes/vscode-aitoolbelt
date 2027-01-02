@@ -175,7 +175,7 @@ export interface TerminalView {
 }
 
 /** The only keys that the phone can press. It can never send its own codes. */
-export type TerminalKey = 'escape' | 'up' | 'down' | 'enter' | 'interrupt';
+export type TerminalKey = 'escape' | 'tab' | 'up' | 'down' | 'enter' | 'interrupt';
 
 /** Characters of one text for a terminal. */
 export const MAX_INPUT_LENGTH = 10_000;

@@ -167,6 +167,7 @@ export const REMOTE_STRINGS = [
   'Send',
   'Keys',
   'Esc',
+  'Tab',
   'Up',
   'Down',
   'Enter',

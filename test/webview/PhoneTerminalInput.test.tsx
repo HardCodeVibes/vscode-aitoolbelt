@@ -300,11 +300,15 @@ describe('keys', () => {
     expect(button('Keys').getAttribute('aria-expanded')).toBe('false');
     await userEvent.click(button('Keys'));
     expect(button('Keys').getAttribute('aria-expanded')).toBe('true');
-    for (const name of ['Esc', 'Up', 'Down', 'Enter', 'Ctrl+C']) {
+    for (const name of ['Esc', 'Tab', 'Up', 'Down', 'Enter', 'Ctrl+C']) {
       await userEvent.click(button(name));
     }
     expect(client.sendKey.mock.calls).toEqual(
-      ['escape', 'up', 'down', 'enter', 'interrupt'].map((key) => ['w1', 'id-Fix the bug', key]),
+      ['escape', 'tab', 'up', 'down', 'enter', 'interrupt'].map((key) => [
+        'w1',
+        'id-Fix the bug',
+        key,
+      ]),
     );
     expect(button('Keys').getAttribute('aria-expanded')).toBe('true');
     await userEvent.click(button('Keys'));

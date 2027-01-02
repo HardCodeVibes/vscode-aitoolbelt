@@ -9,6 +9,8 @@ import { keyCode, textCodes } from '../src/terminals/input';
 describe('keyCode', () => {
   it('has fixed codes', () => {
     expect(keyCode('escape', false)).toBe('\x1b');
+    expect(keyCode('tab', false)).toBe('\t');
+    expect(keyCode('tab', true)).toBe('\t');
     expect(keyCode('up', false)).toBe('\x1b[A');
     expect(keyCode('down', false)).toBe('\x1b[B');
     expect(keyCode('up', true)).toBe('\x1bOA');

@@ -178,6 +178,7 @@ export function readMessage({ text, images = [] }: Record<string, unknown>): {
 
 const TERMINAL_KEYS: readonly unknown[] = [
   'escape',
+  'tab',
   'up',
   'down',
   'enter',

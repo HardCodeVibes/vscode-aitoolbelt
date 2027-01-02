@@ -31,6 +31,7 @@ import { useKeyboard } from './useKeyboard';
 
 const KEYS: { key: TerminalKey; name: RemoteString; icon?: string }[] = [
   { key: 'escape', name: 'Esc' },
+  { key: 'tab', name: 'Tab' },
   { key: 'up', name: 'Up', icon: 'arrow-up' },
   { key: 'down', name: 'Down', icon: 'arrow-down' },
   { key: 'enter', name: 'Enter' },

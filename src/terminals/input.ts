@@ -25,6 +25,8 @@ export function keyCode(key: TerminalKey, usesCursorKeys: boolean): string {
   switch (key) {
     case 'escape':
       return '\x1b';
+    case 'tab':
+      return '\t';
     case 'up':
       return `${arrow}A`;
     case 'down':

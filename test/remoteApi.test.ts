@@ -1300,6 +1300,7 @@ describe('terminals', () => {
     const text = 'Grüße "Ada"\n$HOME `x`\n';
     for (const [action, body] of [
       ['text', { text }],
+      ['key', { key: 'tab' }],
       ['key', { key: 'interrupt' }],
       ['close', {}],
     ] as const) {
@@ -1310,6 +1311,7 @@ describe('terminals', () => {
       ['screen', 't1', undefined],
       ['screen', 't1', 'abc-1'],
       ['sendText', 't1', text],
+      ['sendKey', 't1', 'tab'],
       ['sendKey', 't1', 'interrupt'],
       ['closeTerminal', 't1'],
     ]);

@@ -4,6 +4,14 @@ All notable changes to "AI ToolBelt for Visual Studio Code" are in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project uses [Semantic Versioning](https://semver.org/).
 
+## [1.12.0] - 2027-01-02
+
+### Added
+
+- **Tab key in the remote control:** the keys of a terminal on your phone now have **Tab**. In Claude Code, it takes over a suggestion
+  without sending it. Then press Enter, or write more and press Send. In other agents and in shells, Tab completes. See
+  [Type into a terminal](https://github.com/HardCodeVibes/vscode-aitoolbelt/wiki/Remote-Control#type-into-a-terminal).
+
 ## [1.11.0] - 2026-12-31
 
 ### Added

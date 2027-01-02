@@ -842,6 +842,7 @@ Record decisions of the user here, newest first, with the date.
 
 | Date       | Decision                                                                                                                                                                                                                                |
 | ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2027-01-02 | Remote control: the keys of a terminal have Tab, to take over a suggestion without sending it. Not chosen: an own button for suggestions, right arrow.                                                                                  |
 | 2026-12-31 | Terminals: Claude Code starts in its classic view (setting `aitoolbelt.claudeCode.classicView`, on), and the phone gets 5,000 lines. Not chosen: buttons to scroll in the agent, an own view of the conversation.                       |
 | 2026-12-30 | Pictures for agents: saved in `workspace/.aitools/images`, and the agent gets the path as its own paste. Not chosen: a clipboard program in the container, `docker cp`.                                                                 |
 | 2026-12-30 | Terminals: closing a terminal ends its program in the container, because `docker compose exec` leaves it running. Not chosen: also when the window closes, because a reload cannot be told apart.                                       |
